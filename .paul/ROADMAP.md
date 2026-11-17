@@ -49,7 +49,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
-| 5 | Platform layer in the driver | 0/2 | Planning | - |
+| 5 | Platform layer in the driver | 1/2 | In progress | - |
 | 6 | Portable runtime | TBD | Not started | - |
 | 7 | Bundled C compiler | TBD | Not started | - |
 | 8 | Program arguments and environment | TBD | Not started | - |
@@ -70,8 +70,8 @@ Windows and a POSIX implementation:
 **Research:** Likely. How is `cstar.exe` itself built on Windows (clang + MinGW-w64/UCRT vs MSVC), and does the
 cache-less cleanup of #8 (unlink + `fexecve`) need a different design?
 **Plans:**
-- [ ] 05-01: One platform layer for the driver (POSIX implementation) and a built-in SHA-256 instead of `sha256sum` — planned 2026-11-17
-- [ ] 05-02: Windows toolchain decision (leaning llvm-mingw), `cpuid` CPU fingerprint, `platform_win.cpp`, a native `cstar.exe` (`--version`, `check`)
+- [x] 05-01: One platform layer for the driver (POSIX implementation) and a built-in SHA-256 instead of `sha256sum` — 2026-11-17 (A/B 368/368)
+- [ ] 05-02: Windows toolchain decision (leaning llvm-mingw), `cpuid` CPU fingerprint, `platform_win.cpp`, Windows paths (`;` list separator, `\`, drive letters), a native `cstar.exe` (`--version`, `check`)
 
 ### Phase 6: Portable runtime
 
@@ -227,4 +227,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-11-17 (05-01 planned)*
+*Last updated: 2026-11-17 (05-01 complete)*
