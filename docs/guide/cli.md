@@ -138,8 +138,35 @@ build programs` and exits `1`.
 |---|---|
 | `XDG_CACHE_HOME` | base of the cache directory (default `~/.cache`) |
 | `TMPDIR` | base of the per-build scratch directory (default `/tmp`) |
-| `CSTAR_PATH` | colon-separated extra roots searched for imported modules, after the importing file's directory and the working directory |
+| `CSTAR_PATH` | colon-separated (`;` on Windows) extra roots searched for imported modules, after the importing file's directory and the working directory |
 | `PENTEST_PATH` | the legacy name, searched after `CSTAR_PATH` (until v0.4) |
 | `PATH` | must contain `clang` (a cached `run` does not call it) |
 
-No other environment variable or configuration file is read.
+No other environment variable or configuration file is read on Linux. On
+Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
+`TMPDIR` (below).
+
+## On Windows
+
+A native `cstar.exe` is in progress (v0.4; see
+[building it](../development/building-and-testing.md#building-cstarexe-for-windows)).
+`--version`, `--help`, usage errors and `check` already behave exactly as on
+Linux. `run` and `build` need the Windows port of the runtime, which comes
+next. The differences (SPEC §10):
+
+- Paths may use `\` or `/`, and drive letters: `cstar check C:\work\app.cst`.
+  An absolute path inside a message is printed in Windows form.
+- `build tools\scan.cst` writes `scan.exe` in the current folder.
+- The run cache is `%LOCALAPPDATA%\cstar\` (entries `<key>.exe`), or
+  `%XDG_CACHE_HOME%\cstar\` when `XDG_CACHE_HOME` is set.
+- Scratch folders (`cstar-XXXXXX`) go under `%TEMP%` (Windows' order: `%TMP%`,
+  `%TEMP%`, `%USERPROFILE%`) and are removed as on Linux; `TMPDIR` is not used.
+- `CSTAR_PATH` and `PENTEST_PATH` entries are separated by `;`, as in
+  `%PATH%`, because `:` belongs to drive letters.
+- `clang` is looked up as `clang.exe` in the `PATH` entries only, never in the
+  current folder.
+- A program runs as a child of `cstar.exe`, which waits and exits with the
+  program's exit code. Ctrl+C goes to the program. A cache-less run's
+  executable and scratch folder are deleted when it exits.
+- Output is written byte for byte: `\n`, never `\r\n`, in UTF-8. Every message
+  is identical to Linux.

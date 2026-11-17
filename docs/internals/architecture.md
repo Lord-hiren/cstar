@@ -47,7 +47,7 @@ Sizes are approximate lines as of `0.2.1`.
 | Path | Lines | Role |
 |---|---|---|
 | `src/main.cpp` | ~480 | CLI driver, temp dir, cache key, runtime-object cache, `clang` invocation, exit codes |
-| `src/platform.h`, `src/platform_posix.cpp` | ~400 | the driver's only operating-system layer: files, temp and cache directories, toolchain identity, starting clang, running the program (added in v0.4 for the Windows port) |
+| `src/platform.h`, `src/platform_posix.cpp`, `src/platform_win.cpp` | ~1,100 | the driver's only operating-system layer: files, temp and cache directories, path rules, toolchain identity, starting clang, running the program; POSIX and Win32 implementations of one interface (added in v0.4 for the Windows port) |
 | `src/sha256.{h,cpp}` | ~170 | the built-in SHA-256 that keys the run cache (replaced the external `sha256sum` in v0.4) |
 | `src/lexer.{h,cpp}` | ~870 | tokens; indentation stack → `INDENT`/`DEDENT`; the four comment forms; int/float/text/bytes literals; maximal-munch operators |
 | `src/parser.{h,cpp}` | ~1570 | recursive descent over the EBNF in SPEC §4; precedence climbing; comma-join and destructuring; the contextual `variable.<q> <n>` atom |

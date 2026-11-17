@@ -4,7 +4,8 @@
 
 ```bash
 make              # build/cstar
-make clean        # rm -rf build   (build/ is git-ignored; make recreates it)
+make clean        # rm -rf build build-win   (both git-ignored; make recreates them)
+make windows      # build-win/cstar.exe (see "Building cstar.exe for Windows")
 make test         # runs tests/run_tests.sh
 ```
 
@@ -21,13 +22,72 @@ includes it**, and changes the runtime-object cache key.
 The precompiled object is what makes a first-ever `run`/`build` fast: `make`
 pays the ~6 s `clang -std=c11 -O3 -march=native` runtime compile once and the
 driver links the embedded object instead of recompiling the runtime for every
-new program. Since that object is CPU-specific, the embedded `flags` line acts
-as an ISA fingerprint: on a different machine (or after a kernel upgrade that
-changes the line) the driver transparently falls back to compiling and caching
-the runtime locally.
+new program. Since that object is CPU-specific, the embedded fingerprint acts
+as an ISA check: on a machine whose CPU reports different feature flags the
+driver transparently falls back to compiling and caching the runtime locally.
 
 `build/` holds only generated files and is git-ignored, so rebuilding never
 shows up in `git status`.
+
+## Building cstar.exe for Windows
+
+A native Windows driver is in progress (v0.4). It is cross-built from Linux or
+WSL with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw); nothing is
+installed on Windows itself.
+
+1. Get the toolchain once (about 620 MB unpacked):
+
+   ```bash
+   V=20261104
+   N=llvm-mingw-$V-ucrt-ubuntu-22.04-x86_64
+   mkdir -p ~/toolchains && cd ~/toolchains
+   curl -fLO https://github.com/mstorsjo/llvm-mingw/releases/download/$V/$N.tar.xz
+   tar -xJf $N.tar.xz && rm $N.tar.xz
+   ln -sfn ~/toolchains/$N ~/toolchains/llvm-mingw
+   ```
+
+2. Build:
+
+   ```bash
+   make windows      # build-win/cstar.exe
+   ```
+
+   The target compiles the same driver sources with `src/platform_win.cpp` in
+   place of `src/platform_posix.cpp` and links statically: the `.exe` needs
+   only Windows' own DLLs (`KERNEL32`, `SHELL32` and the Universal CRT of
+   Windows 10 and later). It uses `~/toolchains/llvm-mingw` when present,
+   otherwise `x86_64-w64-mingw32-clang++` from `PATH`; set `WINCXX=` to pick
+   another compiler. `build-win/` is git-ignored, and `make clean` removes it
+   too.
+
+3. Test it through WSL interop: a `.exe` started from WSL runs as a real
+   Windows process.
+
+   ```bash
+   build-win/cstar.exe --version
+   build-win/cstar.exe check tests/cases/arithmetic.cst
+   CSTAR_PATH='C:\libs' WSLENV=CSTAR_PATH build-win/cstar.exe check app.cst
+   ```
+
+   Run it from a folder under `/mnt/c` and pass relative paths: a Linux path
+   such as `/mnt/c/...` means nothing to a Windows program. Environment
+   variables reach it only when listed in `WSLENV`. For tests that need a
+   different `PATH` or `%TEMP%`, write a `.bat` file and run it with
+   `/mnt/c/Windows/System32/cmd.exe /c <its Windows path>`.
+
+What works so far:
+
+- `--version`, `--help`, usage errors and `check` behave exactly as on Linux.
+  `check` over every test case and module fixture gives the same output and
+  exit code. The only difference is that an absolute path in a message is
+  printed in Windows form (`C:\...\lib\toolkit.cst`).
+- The Windows path, cache and output rules ([CLI](../guide/cli.md#on-windows)):
+  `\` or `/`, drive letters, `;` in `CSTAR_PATH`, `%LOCALAPPDATA%\cstar`,
+  `<name>.exe`.
+- `run` and `build` get as far as calling `clang`. The runtime is not ported to
+  Windows yet (v0.4 Phase 6), so programs cannot be built there yet. Without
+  `clang` on `PATH` they stop with the same message as on Linux and leave no
+  scratch folder behind.
 
 ## The test suite
 
@@ -128,7 +188,7 @@ applies.
 ## The editor extension's tests
 
 ```bash
-node editors/vscode/test/smoke.js     # 1294 checks; needs only node
+node editors/vscode/test/smoke.js     # 1363 checks; needs only node
 ```
 
 See [editor extension](editor-extension.md).

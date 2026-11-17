@@ -9,7 +9,21 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+### Added
+- **A native Windows driver, `cstar.exe` (in progress).** `make windows`
+  cross-builds `build-win/cstar.exe` from Linux or WSL with llvm-mingw
+  (`src/platform_win.cpp`; static, Windows 10 and later). `--version`,
+  `--help`, usage errors and `check` already behave exactly as on Linux;
+  `run`/`build` follow once the runtime is ported. The Windows rules are in
+  SPEC §10: `\` or `/` and drive letters, `<name>.exe` output, the cache in
+  `%LOCALAPPDATA%\cstar`, scratch under `%TEMP%`, and `;`-separated
+  `CSTAR_PATH`. See [building it](docs/development/building-and-testing.md#building-cstarexe-for-windows).
+
 ### Changed
+- **The embedded runtime object is matched by a cpuid fingerprint.** It no
+  longer depends on `/proc/cpuinfo`. The driver and the build compute the
+  same feature-flag fingerprint (`src/cpu_fingerprint.cpp`), so the check is
+  the same on every OS, and a VM no longer looks different from its host.
 - **The run cache no longer needs `sha256sum`.** The cache key is hashed by a
   SHA-256 built into `cstar` (`src/sha256.cpp`), identical to `sha256sum` for
   the same bytes, so caching now works on machines without coreutils and is
