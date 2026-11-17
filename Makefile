@@ -11,16 +11,16 @@ CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -Isrc -Ibuild
 # driver uses for its on-demand path, then embedded in `build/cstar`.
 # A first-ever `run`/`build` links against that object instead of spending
 # ~6 s compiling 8k lines of C (TODO.txt cold-start speed goal). The
-# build machine's /proc/cpuinfo `flags` line is embedded as well: the
-# driver only uses the object when the host reports the same ISA
-# fingerprint, and otherwise falls back to compiling + caching the object.
+# build machine's CPU fingerprint (build/cpufp: the cpuid feature flags) is
+# embedded as well: the driver only uses the object when the host reports
+# the same fingerprint, and otherwise falls back to compiling + caching it.
 RT_CFLAGS = -std=c11 -O3 -march=native
 RT_OBJ = build/cstar_rt.o
 RT_CPU = build/cstar_rt.cpu
 
 SRC = src/main.cpp src/lexer.cpp src/parser.cpp src/semantic.cpp \
       src/diagnostics.cpp src/codegen.cpp src/modules.cpp \
-      src/platform_posix.cpp src/sha256.cpp
+      src/platform_posix.cpp src/sha256.cpp src/cpu_fingerprint.cpp
 OBJ = $(patsubst src/%.cpp,build/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 
@@ -47,10 +47,14 @@ build/runtime_embed.h: runtime/cstar_rt.c runtime/cstar_rt.h $(RT_OBJ) $(RT_CPU)
 $(RT_OBJ): runtime/cstar_rt.c runtime/cstar_rt.h | build
 	$(CC) $(RT_CFLAGS) -I runtime -c runtime/cstar_rt.c -o $@
 
-# Build-machine ISA fingerprint for the embedded object. Empty when
-# /proc/cpuinfo is unavailable; the driver then compiles the runtime itself.
-$(RT_CPU): | build
-	@(awk '/^flags[[:space:]]*:/{print; exit}' /proc/cpuinfo 2>/dev/null || true) > $@
+# Build-machine ISA fingerprint for the embedded object, computed by the same
+# code the driver uses at run time (src/cpu_fingerprint.cpp). Empty when
+# cpuid is unavailable; the driver then compiles the runtime itself.
+build/cpufp: tools/cpufp.cpp src/cpu_fingerprint.cpp src/cpu_fingerprint.h | build
+	$(CXX) $(CXXFLAGS) -o $@ tools/cpufp.cpp src/cpu_fingerprint.cpp
+
+$(RT_CPU): build/cpufp | build
+	build/cpufp > $@
 
 build:
 	mkdir -p build

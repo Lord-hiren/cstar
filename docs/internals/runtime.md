@@ -12,9 +12,10 @@ the contract between compiler and runtime.
   `build/runtime_embed.h`, which is compiled into `build/cstar`.
 * `make` also precompiles the runtime with the exact on-demand flags
   (`clang -std=c11 -O3 -march=native -c`) and embeds that object plus the
-  build host's `/proc/cpuinfo` `flags` line. A first-ever compile installs and
-  links the embedded object, so the cold run skips the ~6 s runtime compile;
-  the `flags` guard makes a binary copied to another CPU fall back safely.
+  build host's CPU fingerprint (its cpuid feature flags). A first-ever compile
+  installs and links the embedded object, so the cold run skips the ~6 s
+  runtime compile; the fingerprint guard makes a binary copied to another CPU
+  fall back safely.
 * For each compile the driver writes both sources into a scratch directory. If
   the embedded object is unusable (CPU mismatch, old build), the runtime is
   built **once per distinct content, flags and CPU** into

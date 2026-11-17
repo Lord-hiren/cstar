@@ -2299,7 +2299,7 @@ cstar --version | -v                    # prints: cstar 0.3.0
   `clang -std=c11 -O3 -march=native -o <out> gen.c cstar_rt.c -lm -lcurl`. The
   runtime translation unit is identical for every program, so `make`
   precompiles it with those same flags and embeds the object (plus the build
-  host's `/proc/cpuinfo` `flags` line) in the binary: a first-ever
+  host's CPU fingerprint: its cpuid feature flags) in the binary: a first-ever
   `run`/`build` links that object instead of recompiling the runtime when the
   host's ISA fingerprint matches. On a mismatch the driver compiles the
   runtime once and caches it as `rt-<sha>.o` under the cache directory above

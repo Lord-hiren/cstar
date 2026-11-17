@@ -90,7 +90,7 @@ Usage errors print `error: <reason>` followed by the usage text on stderr.
   the object in the driver: a cold cache installs that object directly (no
   clang run), and `rt-<key>.o` is the fallback for a different CPU or an older
   build. The object key covers the runtime content, the compile flags and the
-  current CPU's `/proc/cpuinfo` `flags` line, so a cache shared across
+  current CPU's fingerprint (its cpuid feature flags), so a cache shared across
   machines never serves another ISA's machine code.
 * Program key: `sha256(source bytes [+ dependency paths and contents]
   + version string + toolchain identity)`,

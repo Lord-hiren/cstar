@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "codegen.h"
+#include "cpu_fingerprint.h"
 #include "diagnostics.h"
 #include "frontend.h"
 #include "modules.h"
@@ -103,38 +104,19 @@ const unsigned char* find_embedded(const char* name, unsigned int& len) {
   return nullptr;
 }
 
-// First `flags` line of /proc/cpuinfo ("" when unavailable).
-std::string current_cpu_flags() {
-  std::FILE* f = std::fopen("/proc/cpuinfo", "r");
-  if (f == nullptr) return std::string();
-  char buf[16384];
-  std::string out;
-  while (std::fgets(buf, sizeof buf, f) != nullptr) {
-    if (std::strncmp(buf, "flags", 5) == 0 &&
-        (buf[5] == ':' || buf[5] == ' ' || buf[5] == '\t')) {
-      out.assign(buf);
-      while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
-        out.pop_back();
-      }
-      break;
-    }
-  }
-  std::fclose(f);
-  return out;
-}
-
 // True when the embedded runtime object was built for this machine's ISA.
-// `make` embeds the build host's /proc/cpuinfo flags line next to the object;
-// a copied binary that meets a different CPU must not execute its machine
-// code, so any mismatch disables the fast path.
+// `make` embeds the build host's CPU fingerprint (tools/cpufp, the cpuid
+// feature flags) next to the object; a copied binary that meets a different
+// CPU must not execute its machine code, so any mismatch disables the fast
+// path.
 bool embedded_runtime_usable(const unsigned char* sig, unsigned int sig_len) {
   if (sig == nullptr || sig_len == 0) return false;
   std::string want(reinterpret_cast<const char*>(sig), sig_len);
   while (!want.empty() && (want.back() == '\n' || want.back() == '\r')) {
-    want.pop_back();  // the embedded file ends with the awk newline
+    want.pop_back();  // the embedded file ends with the tool's newline
   }
   if (want.empty()) return false;
-  return current_cpu_flags() == want;
+  return cstar::cpu_fingerprint() == want;
 }
 
 // ---------------------------------------------------------------------------
@@ -194,8 +176,9 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
   //   1. `make` precompiled the object with the exact flags below and
   //      embedded it next to the runtime sources (plus the build host's ISA
   //      fingerprint). A cold cache installs that object with no clang run.
-  //      It is only used when the host's /proc/cpuinfo flags match the
-  //      build host's, so a copied binary cannot execute incompatible code.
+  //      It is only used when the host's CPU fingerprint (cpuid feature
+  //      flags) matches the build host's, so a copied binary cannot execute
+  //      incompatible code.
   //   2. Otherwise the object is compiled once per distinct embedded-runtime
   //      content + flags + CPU into $XDG_CACHE_HOME/cstar/rt-<key>.o, and
   //      every program links gen.c against that object (no cross-TU inlining
@@ -206,7 +189,7 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
   std::string rt_obj_tmp;  // temp object to unlink after linking (no install)
   {
     std::string cdir = cache_dir();
-    const std::string cpu = current_cpu_flags();
+    const std::string cpu = cstar::cpu_fingerprint();
     std::string blob;
     for (unsigned int i = 0; i < pen_embedded_files_count; ++i) {
       blob.append(pen_embedded_files[i].name);
