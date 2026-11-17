@@ -2310,7 +2310,23 @@ cstar --version | -v                    # prints: cstar 0.3.0
   `argv[1..]`. The generated program hands them to the runtime via
   `cs_init(argc, argv, <source path as invoked>, cs_g_roots, N)` (§11.3);
   no builtin reads them (none of the seventy-eight builtins takes `argv`).
-- Linux x86_64 only.
+- Linux x86_64, with a native Windows x86-64 driver in progress (v0.4).
+- **On Windows** (`cstar.exe`; v0.4 — `--version`, `--help`, usage errors
+  and `check` behave as above; `run`/`build` need the Windows runtime, which
+  is still being ported):
+  - paths may use `\` or `/` and drive letters (`C:\tools\scan.cst`);
+  - `build` writes `<base>.exe` (e.g. `tools\scan.cst` → `.\scan.exe`);
+  - the run cache lives in `%LOCALAPPDATA%\cstar\` (or
+    `$XDG_CACHE_HOME\cstar\` when that variable is set), with entries named
+    `<key>.exe`;
+  - scratch directories are created under `%TEMP%` and removed as on Linux;
+  - `$CSTAR_PATH` and `$PENTEST_PATH` entries are separated by `;` (as in
+    `%PATH%`), because `:` belongs to drive letters;
+  - output is written byte for byte: no `\n` → `\r\n` translation, so every
+    message is identical to Linux;
+  - the compiled program runs as a child process and its exit code becomes
+    `cstar.exe`'s; a cache-less program is deleted with its scratch
+    directory when it exits.
 
 ## 11. Implementation and architecture
 
@@ -2665,10 +2681,10 @@ roots in order, taking the first existing candidate:
 
 1. the **directory of the importing file** (its canonical parent directory);
 2. the **current working directory** of the `cstar` process;
-3. each colon-separated entry of **`$CSTAR_PATH`** (empty entries are
-   skipped);
-4. each colon-separated entry of the legacy **`$PENTEST_PATH`** (accepted
-   until v0.4; empty entries are skipped).
+3. each entry of **`$CSTAR_PATH`** (empty entries are skipped), separated
+   by `:` — by `;` on Windows (§10);
+4. each entry of the legacy **`$PENTEST_PATH`** (accepted until v0.4; empty
+   entries are skipped), separated the same way.
 
 At each root it tries, in order (`.cst` first; the legacy spellings until
 v0.4):

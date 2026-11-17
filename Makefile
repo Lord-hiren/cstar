@@ -59,12 +59,41 @@ $(RT_CPU): build/cpufp | build
 build:
 	mkdir -p build
 
+# ---- Windows: build-win/cstar.exe, cross-built from Linux/WSL ----------------
+# The same driver sources with src/platform_win.cpp in place of
+# src/platform_posix.cpp, built with llvm-mingw (docs/development/
+# building-and-testing.md § "Building cstar.exe for Windows"). WINCXX
+# defaults to ~/toolchains/llvm-mingw when present, else the compiler on
+# PATH. Only the runtime sources are embedded (no precompiled object or CPU
+# fingerprint yet), so this driver compiles the runtime itself on first use.
+# Statically linked (no MinGW DLLs); an 8 MiB main-thread stack like Linux's
+# default, for the recursive-descent front end.
+WINCXX ?= $(firstword $(wildcard $(HOME)/toolchains/llvm-mingw/bin/x86_64-w64-mingw32-clang++) x86_64-w64-mingw32-clang++)
+WIN_CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -Isrc -Ibuild-win
+WIN_LDFLAGS = -static -Wl,--stack,8388608
+WIN_SRC = $(filter-out src/platform_posix.cpp,$(SRC)) src/platform_win.cpp
+WIN_OBJ = $(patsubst src/%.cpp,build-win/%.o,$(WIN_SRC))
+
+windows: build-win/cstar.exe
+
+build-win/cstar.exe: $(WIN_OBJ)
+	$(WINCXX) $(WIN_CXXFLAGS) $(WIN_LDFLAGS) -o $@ $(WIN_OBJ) -lshell32
+
+build-win/%.o: src/%.cpp build-win/runtime_embed.h | build-win
+	$(WINCXX) $(WIN_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+build-win/runtime_embed.h: runtime/cstar_rt.c runtime/cstar_rt.h tools/embed.cpp build/embed | build-win
+	build/embed $@ runtime/cstar_rt.c runtime/cstar_rt.h
+
+build-win:
+	mkdir -p build-win
+
 test: build/cstar build/pentest
 	bash tests/run_tests.sh
 
 clean:
-	rm -rf build
+	rm -rf build build-win
 
-.PHONY: all test clean
+.PHONY: all windows test clean
 
--include $(DEP)
+-include $(DEP) $(WIN_OBJ:.o=.d)

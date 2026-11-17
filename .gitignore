@@ -10,7 +10,8 @@ extras/
 # Local speed-test workspace (cstar vs optimized C) — scratch, not shipped
 speedtest/
 
-# Build products — `make` recreates them (bench/tools/pentest-m1 stays tracked)
+# Build products — `make` / `make windows` recreate them (bench/tools/pentest-m1 stays tracked)
 build/
+build-win/
 # Written by the file example in docs/guide/builtins.md when run in the repo root
 /scan.log

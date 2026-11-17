@@ -7,8 +7,6 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -22,20 +20,34 @@
 namespace cstar {
 namespace {
 
+// Path helpers. Separators and absolute forms follow the platform ('/', and
+// on Windows also '\' and drive letters); joins always add '/', which
+// Windows accepts as well.
 std::string path_dirname(const std::string& path) {
-  std::size_t slash = path.rfind('/');
+  std::size_t slash = std::string::npos;
+  for (std::size_t i = path.size(); i > 0; --i) {
+    if (platform::is_path_separator(path[i - 1])) {
+      slash = i - 1;
+      break;
+    }
+  }
   if (slash == std::string::npos) return ".";
-  if (slash == 0) return "/";
+  if (slash == 0) return path.substr(0, 1);  // "/" (or "\" on Windows)
+  // A drive root keeps its separator: "C:\x.cst" -> "C:\".
+  if (slash == 2 && path[1] == ':' &&
+      platform::is_absolute_path(path.substr(0, 3))) {
+    return path.substr(0, 3);
+  }
   return path.substr(0, slash);
 }
 
 bool path_is_absolute(const std::string& path) {
-  return !path.empty() && path[0] == '/';
+  return platform::is_absolute_path(path);
 }
 
 std::string path_join(const std::string& a, const std::string& b) {
   if (a.empty()) return b;
-  if (a.back() == '/') return a + b;
+  if (platform::is_path_separator(a.back())) return a + b;
   return a + "/" + b;
 }
 
@@ -43,12 +55,10 @@ std::string canonical_path(const std::string& path) {
   return platform::canonical_path(path);
 }
 
+// Through the platform layer, so UTF-8 paths work on Windows as well.
 bool read_source(const std::string& path, std::string& out) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return false;
-  out.assign(std::istreambuf_iterator<char>(in),
-             std::istreambuf_iterator<char>());
-  return in.good() || in.eof();
+  out.clear();
+  return platform::read_file(path, out);
 }
 
 std::string last_component(const std::string& dotted) {
@@ -432,19 +442,20 @@ class Linker {
     std::string cwd = platform::current_dir();
     if (!cwd.empty()) roots.push_back(cwd);
     // $CSTAR_PATH first, then the legacy $PENTEST_PATH (accepted until v0.4).
+    // Entries are separated by ':' (';' on Windows, SPEC §14.2).
     for (const char* var : {"CSTAR_PATH", "PENTEST_PATH"}) {
-      const char* env = std::getenv(var);
-      if (env == nullptr) continue;
-      std::string paths(env);
+      std::string paths;
+      if (!platform::get_env(var, paths)) continue;
+      const char sep = platform::path_list_separator();
       std::size_t start = 0;
       while (start <= paths.size()) {
-        std::size_t colon = paths.find(':', start);
-        std::string p = (colon == std::string::npos)
+        std::size_t at = paths.find(sep, start);
+        std::string p = (at == std::string::npos)
                             ? paths.substr(start)
-                            : paths.substr(start, colon - start);
+                            : paths.substr(start, at - start);
         if (!p.empty()) roots.push_back(p);
-        if (colon == std::string::npos) break;
-        start = colon + 1;
+        if (at == std::string::npos) break;
+        start = at + 1;
       }
     }
     for (const std::string& root : roots) {

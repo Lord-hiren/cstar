@@ -18,6 +18,31 @@
 namespace cstar {
 namespace platform {
 
+// ---- process start ------------------------------------------------------------
+
+std::vector<std::string> init_process(int argc, char** argv) {
+  return std::vector<std::string>(argv, argv + argc);
+}
+
+// ---- path conventions -----------------------------------------------------------
+
+char path_list_separator() { return ':'; }
+
+bool is_path_separator(char c) { return c == '/'; }
+
+bool is_absolute_path(const std::string& path) {
+  return !path.empty() && path[0] == '/';
+}
+
+const char* exe_suffix() { return ""; }
+
+bool get_env(const char* name, std::string& value) {
+  const char* v = std::getenv(name);
+  if (v == nullptr) return false;
+  value = v;
+  return true;
+}
+
 // ---- files and directories --------------------------------------------------
 
 bool read_file(const std::string& path, std::string& out) {
@@ -289,12 +314,13 @@ std::vector<char*> program_argv(const std::string& bin,
 // is safe because the program is an ELF executable, not a script that
 // would need to reopen the descriptor. The file and directory are gone
 // whether or not the exec succeeds.
-int run_program(const std::string& bin, const std::vector<std::string>& args,
-                bool delete_after) {
+bool run_program(const std::string& bin, const std::vector<std::string>& args,
+                 bool delete_after, int* exit_code) {
+  (void)exit_code;  // success replaces the process, so it is never written
   std::vector<char*> argv = program_argv(bin, args);
   if (!delete_after) {
     execv(bin.c_str(), argv.data());
-    return -1;
+    return false;
   }
   int fd = ::open(bin.c_str(), O_RDONLY | O_CLOEXEC);
   int open_err = errno;
@@ -303,13 +329,13 @@ int run_program(const std::string& bin, const std::vector<std::string>& args,
   if (slash != std::string::npos) ::rmdir(bin.substr(0, slash).c_str());
   if (fd < 0) {
     errno = open_err;
-    return -1;
+    return false;
   }
   ::fexecve(fd, argv.data(), environ);
   int exec_err = errno;
   ::close(fd);
   errno = exec_err;
-  return -1;
+  return false;
 }
 
 }  // namespace platform

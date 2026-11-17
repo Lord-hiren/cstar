@@ -1,0 +1,725 @@
+// src/platform_win.cpp — the Windows (Win32) implementation of
+// src/platform.h. The only file in the driver that includes Windows headers.
+//
+// Strings cross the interface as UTF-8 and are converted to UTF-16 at every
+// Win32 call. Win32 error codes are mapped to errno values, so the driver's
+// messages (strerror(errno)) read the same as on Linux.
+#include "platform.h"
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+
+#include <fcntl.h>
+#include <io.h>
+
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace cstar {
+namespace platform {
+
+namespace {
+
+// ---- UTF-8 <-> UTF-16 ----------------------------------------------------------
+
+std::wstring widen(const std::string& s) {
+  if (s.empty()) return std::wstring();
+  int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
+                              nullptr, 0);
+  if (n <= 0) return std::wstring();
+  std::wstring w(static_cast<std::size_t>(n), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), &w[0],
+                      n);
+  return w;
+}
+
+std::string narrow(const wchar_t* w, std::size_t len) {
+  if (len == 0) return std::string();
+  int n = WideCharToMultiByte(CP_UTF8, 0, w, static_cast<int>(len), nullptr, 0,
+                              nullptr, nullptr);
+  if (n <= 0) return std::string();
+  std::string s(static_cast<std::size_t>(n), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, w, static_cast<int>(len), &s[0], n, nullptr,
+                      nullptr);
+  return s;
+}
+
+std::string narrow(const std::wstring& w) { return narrow(w.data(), w.size()); }
+
+// ---- Win32 errors -> errno -------------------------------------------------------
+
+int errno_from_win32(DWORD e) {
+  switch (e) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_DRIVE:
+    case ERROR_INVALID_NAME:
+    case ERROR_BAD_PATHNAME:
+    case ERROR_BAD_NETPATH:
+    case ERROR_BAD_NET_NAME:
+    case ERROR_NOT_READY:
+    case ERROR_DIRECTORY:  // "the directory name is invalid"
+      return ENOENT;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_SHARING_VIOLATION:
+    case ERROR_LOCK_VIOLATION:
+    case ERROR_WRITE_PROTECT:
+      return EACCES;
+    case ERROR_ALREADY_EXISTS:
+    case ERROR_FILE_EXISTS:
+      return EEXIST;
+    case ERROR_NOT_ENOUGH_MEMORY:
+    case ERROR_OUTOFMEMORY:
+      return ENOMEM;
+    case ERROR_DISK_FULL:
+    case ERROR_HANDLE_DISK_FULL:
+      return ENOSPC;
+    case ERROR_DIR_NOT_EMPTY:
+      return ENOTEMPTY;
+    case ERROR_FILENAME_EXCED_RANGE:
+      return ENAMETOOLONG;
+    case ERROR_BAD_EXE_FORMAT:
+    case ERROR_EXE_MARKED_INVALID:
+    case ERROR_EXE_MACHINE_TYPE_MISMATCH:
+      return ENOEXEC;
+    case ERROR_TOO_MANY_OPEN_FILES:
+      return EMFILE;
+    default:
+      return EIO;
+  }
+}
+
+void set_errno_from_last_error() { errno = errno_from_win32(GetLastError()); }
+
+bool is_sep(char c) { return c == '/' || c == '\\'; }
+
+bool is_drive_letter(char c) {
+  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+DWORD attributes(const std::string& path) {
+  return GetFileAttributesW(widen(path).c_str());
+}
+
+// Opens `path` for `access` (any sharing; directories too) to test it.
+bool can_open(const std::string& path, DWORD access) {
+  HANDLE h = CreateFileW(widen(path).c_str(), access,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
+                         nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  CloseHandle(h);
+  return true;
+}
+
+// ---- the console code page --------------------------------------------------
+
+UINT g_saved_output_cp = 0;
+
+void restore_console_output_cp() {
+  if (g_saved_output_cp != 0) SetConsoleOutputCP(g_saved_output_cp);
+}
+
+}  // namespace
+
+// ---- process start ------------------------------------------------------------
+
+// UTF-8 arguments from the UTF-16 command line (the narrow argv is in the
+// ANSI code page and loses characters). stdout/stderr switch to binary mode
+// so "\n" is written as is, like on Linux; a console shows the UTF-8 output
+// correctly while the driver (and the program it runs) is alive, and gets
+// its code page back at exit.
+std::vector<std::string> init_process(int argc, char** argv) {
+  std::vector<std::string> out;
+  int n = 0;
+  LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &n);
+  if (wargv != nullptr) {
+    for (int i = 0; i < n; ++i) out.push_back(narrow(wargv[i], wcslen(wargv[i])));
+    LocalFree(wargv);
+  } else {
+    out.assign(argv, argv + argc);
+  }
+  _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stderr), _O_BINARY);
+  UINT cp = GetConsoleOutputCP();  // 0 without a console
+  if (cp != 0 && cp != CP_UTF8 && SetConsoleOutputCP(CP_UTF8)) {
+    g_saved_output_cp = cp;
+    std::atexit(restore_console_output_cp);
+  }
+  return out;
+}
+
+// ---- path conventions -----------------------------------------------------------
+
+char path_list_separator() { return ';'; }
+
+bool is_path_separator(char c) { return is_sep(c); }
+
+// "C:\x" / "C:/x", "\\server\share" and "\x" (the current drive's root).
+// A drive-relative "C:x" is not absolute.
+bool is_absolute_path(const std::string& path) {
+  if (path.empty()) return false;
+  if (is_sep(path[0])) return true;
+  return path.size() >= 3 && is_drive_letter(path[0]) && path[1] == ':' &&
+         is_sep(path[2]);
+}
+
+const char* exe_suffix() { return ".exe"; }
+
+bool get_env(const char* name, std::string& value) {
+  std::wstring wname = widen(name);
+  DWORD n = GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
+  if (n == 0) return false;  // not set
+  std::wstring buf(n, L'\0');
+  DWORD got = GetEnvironmentVariableW(wname.c_str(), &buf[0], n);
+  if (got >= n) return false;  // changed between the calls
+  buf.resize(got);
+  value = narrow(buf);
+  return true;
+}
+
+// ---- files and directories --------------------------------------------------
+
+bool read_file(const std::string& path, std::string& out) {
+  std::wstring w = widen(path);
+  DWORD attrs = GetFileAttributesW(w.c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES) {
+    set_errno_from_last_error();
+    return false;
+  }
+  if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
+    errno = EISDIR;
+    return false;
+  }
+  HANDLE h = CreateFileW(w.c_str(), GENERIC_READ,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    set_errno_from_last_error();
+    return false;
+  }
+  if (GetFileType(h) != FILE_TYPE_DISK) {  // a device such as NUL or CON
+    CloseHandle(h);
+    errno = EINVAL;
+    return false;
+  }
+  std::vector<char> buf(65536);
+  for (;;) {
+    DWORD n = 0;
+    if (!ReadFile(h, buf.data(), static_cast<DWORD>(buf.size()), &n, nullptr)) {
+      int e = errno_from_win32(GetLastError());
+      CloseHandle(h);
+      errno = e;
+      return false;
+    }
+    if (n == 0) break;
+    out.append(buf.data(), n);
+  }
+  CloseHandle(h);
+  return true;
+}
+
+bool write_file(const std::string& path, const void* data, std::size_t len) {
+  HANDLE h = CreateFileW(widen(path).c_str(), GENERIC_WRITE,
+                         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
+                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    set_errno_from_last_error();
+    return false;
+  }
+  const char* p = static_cast<const char*>(data);
+  std::size_t left = len;
+  while (left > 0) {
+    DWORD chunk = left > (1u << 30) ? (1u << 30) : static_cast<DWORD>(left);
+    DWORD n = 0;
+    if (!WriteFile(h, p, chunk, &n, nullptr) || n == 0) {
+      int e = errno_from_win32(GetLastError());
+      CloseHandle(h);
+      errno = e;
+      return false;
+    }
+    p += n;
+    left -= n;
+  }
+  if (!CloseHandle(h)) {
+    set_errno_from_last_error();
+    return false;
+  }
+  return true;
+}
+
+// mkdir -p across '\' and '/'. The root ("C:\", "\", "\\server\share\")
+// is never created. A created directory inherits its parent's permissions
+// (under %LOCALAPPDATA% and %TEMP% that is the user alone).
+bool ensure_dir(const std::string& path) {
+  if (path.empty()) {
+    errno = ENOENT;
+    return false;
+  }
+  std::string acc;
+  std::size_t i = 0;
+  if (path.size() >= 2 && is_sep(path[0]) && is_sep(path[1])) {
+    // UNC: skip "\\server\share\".
+    std::size_t p = 2;
+    for (int comps = 0; comps < 2 && p < path.size(); ++comps) {
+      while (p < path.size() && !is_sep(path[p])) ++p;
+      if (p < path.size()) ++p;
+    }
+    acc = path.substr(0, p);
+    i = p;
+  } else if (path.size() >= 2 && is_drive_letter(path[0]) && path[1] == ':') {
+    acc = path.substr(0, 2);
+    i = 2;
+    if (i < path.size() && is_sep(path[i])) acc += path[i++];
+  } else if (is_sep(path[0])) {
+    acc = path.substr(0, 1);
+    i = 1;
+  }
+  while (i < path.size()) {
+    std::size_t j = i;
+    while (j < path.size() && !is_sep(path[j])) ++j;
+    if (j > i) {
+      // "C:" (drive-relative) takes the component directly.
+      bool bare_drive = acc.size() == 2 && acc[1] == ':';
+      if (!acc.empty() && !is_sep(acc.back()) && !bare_drive) acc += '\\';
+      acc.append(path, i, j - i);
+      std::wstring w = widen(acc);
+      if (!CreateDirectoryW(w.c_str(), nullptr)) {
+        DWORD e = GetLastError();
+        DWORD a = GetFileAttributesW(w.c_str());
+        if (a == INVALID_FILE_ATTRIBUTES) {
+          errno = errno_from_win32(e);
+          return false;
+        }
+        if (!(a & FILE_ATTRIBUTE_DIRECTORY)) {
+          errno = EEXIST;  // as POSIX mkdir: the name exists as a file
+          return false;
+        }
+      }
+    }
+    i = j + 1;
+  }
+  return true;
+}
+
+bool is_regular_file(const std::string& path) {
+  DWORD a = attributes(path);
+  return a != INVALID_FILE_ATTRIBUTES &&
+         !(a & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE));
+}
+
+bool is_directory(const std::string& path) {
+  DWORD a = attributes(path);
+  return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+bool is_readable(const std::string& path) {
+  return can_open(path, GENERIC_READ);
+}
+
+// A regular file the user may execute (Windows has no execute bit; the
+// FILE_EXECUTE right is what CreateProcess needs).
+bool is_executable(const std::string& path) {
+  return is_regular_file(path) && can_open(path, FILE_EXECUTE);
+}
+
+void remove_file(const std::string& path) { DeleteFileW(widen(path).c_str()); }
+
+void remove_dir(const std::string& path) {
+  RemoveDirectoryW(widen(path).c_str());
+}
+
+// Same-volume rename that replaces `to`; fails (errno set) while `to` is in
+// use, e.g. a cached program that is running.
+bool rename_replace(const std::string& from, const std::string& to) {
+  if (!MoveFileExW(widen(from).c_str(), widen(to).c_str(),
+                   MOVEFILE_REPLACE_EXISTING)) {
+    set_errno_from_last_error();
+    return false;
+  }
+  return true;
+}
+
+// The final path of the open file (links resolved, the volume's case),
+// written as "C:\dir\file" or "\\server\share\file".
+std::string canonical_path(const std::string& path) {
+  if (path.empty()) {
+    errno = ENOENT;
+    return std::string();
+  }
+  HANDLE h = CreateFileW(widen(path).c_str(), 0,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
+                         nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    set_errno_from_last_error();
+    return std::string();
+  }
+  const DWORD flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
+  DWORD n = GetFinalPathNameByHandleW(h, nullptr, 0, flags);
+  std::wstring buf;
+  if (n > 0) {
+    buf.assign(n, L'\0');
+    DWORD got = GetFinalPathNameByHandleW(h, &buf[0], n, flags);
+    buf.resize(got < n ? got : 0);
+  }
+  if (buf.empty()) set_errno_from_last_error();
+  CloseHandle(h);
+  if (buf.empty()) return std::string();
+  if (buf.compare(0, 8, L"\\\\?\\UNC\\") == 0) {
+    buf = L"\\\\" + buf.substr(8);
+  } else if (buf.compare(0, 4, L"\\\\?\\") == 0) {
+    buf = buf.substr(4);
+  }
+  return narrow(buf);
+}
+
+std::string current_dir() {
+  DWORD n = GetCurrentDirectoryW(0, nullptr);
+  if (n == 0) return std::string();
+  std::wstring buf(n, L'\0');
+  DWORD got = GetCurrentDirectoryW(n, &buf[0]);
+  if (got == 0 || got >= n) return std::string();
+  buf.resize(got);
+  return narrow(buf);
+}
+
+// ---- locations -----------------------------------------------------------------
+
+namespace {
+
+// %TMP% / %TEMP% / %USERPROFILE% / the Windows directory, in GetTempPathW's
+// order, without the trailing separator.
+std::string temp_base() {
+  DWORD n = GetTempPathW(0, nullptr);
+  if (n == 0) return std::string();
+  std::wstring buf(n, L'\0');
+  DWORD got = GetTempPathW(n, &buf[0]);
+  if (got == 0 || got >= n) return std::string();
+  buf.resize(got);
+  std::string base = narrow(buf);
+  while (base.size() > 1 && is_sep(base.back()) &&
+         !(base.size() == 3 && base[1] == ':')) {
+    base.pop_back();
+  }
+  return base;
+}
+
+std::uint64_t splitmix64(std::uint64_t& state) {
+  std::uint64_t z = (state += 0x9E3779B97F4A7C15ull);
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+  return z ^ (z >> 31);
+}
+
+}  // namespace
+
+// A fresh `cstar-XXXXXX` directory under the user's temp folder. %TEMP% is
+// private to the user, so the name only has to be unique: CreateDirectoryW
+// fails on an existing name and the next candidate is tried.
+std::string make_temp_dir() {
+  std::string base = temp_base();
+  if (base.empty()) {
+    set_errno_from_last_error();
+    return std::string();
+  }
+  if (!ensure_dir(base)) return std::string();
+  LARGE_INTEGER qpc;
+  QueryPerformanceCounter(&qpc);
+  std::uint64_t state = static_cast<std::uint64_t>(qpc.QuadPart) ^
+                        (static_cast<std::uint64_t>(GetCurrentProcessId()) << 32) ^
+                        GetTickCount64();
+  static const char kChars[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  for (int attempt = 0; attempt < 100; ++attempt) {
+    std::uint64_t r = splitmix64(state);
+    std::string name = "cstar-";
+    for (int k = 0; k < 6; ++k) {
+      name += kChars[r % 62];
+      r /= 62;
+    }
+    std::string dir = base + (is_sep(base.back()) ? "" : "\\") + name;
+    if (CreateDirectoryW(widen(dir).c_str(), nullptr)) return dir;
+    DWORD e = GetLastError();
+    if (e != ERROR_ALREADY_EXISTS) {
+      errno = errno_from_win32(e);
+      return std::string();
+    }
+  }
+  errno = EEXIST;
+  return std::string();
+}
+
+// %XDG_CACHE_HOME%\cstar when set (as on Linux), else %LOCALAPPDATA%\cstar
+// (falling back to %USERPROFILE%\AppData\Local).
+std::string cache_dir() {
+  std::string base;
+  if (get_env("XDG_CACHE_HOME", base) && !base.empty()) return base + "\\cstar";
+  if (get_env("LOCALAPPDATA", base) && !base.empty()) return base + "\\cstar";
+  if (get_env("USERPROFILE", base) && !base.empty()) {
+    return base + "\\AppData\\Local\\cstar";
+  }
+  return std::string();
+}
+
+std::string process_tag() { return std::to_string(GetCurrentProcessId()); }
+
+// ---- toolchain identity -------------------------------------------------------
+
+// Size and last-write time of cstar.exe itself (as /proc/self/exe on Linux):
+// a rebuilt or updated driver re-keys every cache entry.
+std::string self_identity() {
+  std::wstring exe(MAX_PATH, L'\0');
+  for (;;) {
+    DWORD got = GetModuleFileNameW(nullptr, &exe[0],
+                                   static_cast<DWORD>(exe.size()));
+    if (got == 0) return std::string();
+    if (got < exe.size()) {
+      exe.resize(got);
+      break;
+    }
+    if (exe.size() >= 32768) return std::string();
+    exe.resize(exe.size() * 2);
+  }
+  WIN32_FILE_ATTRIBUTE_DATA d;
+  if (!GetFileAttributesExW(exe.c_str(), GetFileExInfoStandard, &d)) {
+    return std::string();
+  }
+  const std::uint64_t size =
+      (static_cast<std::uint64_t>(d.nFileSizeHigh) << 32) | d.nFileSizeLow;
+  // FILETIME: 100 ns ticks since 1601-01-01; shift to the Unix epoch.
+  const std::uint64_t ticks =
+      (static_cast<std::uint64_t>(d.ftLastWriteTime.dwHighDateTime) << 32) |
+      d.ftLastWriteTime.dwLowDateTime;
+  const std::uint64_t kEpochDelta = 116444736000000000ull;
+  const std::uint64_t unix_ticks = ticks > kEpochDelta ? ticks - kEpochDelta : 0;
+  char buf[72];
+  int n = std::snprintf(buf, sizeof buf, "|tc:%lld:%lld:%lld",
+                        static_cast<long long>(size),
+                        static_cast<long long>(unix_ticks / 10000000ull),
+                        static_cast<long long>((unix_ticks % 10000000ull) * 100));
+  if (n <= 0) return std::string();
+  return std::string(buf, static_cast<std::size_t>(n));
+}
+
+// ---- processes -------------------------------------------------------------------
+
+namespace {
+
+// Appends `arg` so the child's C runtime (and CommandLineToArgvW) reads it
+// back unchanged: quotes when needed, backslashes doubled only before a
+// quote or the closing quote.
+void append_quoted(std::wstring& cmd, const std::wstring& arg) {
+  if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
+    cmd += arg;
+    return;
+  }
+  cmd += L'"';
+  for (std::size_t i = 0;; ++i) {
+    std::size_t backslashes = 0;
+    while (i < arg.size() && arg[i] == L'\\') {
+      ++i;
+      ++backslashes;
+    }
+    if (i == arg.size()) {
+      cmd.append(backslashes * 2, L'\\');
+      break;
+    }
+    if (arg[i] == L'"') {
+      cmd.append(backslashes * 2 + 1, L'\\');
+    } else {
+      cmd.append(backslashes, L'\\');
+    }
+    cmd += arg[i];
+  }
+  cmd += L'"';
+}
+
+std::wstring command_line(const std::vector<std::string>& args) {
+  std::wstring cmd;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    if (i > 0) cmd += L' ';
+    append_quoted(cmd, widen(args[i]));
+  }
+  return cmd;
+}
+
+bool has_extension(const std::string& name) {
+  for (std::size_t i = name.size(); i > 0; --i) {
+    char c = name[i - 1];
+    if (c == '.') return true;
+    if (is_sep(c)) return false;
+  }
+  return false;
+}
+
+// execvp's search, the Windows way: a name with a directory part is used as
+// given; a bare name is looked up in each %PATH% entry (never the current
+// directory, unlike CreateProcess's own search). ".exe" is added when the
+// name has no extension.
+bool find_program(const std::string& name, std::string& found) {
+  const std::string file = has_extension(name) ? name : name + ".exe";
+  bool has_dir = false;
+  for (char c : name) has_dir = has_dir || is_sep(c) || c == ':';
+  if (has_dir) {
+    if (!is_regular_file(file)) return false;
+    found = file;
+    return true;
+  }
+  std::string path;
+  if (!get_env("PATH", path)) return false;
+  std::size_t start = 0;
+  while (start <= path.size()) {
+    std::size_t end = path.find(';', start);
+    if (end == std::string::npos) end = path.size();
+    std::string dir = path.substr(start, end - start);
+    if (dir.size() >= 2 && dir.front() == '"' && dir.back() == '"') {
+      dir = dir.substr(1, dir.size() - 2);
+    }
+    if (!dir.empty()) {
+      std::string candidate = dir + (is_sep(dir.back()) ? "" : "\\") + file;
+      if (is_regular_file(candidate)) {
+        found = candidate;
+        return true;
+      }
+    }
+    start = end + 1;
+  }
+  return false;
+}
+
+// Starts `app` with `cmd` as its command line and the driver's stdin,
+// stdout and stderr, then waits for it. False (errno set) when it could not
+// be started.
+bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code) {
+  STARTUPINFOW si;
+  std::memset(&si, 0, sizeof si);
+  si.cb = sizeof si;
+  si.dwFlags = STARTF_USESTDHANDLES;
+  // Inheritable duplicates of the std handles, so redirected pipes and
+  // files reach the child as well as a console does.
+  HANDLE dup[3] = {nullptr, nullptr, nullptr};
+  const DWORD ids[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
+  for (int k = 0; k < 3; ++k) {
+    HANDLE h = GetStdHandle(ids[k]);
+    if (h != nullptr && h != INVALID_HANDLE_VALUE &&
+        !DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &dup[k], 0,
+                         TRUE, DUPLICATE_SAME_ACCESS)) {
+      dup[k] = nullptr;
+    }
+  }
+  si.hStdInput = dup[0];
+  si.hStdOutput = dup[1];
+  si.hStdError = dup[2];
+
+  std::fflush(nullptr);  // the driver's own output comes first
+  PROCESS_INFORMATION pi;
+  std::memset(&pi, 0, sizeof pi);
+  std::wstring wapp = widen(app);
+  BOOL ok = CreateProcessW(wapp.c_str(), &cmd[0], nullptr, nullptr, TRUE, 0,
+                           nullptr, nullptr, &si, &pi);
+  DWORD create_err = ok ? 0 : GetLastError();
+  for (HANDLE h : dup) {
+    if (h != nullptr) CloseHandle(h);
+  }
+  if (!ok) {
+    errno = errno_from_win32(create_err);
+    return false;
+  }
+  CloseHandle(pi.hThread);
+  WaitForSingleObject(pi.hProcess, INFINITE);
+  DWORD code = 0;
+  if (!GetExitCodeProcess(pi.hProcess, &code)) code = 1;
+  CloseHandle(pi.hProcess);
+  *exit_code = code;
+  return true;
+}
+
+// While a program runs, Ctrl+C and Ctrl+Break reach it (same console) and
+// it decides what to do; the waiting driver ignores them and then exits
+// with the program's code. A handler routine, unlike SetConsoleCtrlHandler
+// (NULL, TRUE), is not inherited by the child.
+BOOL WINAPI ignore_interrupt(DWORD type) {
+  return (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT) ? TRUE : FALSE;
+}
+
+// DeleteFileW can briefly fail right after the program exits (the image is
+// still being released, or a virus scanner holds it); retry for ~1 s.
+void delete_with_retry(const std::wstring& path) {
+  for (int i = 0; i < 40; ++i) {
+    if (DeleteFileW(path.c_str())) return;
+    DWORD e = GetLastError();
+    if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION) return;
+    Sleep(25);
+  }
+}
+
+}  // namespace
+
+CommandResult run_command(const std::vector<std::string>& args) {
+  CommandResult r;
+  if (args.empty()) {
+    r.err = EINVAL;
+    return r;
+  }
+  std::string app;
+  if (!find_program(args[0], app)) {
+    r.err = ENOENT;
+    return r;
+  }
+  DWORD code = 0;
+  if (!spawn_and_wait(app, command_line(args), &code)) {
+    r.err = errno;
+    return r;
+  }
+  r.started = true;
+  r.exited = true;
+  r.code = static_cast<int>(code);
+  return r;
+}
+
+// The program runs as a child (Windows cannot replace a process image);
+// its exit code becomes the driver's. With `delete_after` the binary and its
+// scratch directory are removed once it has exited, whether or not it
+// started.
+bool run_program(const std::string& bin, const std::vector<std::string>& args,
+                 bool delete_after, int* exit_code) {
+  std::vector<std::string> argv;
+  argv.reserve(args.size() + 1);
+  argv.push_back(bin);
+  argv.insert(argv.end(), args.begin(), args.end());
+
+  SetConsoleCtrlHandler(ignore_interrupt, TRUE);
+  DWORD code = 0;
+  bool ok = spawn_and_wait(bin, command_line(argv), &code);
+  int e = errno;
+  SetConsoleCtrlHandler(ignore_interrupt, FALSE);
+
+  if (delete_after) {
+    delete_with_retry(widen(bin));
+    for (std::size_t i = bin.size(); i > 0; --i) {
+      if (is_sep(bin[i - 1])) {
+        RemoveDirectoryW(widen(bin.substr(0, i - 1)).c_str());
+        break;
+      }
+    }
+  }
+  if (!ok) {
+    errno = e;
+    return false;
+  }
+  *exit_code = static_cast<int>(code);
+  return true;
+}
+
+}  // namespace platform
+}  // namespace cstar

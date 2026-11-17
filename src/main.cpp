@@ -162,7 +162,7 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
       return 1;
     }
   }
-  if (in_out_path.empty()) in_out_path = dir + "/program";
+  if (in_out_path.empty()) in_out_path = dir + "/program" + platform::exe_suffix();
 
   // Absolute paths keep the caller's cwd irrelevant; quoted includes in
   // gen.c resolve against the temp dir, and -I makes it explicit.
@@ -305,25 +305,32 @@ bool is_source_path(const std::string& p) {
 }
 
 // `tools/scanner.cst` -> `scanner` (in the current directory): the source
-// basename without its extension. Legacy `.pen` / `.pent` map the same way.
+// basename without its extension, plus the platform's executable suffix
+// (`scanner.exe` on Windows). Legacy `.pen` / `.pent` map the same way.
 std::string default_output(const std::string& source_path) {
-  std::size_t slash = source_path.rfind('/');
-  std::string base = (slash == std::string::npos)
-                         ? source_path
-                         : source_path.substr(slash + 1);
+  std::size_t start = 0;
+  for (std::size_t i = source_path.size(); i > 0; --i) {
+    if (platform::is_path_separator(source_path[i - 1])) {
+      start = i;
+      break;
+    }
+  }
+  std::string base = source_path.substr(start);
   if (ends_with(base, ".pent")) {
     base.resize(base.size() - 5);  // strip ".pent"
   } else {
     base.resize(base.size() - 4);  // strip the validated ".cst" / ".pen"
   }
-  return base;
+  return base + platform::exe_suffix();
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
+  // UTF-8 arguments and byte-exact std streams on every platform.
+  const std::vector<std::string> argv_utf8 = platform::init_process(argc, argv);
   std::vector<std::string> args;
-  for (int i = 1; i < argc; ++i) args.push_back(argv[i]);
+  for (std::size_t i = 1; i < argv_utf8.size(); ++i) args.push_back(argv_utf8[i]);
 
   if (args.empty()) return usage_error("no input file given");
   if (args[0] == "--help" || args[0] == "-h") {
@@ -433,13 +440,17 @@ int main(int argc, char** argv) {
       }
       std::string key = compute_cache_key(key_material);
       if (!key.empty() && ensure_dir(cdir)) {
-        cache_bin = cdir + "/" + key + ".bin";
+        // `<key>.bin` (POSIX) or `<key>.exe` (Windows, which runs only
+        // files it recognises as programs).
+        const char* sfx = platform::exe_suffix();
+        cache_bin = cdir + "/" + key + (sfx[0] != '\0' ? sfx : ".bin");
         if (platform::is_executable(cache_bin)) {
-          // Cache hit. Returns only if the program could not be started
-          // (then fall through and recompile) or, where the driver cannot
-          // be replaced by the program, with the program's exit code.
-          int rc = platform::run_program(cache_bin, extra, false);
-          if (rc >= 0) return rc;
+          // Cache hit. POSIX never comes back on success (the driver
+          // becomes the program); Windows comes back with the program's
+          // exit code. If it could not be started, fall through and
+          // recompile.
+          int code = 0;
+          if (platform::run_program(cache_bin, extra, false, &code)) return code;
         }
       }
     }
@@ -456,11 +467,11 @@ int main(int argc, char** argv) {
 
   // With a cache the binary stays as the cache entry; without one it was
   // built into the scratch dir and must not outlive the run.
-  int rc = platform::run_program(out, extra, cache_bin.empty());
-  if (rc < 0) {
+  int code = 0;
+  if (!platform::run_program(out, extra, cache_bin.empty(), &code)) {
     std::fprintf(stderr, "error: cannot execute '%s': %s\n", out.c_str(),
                  std::strerror(errno));
     return 1;
   }
-  return rc;  // a platform that runs the program as a child returns its code
+  return code;  // Windows: the child's exit code (POSIX never gets here)
 }

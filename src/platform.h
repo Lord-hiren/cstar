@@ -19,6 +19,29 @@
 namespace cstar {
 namespace platform {
 
+// ---- process start ----------------------------------------------------------
+
+// Called first in main(): returns the command-line arguments (argv[0]
+// included) as UTF-8 and prepares stdout/stderr so text is written byte for
+// byte. POSIX: argv unchanged. Windows: the UTF-16 command line converted
+// to UTF-8, binary-mode std streams (no "\n" -> "\r\n") and a UTF-8 console.
+std::vector<std::string> init_process(int argc, char** argv);
+
+// ---- path conventions ---------------------------------------------------------
+
+// Separator between entries of $CSTAR_PATH-style lists: ':' (POSIX) or ';'
+// (Windows, as in %PATH% — ':' belongs to drive letters there).
+char path_list_separator();
+// '/' everywhere; '\' as well on Windows.
+bool is_path_separator(char c);
+// "/x" (POSIX); on Windows also "C:\x", "C:/x", "\\server\share", "\x".
+bool is_absolute_path(const std::string& path);
+// Suffix of executable files: "" (POSIX) or ".exe" (Windows).
+const char* exe_suffix();
+
+// An environment variable as UTF-8; false when it is not set.
+bool get_env(const char* name, std::string& value);
+
 // ---- files and directories ------------------------------------------------
 
 // Whole-file read into `out` (appended). A directory or other non-regular
@@ -74,15 +97,17 @@ struct CommandResult {
 // Run argv[0] (searched on PATH) with stdio inherited and wait for it.
 CommandResult run_command(const std::vector<std::string>& argv);
 
-// Run the compiled program `bin` with `args` as argv[1..].
-// POSIX: the driver process is *replaced* by the program, so this returns
-// only when the program could not be started (-1, errno set). With
-// `delete_after` (a cache-less run) the binary and its scratch directory
-// are removed first and the still-open file is executed, so nothing is
-// left behind. A platform that cannot replace the process returns the
-// program's exit code instead (>= 0); callers return it as their own.
-int run_program(const std::string& bin, const std::vector<std::string>& args,
-                bool delete_after);
+// Run the compiled program `bin` with `args` as argv[1..]. Returns false
+// when the program could not be started (errno set). With `delete_after`
+// (a cache-less run) the binary and its scratch directory are removed, so
+// nothing is left behind.
+// POSIX: the driver process is *replaced* by the program (removal happens
+// first; the still-open file is executed), so success never returns.
+// Windows: the program runs as a child; the driver waits, removes it when
+// asked, stores the child's exit code in *exit_code and returns true —
+// the caller then exits with that code.
+bool run_program(const std::string& bin, const std::vector<std::string>& args,
+                 bool delete_after, int* exit_code);
 
 }  // namespace platform
 }  // namespace cstar
