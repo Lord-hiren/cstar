@@ -9,6 +9,18 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+### Changed
+- **The run cache no longer needs `sha256sum`.** The cache key is hashed by a
+  SHA-256 built into `cstar` (`src/sha256.cpp`), identical to `sha256sum` for
+  the same bytes, so caching now works on machines without coreutils and is
+  disabled only when the cache directory cannot be created (SPEC §10, §11.6).
+  New harness check `sha256_builtin`; `no_sha256sum` now proves a second run is
+  served from the cache with not even `clang` on `PATH`.
+- The driver's operating-system calls live behind one platform layer
+  (`src/platform.h`, implemented for POSIX in `src/platform_posix.cpp`), the
+  first step of the native Windows SDK (v0.4). Behaviour is unchanged: all 368
+  test programs give byte-identical output.
+
 ### Documentation
 - New [Installing guide.md](Installing%20guide.md): step-by-step installation
   on Linux and on Windows (through WSL), the VS Code extension, updating,

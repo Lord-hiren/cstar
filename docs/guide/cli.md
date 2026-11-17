@@ -101,9 +101,9 @@ Usage errors print `error: <reason>` followed by the usage text on stderr.
   canonical path and full contents of every dependency (in load order), so
   editing any imported file re-keys the program too. The module files
   themselves are never needed again after compilation.
-* The hash is computed by piping to `sha256sum`. If it cannot run (missing
-  binary, minimal container), or the cache directory cannot be created, the
-  driver disables caching and every `run` compiles. The program is then
+* The hash is a SHA-256 built into `cstar`, so no external tool is needed.
+  Only when the cache directory cannot be found or created does the driver
+  disable caching, and then every `run` compiles. The program is then
   built in the scratch directory, which the driver removes (binary
   included) just before the program starts — it runs from an open file
   descriptor — so a cache-less run leaves nothing in `$TMPDIR`.
@@ -140,6 +140,6 @@ build programs` and exits `1`.
 | `TMPDIR` | base of the per-build scratch directory (default `/tmp`) |
 | `CSTAR_PATH` | colon-separated extra roots searched for imported modules, after the importing file's directory and the working directory |
 | `PENTEST_PATH` | the legacy name, searched after `CSTAR_PATH` (until v0.4) |
-| `PATH` | must contain `clang` and `sha256sum` |
+| `PATH` | must contain `clang` (a cached `run` does not call it) |
 
 No other environment variable or configuration file is read.

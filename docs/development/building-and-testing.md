@@ -34,7 +34,7 @@ shows up in `git status`.
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **381 checks = 368 program cases + 13 extra checks**. A full run
+Current size: **382 checks = 368 program cases + 14 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -54,7 +54,7 @@ case, with stdin taken from `<name>.in` if present, else `/dev/null` (so
 Because `.err` matching is by substring, **quoted error messages in the SPEC are
 normative**: change the wording and cases fail.
 
-Thirteen extra CLI-level checks follow the cases:
+Fourteen extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -63,14 +63,15 @@ Thirteen extra CLI-level checks follow the cases:
 | `build_roundtrip` | `build`, then run the binary directly |
 | `cst_extension` | `.cst` works with `run`, the bare form, and `build script.cst` → `./script` |
 | `legacy_extensions` | `.pen` / `.pent` still work (until v0.4) |
-| `no_sha256sum` | the driver still runs without the hash tool |
+| `no_sha256sum` | caching works with no `sha256sum` on `PATH`: the second run, with not even `clang` on `PATH`, is served from the cache (built-in SHA-256) |
 | `check_imports_valid` | a multi-file program checks clean |
 | `check_imports_strict` | `check` rejects a broken declaration that `run` would prune |
 | `cli_alias` | the legacy `pentest` command is the same driver |
 | `index_entry` | `run` / `check` / `build` without a file use `./index.cst` |
 | `module_path` | `$CSTAR_PATH`, then the legacy `$PENTEST_PATH` |
 | `text_build_grow` | a function that builds text and returns it gets the in-place append in the generated C; an alias kept between appends does not (known issue #9) |
-| `cacheless_cleanup` | a `run` that cannot cache (no `sha256sum`, or an unusable cache dir) gives a cached run's output and exit code and leaves `$TMPDIR` empty (known issue #8) |
+| `cacheless_cleanup` | a `run` that cannot cache (an unusable cache dir) gives a cached run's output and exit code and leaves `$TMPDIR` empty (known issue #8) |
+| `sha256_builtin` | the built-in SHA-256 (`src/sha256.cpp`) passes the FIPS 180-4 vectors and matches `sha256sum` on random buffers of every length 0–300 and around 64 KiB and 1 MiB |
 
 ### Isolation
 
@@ -116,7 +117,8 @@ The bugs the documentation pass reproduced each landed with a regression case:
 parse errors, `finally` on the unwind edge), `bi_py_format_group.cst`
 (right-counting thousands grouping and `","` after a width, outputs identical
 to Python), and the CLI check (e) `no_sha256sum` (a `PATH` without
-`sha256sum` disables caching instead of killing the driver with SIGPIPE).
+`sha256sum` disabled caching instead of killing the driver with SIGPIPE;
+since v0.4 the hash is built in and the check proves caching still works).
 The GC text-liveness fix followed the same pattern — one case per defect
 (`gc_text_liveness.cst`). The next bug fixed should land the same way — a
 case per defect, with outputs cross-checked against Python where parity

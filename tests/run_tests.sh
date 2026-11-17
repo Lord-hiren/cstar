@@ -9,14 +9,15 @@
 #   * <name>.err  (optional) — every line must appear as a substring of
 #     stderr; when absent, stderr must be empty;
 #   * <name>.exit (optional) — expected exit code, default 0.
-# Plus thirteen CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus fourteen CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the legacy `.pen`/`.pent`
-# extensions, a `sha256sum`-less PATH (caching disabled, never SIGPIPE),
-# strict and valid `check` on imports, the legacy `pentest` alias, the
-# `index.cst` default entry, CSTAR_PATH / legacy PENTEST_PATH, the
-# in-place text append in the generated C (text_build_grow), and a run that
-# cannot cache leaving nothing in $TMPDIR (cacheless_cleanup).
+# extensions, caching with no `sha256sum` on PATH (no_sha256sum), strict and
+# valid `check` on imports, the legacy `pentest` alias, the `index.cst`
+# default entry, CSTAR_PATH / legacy PENTEST_PATH, the in-place text append
+# in the generated C (text_build_grow), a run that cannot cache leaving
+# nothing in $TMPDIR (cacheless_cleanup), and the built-in SHA-256 against
+# its test vectors and `sha256sum` (sha256_builtin).
 
 set -u
 
@@ -236,31 +237,36 @@ else
   report_pass "$n" "legacy_extensions"
 fi
 
-# Extra check (e): a PATH without `sha256sum` must disable caching and
-# still build+run (SPEC §10: "If `sha256sum` is unavailable, caching is
-# disabled and every `run` compiles"). Regression: the driver died with
-# SIGPIPE (exit 141) mid-compile and left an empty `cstar-hash-*`
-# (formerly `pentest-hash-*`) digest file behind.
+# Extra check (e): caching needs no external hash tool (SPEC §10: the run
+# cache key uses a SHA-256 built into cstar). With only clang and ld on
+# PATH (no `sha256sum`) the valid case compiles, runs and is cached; the
+# second run has nothing on PATH at all, not even clang, so it can only
+# succeed from the cache. Both runs print the expected output and exit 0,
+# and no scratch or hash file is left in $TMPDIR. (History: before the
+# built-in hash, a missing sha256sum disabled caching, and earlier still
+# killed the driver with SIGPIPE, exit 141.)
 n=$((n + 1))
 detail=""
-mkdir -p "$work/onlybin" "$work/notmp" "$work/nocache"
+mkdir -p "$work/onlybin" "$work/emptybin" "$work/notmp" "$work/nocache"
 ln -sf "$(command -v clang)" "$work/onlybin/clang"
 ln -sf "$(command -v ld)" "$work/onlybin/ld"
-PATH="$work/onlybin" TMPDIR="$work/notmp" XDG_CACHE_HOME="$work/nocache" \
-  "$cstar" run "$valid_case" >"$work/nh.out" 2>"$work/nh.err"
-nh_exit=$?
-if [ "$nh_exit" -ne 0 ]; then
-  detail+="  run without sha256sum exited $nh_exit (141 = SIGPIPE death)"$'\n'
-  detail+="$(head -n 10 "$work/nh.err" | sed 's/^/    /')"$'\n'
-fi
-if ! cmp -s "${valid_case%.cst}.out" "$work/nh.out"; then
-  detail+="  run without sha256sum stdout mismatch:"$'\n'
-  detail+="$(diff -u "${valid_case%.cst}.out" "$work/nh.out" | head -n 20 | sed 's/^/    /')"$'\n'
-fi
-leftover_hash=( "$work/notmp"/cstar-hash-* "$work/notmp"/pentest-hash-* )
-if [ "${#leftover_hash[@]}" -gt 0 ]; then
-  detail+="  hash scratch left behind: ${leftover_hash[*]}"$'\n'
-fi
+for nh_pass in 1 2; do
+  nh_path="$work/onlybin"
+  [ "$nh_pass" = 2 ] && nh_path="$work/emptybin"
+  PATH="$nh_path" TMPDIR="$work/notmp" XDG_CACHE_HOME="$work/nocache" \
+    "$cstar" run "$valid_case" >"$work/nh$nh_pass.out" 2>"$work/nh$nh_pass.err"
+  nh_exit=$?
+  if [ "$nh_exit" -ne 0 ]; then
+    detail+="  run $nh_pass without sha256sum exited $nh_exit"$'\n'
+    detail+="$(head -n 10 "$work/nh$nh_pass.err" | sed 's/^/    /')"$'\n'
+  fi
+  if ! cmp -s "${valid_case%.cst}.out" "$work/nh$nh_pass.out"; then
+    detail+="  run $nh_pass without sha256sum: stdout mismatch"$'\n'
+    detail+="$(diff -u "${valid_case%.cst}.out" "$work/nh$nh_pass.out" | head -n 20 | sed 's/^/    /')"$'\n'
+  fi
+done
+nh_left="$(cd "$work/notmp" && find . -mindepth 1 | head -n 5 | tr '\n' ' ')"
+[ -z "$nh_left" ] || detail+="  left behind in TMPDIR: $nh_left"$'\n'
 if [ -n "$detail" ]; then
   report_fail "$n" "no_sha256sum" "$detail"
 else
@@ -420,14 +426,12 @@ fi
 # issue #8). Without a cache the driver builds into a scratch dir, then
 # unlinks the binary and the dir and execs it from an open descriptor;
 # stdout, stderr and the exit code must be exactly a cached run's.
-# Scenarios: no sha256sum (a valid case, and a case with an uncaught
-# runtime error), an unusable cache dir with sha256sum present, and the
-# normal cached run as a control.
+# Caching is off only when the cache dir is unusable (SPEC §10), so the
+# scenarios point XDG_CACHE_HOME below a regular file: a valid case and a
+# case with an uncaught runtime error; the normal cached run is the control.
 n=$((n + 1))
 detail=""
-mkdir -p "$work/cl/bin"
-ln -sf "$(command -v clang)" "$work/cl/bin/clang"
-ln -sf "$(command -v ld)" "$work/cl/bin/ld"
+mkdir -p "$work/cl"
 : >"$work/cl/notadir"  # a regular file, so no cache dir can be made below it
 cl_run() {  # cl_run LABEL PATH XDG_CACHE_HOME CASE_BASE
   local label="$1" tc="$4" t code want=0 left line
@@ -449,9 +453,8 @@ cl_run() {  # cl_run LABEL PATH XDG_CACHE_HOME CASE_BASE
   left="$(cd "$t" && find . -mindepth 1 | head -n 5 | tr '\n' ' ')"
   [ -z "$left" ] || detail+="  $label: left behind in TMPDIR: $left"$'\n'
 }
-cl_run "no sha256sum" "$work/cl/bin" "$work/cl/c1" "${valid_case%.cst}"
-cl_run "no sha256sum, runtime error" "$work/cl/bin" "$work/cl/c2" "tests/cases/rt_div_zero"
 cl_run "unusable cache dir" "$PATH" "$work/cl/notadir/x" "${valid_case%.cst}"
+cl_run "unusable cache dir, runtime error" "$PATH" "$work/cl/notadir/x" "tests/cases/rt_div_zero"
 cl_run "cached run (control)" "$PATH" "$work/cl/c3" "${valid_case%.cst}"
 if [ -n "$detail" ]; then
   report_fail "$n" "cacheless_cleanup" "$detail"

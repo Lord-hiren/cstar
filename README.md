@@ -24,7 +24,7 @@ third-party library (libcurl, for the HTTP builtins).
 ## Quick start
 
 Requirements: Linux x86_64, `clang`/`clang++` (developed with clang 21; 14+ is the
-stated minimum), GNU `make`, `sha256sum` and the libcurl dev headers.
+stated minimum), GNU `make` and the libcurl dev headers.
 Step-by-step installation for Linux and for Windows (through WSL) is in
 **[Installing guide.md](Installing%20guide.md)**; more detail is in
 [getting started](docs/guide/getting-started.md).
@@ -35,7 +35,7 @@ echo 'print("Hello, cstar!")' > hello.cst
 build/cstar run hello.cst               # compile (cached) and run
 build/cstar build hello.cst && ./hello  # writes ./hello, then runs it
 build/cstar check hello.cst             # parse + analyse only
-make test                               # 381 checks (about a minute)
+make test                               # 382 checks (about a minute)
 ```
 
 ## A taste of the language

@@ -32,7 +32,6 @@ sudo apt-get install -y build-essential clang make libcurl4-openssl-dev git
 | `make`, `build-essential` | Builds the toolchain |
 | `libcurl4-openssl-dev` | The HTTP builtins (`http_get`, `http_post`); every program links libcurl |
 | `git` | Gets the source |
-| `sha256sum` (preinstalled) | Keys the compiled-program cache. Without it cstar still works, but recompiles on every run |
 
 ### 2. Get the source
 
@@ -52,7 +51,7 @@ build/cstar --version     # cstar 0.3.0
 ```
 
 The result, `build/cstar`, is self-contained: the runtime is embedded in it.
-To run the test suite as well (381 checks, about a minute), use `make test`.
+To run the test suite as well (382 checks, about a minute), use `make test`.
 
 ### 4. Put `cstar` on your PATH
 
@@ -90,8 +89,7 @@ Install the equivalent packages with your package manager:
 - `clang` (14 or newer);
 - GNU `make`;
 - the libcurl development headers (the package that provides `curl/curl.h`);
-- `git`;
-- coreutils (for `sha256sum`).
+- `git`.
 
 Then follow steps 2–5 above.
 
@@ -206,7 +204,7 @@ Code extensions folder.
 | `'clang' was not found on PATH` | Install `clang`. It is needed every time a program is compiled, not only to build cstar |
 | `curl/curl.h: No such file or directory` while building | Install the libcurl development headers (`libcurl4-openssl-dev` on Ubuntu) |
 | `cstar: command not found` | Redo [step 4](#4-put-cstar-on-your-path) and open a new terminal, or run `build/cstar` directly |
-| Every run recompiles | `sha256sum` is missing, or the cache folder (`~/.cache/cstar`) is not writable |
+| Every run recompiles | The cache folder (`~/.cache/cstar`, or `$XDG_CACHE_HOME/cstar`) cannot be created or is not writable |
 | Tests fail on Windows with odd differences | The files were converted to CRLF. Re-clone, and keep the repository's LF line endings |
 
 ## Next steps

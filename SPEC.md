@@ -2284,10 +2284,10 @@ cstar --version | -v                    # prints: cstar 0.3.0
   back to `~/.cache/cstar/`. The key is the sha256 of (source bytes +
   version string + toolchain identity — the size and mtime of the running
   `cstar` binary, so a rebuilt toolchain automatically re-keys every
-  entry and stale executables are never served), computed by invoking
-  `sha256sum` through a pipe. If
-  `sha256sum` is unavailable, caching is disabled and every `run` compiles.
-  The same holds when the cache directory cannot be created. Without a
+  entry and stale executables are never served), computed with a SHA-256
+  built into `cstar` (no external tool is needed; it matches `sha256sum`
+  for the same bytes). Caching is disabled, and every `run` compiles, only
+  when the cache directory cannot be found or created. Without a
   cache the compiled executable is removed, with its temp dir, just before
   it starts (it runs from an open descriptor), so a `run` leaves nothing
   behind; its output and exit code are those of a cached run. On a cache
@@ -2508,9 +2508,9 @@ source bytes + every imported module's source bytes + version string +
 toolchain identity: the size/mtime of the running `cstar` binary — a `make`
 or toolchain update re-keys the cache instead of serving stale executables)
 computed
-via `sha256sum` through a pipe. Editing an imported module therefore
+with the built-in SHA-256 (§10). Editing an imported module therefore
 invalidates the cache exactly like editing the entry file (§14.6).
-No `sha256sum` → no caching. Hit → exec the
+No usable cache directory → no caching. Hit → exec the
 cached binary directly; exit code propagates (§10).
 
 ### 11.7 Approach B (future path)
