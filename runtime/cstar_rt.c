@@ -12,7 +12,10 @@
  * pre-existing operations are the user-approved 2B behavior changes: the
  * CS_STRING tag is Text (type name "text", was "string") and Text
  * indexing/iteration yields whole UTF-8 code points.
- * C11, libc + libm only, no pthread. Linux x86_64.
+ * C11, libc + libm only, no pthread. Linux x86_64 and Windows x86-64: the
+ * few operating-system calls go through the cs_os_* functions below — POSIX
+ * here, Windows in runtime/cstar_rt_win.c (included at the end of this file,
+ * so <windows.h> never reaches the rest of the runtime; SPEC §10).
  */
 /* clock_gettime/time (input/time/clock builtins) is POSIX; the compile
  * line is strict -std=c11, which hides POSIX declarations by default. */
@@ -27,11 +30,92 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#ifndef _WIN32
 #include <strings.h>  /* strncasecmp: header-field matching (CURL headers) */
 #include <sys/stat.h> /* fstat/S_ISREG: whole-file read sizing (read()) */
-#include <time.h>
 #include <unistd.h> /* write/isatty: the stdout fast path (cs_out_*) */
 #include <curl/curl.h> /* HTTP builtin (cs_builtin_http): libcurl */
+#endif
+
+/* ---- operating-system layer -------------------------------------------- *
+ * Everything the runtime needs from the OS. POSIX definitions follow;
+ * Windows ones are in runtime/cstar_rt_win.c. */
+static void cs_os_init(void);                         /* from cs_init */
+static ptrdiff_t cs_os_write_stdout(const char* p, size_t n); /* <0: error */
+static int cs_os_stdout_is_tty(void);
+static double cs_os_time(void);  /* wall clock, seconds since the epoch */
+static double cs_os_clock(void); /* monotonic seconds, arbitrary origin */
+static FILE* cs_os_fopen(const char* utf8_path, const char* mode);
+static long long cs_os_file_remaining(FILE* f); /* -1: not a regular file */
+static int cs_os_fseek(FILE* f, int64_t off, int whence); /* 0 on success */
+static int64_t cs_os_ftell(FILE* f);                      /* -1 on error */
+/* One line through its '\n' (included) into the growing buffer *lb, as
+ * POSIX getdelim: the byte count (NUL bytes inside count), or -1 at EOF
+ * with nothing read. */
+static ptrdiff_t cs_os_getline(char** lb, size_t* lcap, FILE* f);
+static int cs_os_getc_unlocked(FILE* f); /* single-threaded getc */
+/* Lane buffers: 64-byte aligned, released only with cs_os_aligned_free. */
+static void* cs_os_aligned_alloc(size_t align, size_t sz);
+static void cs_os_aligned_free(void* p);
+
+#ifndef _WIN32
+static void cs_os_init(void) {}
+
+static ptrdiff_t cs_os_write_stdout(const char* p, size_t n) {
+  for (;;) {
+    ssize_t w = write(1, p, n);
+    if (w < 0 && errno == EINTR) continue;
+    return (ptrdiff_t)w;
+  }
+}
+
+static int cs_os_stdout_is_tty(void) { return isatty(1); }
+
+static double cs_os_time(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+static double cs_os_clock(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+static FILE* cs_os_fopen(const char* utf8_path, const char* mode) {
+  return fopen(utf8_path, mode);
+}
+
+static long long cs_os_file_remaining(FILE* f) {
+  struct stat st;
+  off_t pos;
+  if (fstat(fileno(f), &st) != 0) return -1;
+  if (!S_ISREG(st.st_mode)) return -1;
+  pos = ftello(f);
+  if (pos < 0) return -1;
+  return (long long)st.st_size - (long long)pos;
+}
+
+static int cs_os_fseek(FILE* f, int64_t off, int whence) {
+  return fseeko(f, (off_t)off, whence);
+}
+
+static int64_t cs_os_ftell(FILE* f) { return (int64_t)ftello(f); }
+
+static ptrdiff_t cs_os_getline(char** lb, size_t* lcap, FILE* f) {
+  return (ptrdiff_t)getdelim(lb, lcap, '\n', f);
+}
+
+static int cs_os_getc_unlocked(FILE* f) { return getc_unlocked(f); }
+
+static void* cs_os_aligned_alloc(size_t align, size_t sz) {
+  return aligned_alloc(align, sz);
+}
+
+static void cs_os_aligned_free(void* p) { free(p); }
+#endif
 
 /* ---- process state --------------------------------------------------- */
 
@@ -86,7 +170,7 @@ static void cs_vec_buf_free(void* d, size_t sz) {
   int i, free_slot = -1;
   if (d == NULL) return;
   if (sz < CS_VP_MIN || cs_vp_bytes + sz > CS_VP_MAX_BYTES) {
-    free(d);
+    cs_os_aligned_free(d);
     return;
   }
   for (i = 0; i < CS_VP_SLOTS; i++) {
@@ -94,7 +178,7 @@ static void cs_vec_buf_free(void* d, size_t sz) {
     if (free_slot < 0 && cs_vp[i].sz == 0u) free_slot = i;
   }
   if (i == CS_VP_SLOTS) { /* no bucket for this size yet */
-    if (free_slot < 0) { free(d); return; } /* table full: not cacheable */
+    if (free_slot < 0) { cs_os_aligned_free(d); return; } /* table full */
     i = free_slot;
     cs_vp[i].sz = sz;
     cs_vp[i].head = NULL;
@@ -195,11 +279,8 @@ static int cs_out_tty = 0;
 static void cs_out_flush(void) {
   size_t o = 0u;
   while (o < cs_out_n) {
-    ssize_t w = write(1, cs_out + o, cs_out_n - o);
-    if (w <= 0) {
-      if (w < 0 && errno == EINTR) continue;
-      break; /* EPIPE etc: like stdio, the pending bytes are dropped */
-    }
+    ptrdiff_t w = cs_os_write_stdout(cs_out + o, cs_out_n - o);
+    if (w <= 0) break; /* EPIPE etc: like stdio, the pending bytes are dropped */
     o += (size_t)w;
   }
   cs_out_n = 0u;
@@ -211,8 +292,8 @@ static void cs_out_add(const char* s, size_t n) {
     size_t o = 0u;
     cs_out_flush();
     while (o < n) {
-      ssize_t w = write(1, s + o, n - o);
-      if (w <= 0) { if (w < 0 && errno == EINTR) continue; break; }
+      ptrdiff_t w = cs_os_write_stdout(s + o, n - o);
+      if (w <= 0) break;
       o += (size_t)w;
     }
     return;
@@ -229,7 +310,8 @@ void cs_init(int argc, char** argv, const char* src_path,
   cs_state_path = (src_path != NULL) ? src_path : "";
   cs_gc_globals = roots;
   cs_gc_nglobals = nroots;
-  cs_out_tty = isatty(1); /* TTY: print flushes per line (Python parity) */
+  cs_os_init();           /* Windows: binary std streams, UTF-8 console */
+  cs_out_tty = cs_os_stdout_is_tty(); /* TTY: print flushes per line */
   atexit(cs_out_flush);   /* every exit() path drains pending output */
   cs_exc_init_classes(); /* 2C §2.2: after roots so the singletons mark */
 }
@@ -1499,6 +1581,18 @@ cs_value cs_ne(cs_value a, cs_value b) { return cs_bool(cs_value_eq(a, b) == 0);
 
 /* ---- print (§4, normative formatting) --------------------------------- */
 
+/* Non-finite spellings (SPEC §5.6): cstar's own, never the C library's —
+ * glibc and the Windows CRT disagree on a negative NaN ("-nan" vs
+ * "-nan(ind)"). Upper case for the E/F/G format types. */
+static const char* cs_nonfinite_text(double v, bool upper) {
+  if (isnan(v)) {
+    if (signbit(v)) return upper ? "-NAN" : "-nan";
+    return upper ? "NAN" : "nan";
+  }
+  if (v < 0) return upper ? "-INF" : "-inf";
+  return upper ? "INF" : "inf";
+}
+
 /* Shortest round-trip: first of %.15g / %.16g / %.17g whose output parses
  * back to the identical double; then ".0" when the text has no '.', 'e' or
  * 'n' character (the 'n' covers "inf"/"nan"), so 5.0 prints `5.0`. */
@@ -1515,7 +1609,7 @@ static void cs_fmt_float(double v, char* buf, size_t cap) {
     }
     /* The loop always accepts (at worst %.17g is exact for doubles). */
   } else {
-    snprintf(buf, cap, "%.17g", v); /* "inf", "-inf", "nan", "-nan" */
+    snprintf(buf, cap, "%s", cs_nonfinite_text(v, false));
   }
   if (strpbrk(buf, ".en") != NULL) return;
   {
@@ -2217,21 +2311,16 @@ cs_value cs_builtin_input(cs_value prompt, int has_prompt, int line) {
     free(b.p);
     return cs_none(); /* end of input — no line, no chars */
   }
+  /* "\r\n" ends a line as well as "\n" (SPEC §5.11.2, every OS): a Windows
+   * console line or a CRLF file reads as on Linux. */
+  if (c == '\n' && b.len > 0u && b.p[b.len - 1u] == '\r') b.len--;
   cs_buf_end(&b, line);
   return cs_text_from_buf(&b, line);
 }
 
-double cs_builtin_time(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_REALTIME, &ts);
-  return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
-}
+double cs_builtin_time(void) { return cs_os_time(); }
 
-double cs_builtin_clock(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
-}
+double cs_builtin_clock(void) { return cs_os_clock(); }
 
 /* ======================================================================= *
  * M2 Stage 2A additions (docs/contracts/m2a-semantics.md §3-§6, §9, §10).
@@ -3216,7 +3305,7 @@ static cs_obj* cs_vec_alloc(int is_fvec, size_t n, int line) {
     d = cs_vec_buf_get(sz); /* pooled: stale bytes, safe — every producer
                              * fills [0, n) and nothing reads past len */
     if (d == NULL) {
-      d = aligned_alloc(64u, sz);
+      d = cs_os_aligned_alloc(64u, sz);
       if (d == NULL) cs_runtime_error(line, "out of memory");
     }
     cs_gc_bytes += sz; /* the lane buffer IS GC pressure: the ~250 B
@@ -6011,9 +6100,9 @@ static char* cs_file_read_raw(FILE* f, int stop_nl, int has_size,
     static char* lb = NULL; /* reused across calls (single-threaded* runtime;
                              * see the borrowed contract above) */
     static size_t lcap = 0;
-    ssize_t got;
+    ptrdiff_t got;
     *borrowed = 1;
-    got = getdelim(&lb, &lcap, '\n', f);
+    got = cs_os_getline(&lb, &lcap, f);
     if (got <= 0) {
       *out_len = 0;
       return NULL;
@@ -6067,7 +6156,7 @@ static char* cs_file_read_raw(FILE* f, int stop_nl, int has_size,
     int c;
     int is_cont;
     if (has_size && (int64_t)(binary ? len : cps) >= size) break;
-    c = getc_unlocked(f); /* single-threaded reader: the lock is pure cost */
+    c = cs_os_getc_unlocked(f); /* single-threaded: the lock is pure cost */
     if (c == EOF) break;
     is_cont = ((c & 0xC0) == 0x80);
     if (has_size && !binary && !is_cont && (int64_t)cps >= size) {
@@ -6414,7 +6503,14 @@ static cs_value cs_format_apply(cs_value v, const char* sp, size_t slen,
       cs_runtime_error_as("ValueError", line,
                           "Format specifier ',' requires type 'd' or 'f'");
     if (!have_prec) prec = 6;
-    for (;;) {
+    if (!isfinite(typec == '%' ? x * 100.0 : x) && !(typec == 0 && !have_prec)) {
+      /* inf/nan: cstar's spelling (SPEC §5.6), not the C library's; the
+       * typeless display form below spells them itself. */
+      double xs = (typec == '%') ? x * 100.0 : x;
+      bool upper = (typec == 'E' || typec == 'F' || typec == 'G');
+      nn = snprintf(num, numcap, "%s%s", cs_nonfinite_text(xs, upper),
+                    typec == '%' ? "%" : "");
+    } else for (;;) {
       switch (typec) {
         case 'e': nn = snprintf(num, numcap, "%.*e", (int)prec, x); break;
         case 'E': nn = snprintf(num, numcap, "%.*E", (int)prec, x); break;
@@ -7030,7 +7126,7 @@ cs_value cs_builtin_open(cs_value file, cs_value mode, cs_value encoding,
   fmode[0] = m0;
   fmode[1] = 'b'; /* binary stdio: no CRLF translation on any mode */
   fmode[2] = '\0';
-  f = fopen(pc.p, fmode);
+  f = cs_os_fopen(pc.p, fmode);
   if (f == NULL) {
     int e = errno;
     if (e == ENOENT && m0 == 'r') {
@@ -7072,13 +7168,7 @@ static void cs_file_expect_writable(cs_obj* o, int line) {
  * (pipe/socket/device, or a failed ftell). Drives the whole-file read
  * fast path: one fread straight into the registered block. */
 static long long cs_file_remaining(FILE* f) {
-  struct stat st;
-  long pos;
-  if (fstat(fileno(f), &st) != 0) return -1;
-  if (!S_ISREG(st.st_mode)) return -1;
-  pos = ftell(f);
-  if (pos < 0) return -1;
-  return (long long)st.st_size - (long long)pos;
+  return cs_os_file_remaining(f);
 }
 
 /* read(): raw bytes → bytes value, or (text mode) a validating UTF-8
@@ -7236,15 +7326,15 @@ static cs_value cs_method_file(cs_value obj, const char* m,
       whence = (int)args[1].as.i;
     }
     cs_file_expect_open(o, line);
-    if (fseek(o->as.file.f, (long)args[0].as.i, whence) != 0)
+    if (cs_os_fseek(o->as.file.f, args[0].as.i, whence) != 0)
       cs_runtime_error_as("OSError", line, "seek failed");
-    return cs_int((int64_t)ftell(o->as.file.f));
+    return cs_int(cs_os_ftell(o->as.file.f));
   }
   if (m[0] == 't' && m[1] == 'e' && m[2] == 'l' && m[3] == 'l' && m[4] == '\0') {
-    long p;
+    int64_t p;
     cs_arity_fixed(T, m, 0u, n, line);
     cs_file_expect_open(o, line);
-    p = ftell(o->as.file.f);
+    p = cs_os_ftell(o->as.file.f);
     if (p < 0) cs_runtime_error_as("OSError", line, "tell failed");
     return cs_int((int64_t)p);
   }
@@ -8405,6 +8495,13 @@ cs_value cs_builtin_unsupported(const char* name, int line) {
  * connection/TLS failure before any bytes are received, status is 0 and
  * BODY is the curl error string. */
 
+/* Shared perform: method_post selects POST (with `body`, None = empty) vs
+ * GET. Returns the "STATUS\nBODY" text. libcurl below; on Windows
+ * runtime/cstar_rt_win.c defines it (not available yet: SPEC §10). */
+static cs_value cs_http_perform(cs_value url, bool method_post,
+                                cs_value body, cs_value headers, int line);
+
+#ifndef _WIN32
 typedef struct {
   cs_buf buf;
 } cs_http_ctx;
@@ -8490,8 +8587,7 @@ static struct curl_slist* cs_http_build_headers(cs_value headers,
   return hdrs;
 }
 
-/* Shared perform: method_post selects POST (with `body`, None = empty) vs
- * GET. Returns the "STATUS\nBODY" text. */
+/* libcurl implementation of cs_http_perform (declared above). */
 static cs_value cs_http_perform(cs_value url, bool method_post,
                                 cs_value body, cs_value headers, int line) {
   cs_http_ctx ctx;
@@ -8557,6 +8653,7 @@ static cs_value cs_http_perform(cs_value url, bool method_post,
   cs_buf_end(&rb, line);
   return cs_text_from_buf(&rb, line);
 }
+#endif /* !_WIN32 */
 
 /* POST url with `body` (None = empty body); `headers` is None or a text of
  * newline-separated header lines (Burp-style raw header block). */
@@ -8614,3 +8711,10 @@ cs_value cs_builtin_url_encode(cs_value text, int line) {
   cs_buf_end(&b, line);
   return cs_text_from_buf(&b, line);
 }
+
+#ifdef _WIN32
+/* The Windows half of the operating-system layer (cs_os_*, and the HTTP
+ * builtins' cs_http_perform until they are ported): last in the file, so
+ * <windows.h> and its macros reach nothing above. */
+#include "cstar_rt_win.c"
+#endif

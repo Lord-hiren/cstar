@@ -288,6 +288,11 @@ CommandResult run_command(const std::vector<std::string>& args) {
   return r;
 }
 
+const std::vector<std::string>& program_link_args() {
+  static const std::vector<std::string> args = {"-lm", "-lcurl"};
+  return args;
+}
+
 namespace {
 
 std::vector<char*> program_argv(const std::string& bin,

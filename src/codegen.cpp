@@ -10535,6 +10535,19 @@ std::string Emitter::run() {
 
 }  // namespace
 
+bool generate_c_source(const Program& program, std::string& out_source) {
+  try {
+    Emitter em(program);
+    out_source = em.run();
+    return true;
+  } catch (const std::exception& ex) {
+    fprintf(stderr, "%s: error: codegen: %s\n",
+            program.file_path.empty() ? "<input>" : program.file_path.c_str(),
+            ex.what());
+    return false;
+  }
+}
+
 bool generate_c(const Program& program, const std::string& out_c_path) {
   try {
     Emitter em(program);

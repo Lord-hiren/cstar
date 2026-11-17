@@ -125,7 +125,8 @@ bool embedded_runtime_usable(const unsigned char* sig, unsigned int sig_len) {
 
 // Generates C for `program`, writes the embedded runtime sources next to it
 // in a fresh temp dir, and runs:
-//   clang -std=c11 -O3 -march=native -o <out> gen.c cstar_rt.c -lm
+//   clang -std=c11 -O3 -march=native -o <out> gen.c cstar_rt.c <link args>
+// (<link args> = platform::program_link_args(): -lm -lcurl on Linux)
 // (`-march=native` lets the fvec/ivec SIMD kernels below pick the widest
 // vector extension the host supports; without it the generated C still
 // compiles — the kernels fall back to the baseline width.)
@@ -140,12 +141,25 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     return 1;
   }
   std::string gen = dir + "/gen.c";
-  if (!cstar::generate_c(program, gen)) {
-    std::fprintf(stderr, "error: failed to generate C code for '%s'\n",
-                 program.file_path.c_str());
-    remove_sources(dir);
-    platform::remove_dir(dir);
-    return 1;
+  {
+    // Generated in memory, written through the platform layer (UTF-8 paths
+    // on Windows); a write failure reads as codegen's own did.
+    std::string csrc;
+    bool ok = cstar::generate_c_source(program, csrc);
+    if (ok && !write_file(gen, csrc.data(), csrc.size())) {
+      std::fprintf(stderr, "%s: error: cannot open '%s' for writing\n",
+                   program.file_path.empty() ? "<input>"
+                                             : program.file_path.c_str(),
+                   gen.c_str());
+      ok = false;
+    }
+    if (!ok) {
+      std::fprintf(stderr, "error: failed to generate C code for '%s'\n",
+                   program.file_path.c_str());
+      remove_sources(dir);
+      platform::remove_dir(dir);
+      return 1;
+    }
   }
   for (unsigned int i = 0; i < pen_embedded_files_count; ++i) {
     // Only runtime sources are written out; the registry also carries the
@@ -263,9 +277,11 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     }
   }
 
-  const platform::CommandResult r = platform::run_command(
-      {"clang", "-std=c11", "-O3", "-march=native", "-o", in_out_path, inc, gen,
-       rt_obj.empty() ? rt_c : rt_obj, "-lm", "-lcurl"});
+  std::vector<std::string> link = {"clang", "-std=c11", "-O3", "-march=native",
+                                   "-o", in_out_path, inc, gen,
+                                   rt_obj.empty() ? rt_c : rt_obj};
+  for (const std::string& a : platform::program_link_args()) link.push_back(a);
+  const platform::CommandResult r = platform::run_command(link);
   if (!r.started) {
     std::fprintf(stderr, "error: cannot run 'clang': %s\n",
                  std::strerror(r.err));

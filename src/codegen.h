@@ -15,4 +15,9 @@ namespace cstar {
 // Returns false and (best-effort) reports a diagnostic message on failure.
 bool generate_c(const Program& program, const std::string& out_c_path);
 
+// The same C text, returned in `out_source` instead of written to a file
+// (the driver writes it through its platform layer, so UTF-8 paths work on
+// Windows). Same diagnostics on a codegen failure.
+bool generate_c_source(const Program& program, std::string& out_source);
+
 }  // namespace cstar

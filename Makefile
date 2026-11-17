@@ -15,6 +15,9 @@ CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -Isrc -Ibuild
 # embedded as well: the driver only uses the object when the host reports
 # the same fingerprint, and otherwise falls back to compiling + caching it.
 RT_CFLAGS = -std=c11 -O3 -march=native
+# The runtime sources embedded in every driver. cstar_rt_win.c is the
+# runtime's Windows layer: cstar_rt.c includes it only when _WIN32 is set.
+RT_SRC = runtime/cstar_rt.c runtime/cstar_rt.h runtime/cstar_rt_win.c
 RT_OBJ = build/cstar_rt.o
 RT_CPU = build/cstar_rt.cpu
 
@@ -40,11 +43,11 @@ build/%.o: src/%.cpp build/runtime_embed.h | build
 build/embed: tools/embed.cpp | build
 	$(CXX) $(CXXFLAGS) -o $@ $<
 
-build/runtime_embed.h: runtime/cstar_rt.c runtime/cstar_rt.h $(RT_OBJ) $(RT_CPU) tools/embed.cpp build/embed | build
-	build/embed $@ runtime/cstar_rt.c runtime/cstar_rt.h $(RT_OBJ) $(RT_CPU)
+build/runtime_embed.h: $(RT_SRC) $(RT_OBJ) $(RT_CPU) tools/embed.cpp build/embed | build
+	build/embed $@ $(RT_SRC) $(RT_OBJ) $(RT_CPU)
 
 # Precompiled runtime object, embedded into the driver at link time.
-$(RT_OBJ): runtime/cstar_rt.c runtime/cstar_rt.h | build
+$(RT_OBJ): $(RT_SRC) | build
 	$(CC) $(RT_CFLAGS) -I runtime -c runtime/cstar_rt.c -o $@
 
 # Build-machine ISA fingerprint for the embedded object, computed by the same
@@ -82,8 +85,8 @@ build-win/cstar.exe: $(WIN_OBJ)
 build-win/%.o: src/%.cpp build-win/runtime_embed.h | build-win
 	$(WINCXX) $(WIN_CXXFLAGS) -MMD -MP -c -o $@ $<
 
-build-win/runtime_embed.h: runtime/cstar_rt.c runtime/cstar_rt.h tools/embed.cpp build/embed | build-win
-	build/embed $@ runtime/cstar_rt.c runtime/cstar_rt.h
+build-win/runtime_embed.h: $(RT_SRC) tools/embed.cpp build/embed | build-win
+	build/embed $@ $(RT_SRC)
 
 build-win:
 	mkdir -p build-win

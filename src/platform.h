@@ -97,6 +97,11 @@ struct CommandResult {
 // Run argv[0] (searched on PATH) with stdio inherited and wait for it.
 CommandResult run_command(const std::vector<std::string>& argv);
 
+// Arguments that end the clang command linking a program: the libraries
+// the runtime needs and the platform's link options. POSIX: -lm -lcurl.
+// Windows: an 8 MiB stack (Linux's default), no libcurl (SPEC §10).
+const std::vector<std::string>& program_link_args();
+
 // Run the compiled program `bin` with `args` as argv[1..]. Returns false
 // when the program could not be started (errno set). With `delete_after`
 // (a cache-less run) the binary and its scratch directory are removed, so

@@ -1,0 +1,7 @@
+# input() strips "\n" or "\r\n" on every OS, so a Windows console line or a
+# CRLF file reads as on Linux; a lone "\r" is data (SPEC §5.11.2, v0.4)
+line = input()
+while line != None:
+    print(repr(line))
+    line = input()
+print("end")

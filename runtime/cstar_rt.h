@@ -33,6 +33,15 @@
 #include <stdlib.h> /* realloc: cs_gc_protect fast path (static inline) */
 #include <string.h> /* memcpy: cs_gc_protect fast path (static inline) */
 
+/* Mixed int/float comparisons go through long double (cs_cmp3, cs_as_ld),
+ * exact only with a 64-bit mantissa: x87 extended precision, which both
+ * Linux and the MinGW Windows ABI use on x86-64 (SPEC §10). The compiler's
+ * own macro keeps <float.h>'s names out of generated programs. */
+#if defined(__x86_64__) && defined(__LDBL_MANT_DIG__) && !defined(__cplusplus)
+_Static_assert(__LDBL_MANT_DIG__ == 64,
+               "cstar needs an 80-bit long double for exact comparisons");
+#endif
+
 #if defined(__GNUC__) || defined(__clang__)
 #define CS_UNUSED __attribute__((unused))
 #define CS_PRINTF(fmt_idx, first_arg) __attribute__((format(printf, fmt_idx, first_arg)))

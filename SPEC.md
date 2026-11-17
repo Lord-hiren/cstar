@@ -731,6 +731,12 @@ modular exponentiation).
   character, append `.0`. Consequences: `5.0` prints `5.0`, `1.5` prints
   `1.5`, and `inf`/`nan`-style spellings (which contain `n`) are left
   unchanged.
+- Non-finite floats are spelled by cstar itself, the same on every OS:
+  `inf`, `-inf`, `nan`, and `-nan` for a NaN whose sign bit is set. The same
+  spellings apply in `format()` (§5.11.5): upper case (`INF`, `-NAN`, …) for
+  the types `E`, `F` and `G`, followed by `%` for the `%` type. Width,
+  fill, alignment and sign options apply to them as to any number. (A C
+  library's own spelling, such as Windows' `-nan(ind)`, never appears.)
 
 The same table is the **display form** used by `str(x)` (§5.11), by
 comma-join (§4.4), and inside every nested display above.
@@ -946,7 +952,10 @@ defaulted there, exactly like Python's `None`-sentinel conventions.
   returns the number of heap blocks freed by that collection. It is the
   only observability of the collector; programs never depend on its value.
 - `input()` → `text` or `None` (0.2.1): reads one line from standard
-  input up to and including the trailing newline, which is stripped. With
+  input up to and including the trailing newline, which is stripped. The
+  line ending is `\n` or `\r\n` on every OS (v0.4): both are stripped, so a
+  Windows console line and a CRLF file read the same as on Linux; a `\r`
+  anywhere else in the line is kept as data (§5.11.5 item 17). With
   an argument, the prompt is printed first with display (`str()`)
   semantics — no newline — and flushed, so interactive reads can ask
   before blocking. An empty line returns `""`; end of input returns
@@ -1150,6 +1159,11 @@ documented cases below.
     (`=` aligns text right). Malformed specs raise `ValueError` with
     shorter messages (`Invalid format specifier`, or `Unknown format code`
     for a stray character).
+17. **`input()` reads a line the same way on every OS** (v0.4). It strips a
+    `\n` or a `\r\n` line ending everywhere. Python strips `\r\n` only on
+    Windows: on Linux its `input()` returns `"line\r"` for a CRLF line, and
+    on Windows it also ends a line at a lone `\r`. In cstar a `\r` that is
+    not directly before the `\n` is part of the line on every OS.
 
 #### 5.11.6 Stubs and unavailable builtins
 
@@ -2311,9 +2325,9 @@ cstar --version | -v                    # prints: cstar 0.3.0
   `cs_init(argc, argv, <source path as invoked>, cs_g_roots, N)` (§11.3);
   no builtin reads them (none of the seventy-eight builtins takes `argv`).
 - Linux x86_64, with a native Windows x86-64 driver in progress (v0.4).
-- **On Windows** (`cstar.exe`; v0.4 — `--version`, `--help`, usage errors
-  and `check` behave as above; `run`/`build` need the Windows runtime, which
-  is still being ported):
+- **On Windows** (`cstar.exe`; v0.4, in progress — everything above applies;
+  `run` and `build` need a clang for Windows (llvm-mingw) on `PATH` until the
+  SDK bundles one):
   - paths may use `\` or `/` and drive letters (`C:\tools\scan.cst`);
   - `build` writes `<base>.exe` (e.g. `tools\scan.cst` → `.\scan.exe`);
   - the run cache lives in `%LOCALAPPDATA%\cstar\` (or
@@ -2326,7 +2340,16 @@ cstar --version | -v                    # prints: cstar 0.3.0
     message is identical to Linux;
   - the compiled program runs as a child process and its exit code becomes
     `cstar.exe`'s; a cache-less program is deleted with its scratch
-    directory when it exits.
+    directory when it exits;
+  - compiled programs behave as on Linux: their standard input, output and
+    error are binary (a program's `\n` stays `\n`), a console shows their
+    UTF-8 output (its code page is switched to UTF-8 while the program runs
+    and restored afterwards), `open()` takes UTF-8 paths, and files over
+    2 GiB seek and tell correctly; programs are linked with an 8 MiB stack,
+    like Linux's default;
+  - the HTTP builtins are not available yet: `http_get`/`http_post` check
+    their arguments as in §5.11.8, then return the connection-failure shape
+    `"0\nHTTP is not available on Windows yet (cstar v0.4)"`.
 
 ## 11. Implementation and architecture
 
@@ -2370,7 +2393,9 @@ see §11.7.)
    `Program.globals`, `Program.has_main`, the builtin
    flags for the fifteen legacy builtins (§3.5), and the reserved-name
    set of the Python-parity builtins from `src/builtins.h` (§5.11.3).
-6. **Code generation** — `generate_c(program, out_c_path)` writes `gen.c`.
+6. **Code generation** — `generate_c_source(program, text)` produces the C
+   text and the driver writes it to `gen.c` through its platform layer
+   (`generate_c(program, out_c_path)` writes the same text directly).
 7. **`clang`** — compiles `gen.c` + `cstar_rt.c` to the executable.
 8. **Cache/exec** — for `run`, the binary is stored under the content-hash
    key and exec'd (§10). The key covers the entry source **and every

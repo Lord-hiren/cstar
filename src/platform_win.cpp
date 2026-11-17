@@ -665,6 +665,13 @@ void delete_with_retry(const std::wstring& path) {
 
 }  // namespace
 
+// The runtime's Windows layer needs only system libraries the MinGW driver
+// links by default; the HTTP builtins are not ported yet (no libcurl).
+const std::vector<std::string>& program_link_args() {
+  static const std::vector<std::string> args = {"-Wl,--stack,8388608"};
+  return args;
+}
+
 CommandResult run_command(const std::vector<std::string>& args) {
   CommandResult r;
   if (args.empty()) {
