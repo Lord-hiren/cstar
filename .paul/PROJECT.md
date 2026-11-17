@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.3.0 (`cstar --version`), released 2026-11-13 — tag `v0.3.0` on GitHub |
-| Status | Working compiler on Linux (and on Windows through WSL); milestone v0.3 cstar Foundation complete and closed — the project is cstar everywhere, no known issue is open, CI is green on GitHub `main`; now building v0.4, a native Windows SDK |
+| Status | Working compiler on Linux (and on Windows through WSL); v0.3 released and closed. Building v0.4, a native Windows SDK: Phase 5 done — a native `cstar.exe` whose `--version`, usage errors and `check` match Linux byte for byte; `run`/`build` on Windows need the runtime port (Phase 6) |
 | Last Updated | 2026-11-17 |
 
 ## Requirements
@@ -51,6 +51,8 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] No open known issues, each fix guarded by a test that fails on the old build: text built with `s += x` in functions is amortized (#9); `format()` matches Python on its whole subset — zero-padded regrouping, sign placement, fills, code points (#7 and its cluster); a run without a cache leaves nothing in `$TMPDIR` (#8); `fvec %` raises the scalar `TypeError` (#10) — Phase 3
 - [x] Released as **cstar 0.3.0**: version string, SPEC and docs describe it as released, CHANGELOG `[0.3.0] — 2026-11-13`, annotated tag `v0.3.0`, GitHub `main` fast-forwarded to the release with its first green CI run — Phase 4
 - [x] **Milestone v0.3 cstar Foundation** — complete 2026-11-17 (4 phases, 11 plans; see `.paul/MILESTONES.md`)
+- [x] The driver's OS access sits behind one platform layer (`src/platform.h`; `platform_posix.cpp`, `platform_win.cpp`); the run cache needs no `sha256sum` (built-in SHA-256); the runtime object is matched by a cpuid fingerprint (no `/proc/cpuinfo`) — Phase 5
+- [x] A native Windows `cstar.exe`, cross-built from WSL with llvm-mingw (`make windows`): `--version`, `--help`, usage errors and `check` identical to Linux (0 unexplained differences over 374 files, 0 CR bytes); Windows path, cache and output rules in SPEC §10 — Phase 5
 
 ### Active (In Progress)
 
@@ -86,7 +88,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - Optimisations must keep output byte-identical (stdout, stderr, exit code)
 - Programs stay single-file native binaries; heavy optional libraries (GPU, ONNX) are loaded at runtime, never required
 - Runtime depends on libc + libm + libcurl today
-- The toolchain is Linux x86_64 only until v0.4; this Windows development machine builds it through WSL (Ubuntu 24.04)
+- Programs build and run on Linux x86_64 only until the v0.4 runtime port; the driver also builds for Windows (`cstar.exe`, cross-built in WSL with llvm-mingw from `/root/toolchains`). This Windows development machine builds and tests everything through WSL (Ubuntu 24.04); nothing is installed on Windows itself
 
 ### Business Constraints
 
@@ -120,12 +122,16 @@ and Linux, with servers, packages and low-level memory access built in.
 | A run without a cache unlinks its binary and `fexecve`s it — the driver is still replaced by the program | No files left behind, exact signals and exit codes; Windows (v0.4) needs its own approach | 2026-11-11 | Active |
 | A release is a gated commit (all four CI gates, locally and in a fresh clone) plus an annotated tag; publishing is a separate decision, fast-forward only, never force | The repo is public; you decide what leaves this machine | 2026-11-13 | Active |
 | Version sweeps classify mentions: current-version statements change, historical feature tags (`(0.2.1)`) stay | Rewriting them would falsify when features shipped | 2026-11-13 | Active |
+| The driver's OS access goes through `src/platform.h` (one implementation file per OS); the run-cache key uses a built-in SHA-256 | The Windows port adds one file; one install requirement fewer | 2026-11-17 | Active |
+| Windows toolchain: llvm-mingw (clang + lld + MinGW-w64, UCRT); cstar.exe is cross-built from WSL | Same clang as Linux, compiles the runtime's vector extensions, redistributable; MSVC can't compile the runtime and isn't redistributable | 2026-11-17 | Active |
+| Windows output is byte-identical to Linux: binary std streams (`\n`, never `\r\n`), UTF-8 arguments and console, Win32 errors mapped to errno messages; the program runs as a child and `run_program` hands back its exit code | Every message and test expectation stays one byte-exact text on both OSes | 2026-11-17 | Active |
+| On Windows `clang` is looked up in the `PATH` entries only (never the current folder) | `CreateProcess`'s own search would run a planted `clang.exe` from the working folder | 2026-11-17 | Active |
 
 ## Success Metrics
 
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
-| Test suite | 100% green on Linux and Windows | 381/381, editor 1363/1363, docs 310 links + 53 samples, in a fresh clone and in CI on GitHub `main` (2026-11-13, run 43374607457); Windows-native not yet | On track |
+| Test suite | 100% green on Linux and Windows | Linux 382/382, editor 1363/1363, docs 323 links + 53 samples in a fresh clone (2026-11-17); CI green on GitHub `main` (869de6e). Windows-native: `cstar.exe check` matches Linux on all 374 files; programs not yet (Phase 6) | On track |
 | Open known issues | 0 | 0 (#7–#10 closed in Phase 3) | Met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
@@ -152,4 +158,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-11-17 — v0.4 Cross-platform SDK created*
+*Last updated: 2026-11-17 after Phase 5 (Platform layer in the driver)*

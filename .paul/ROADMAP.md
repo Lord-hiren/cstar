@@ -35,7 +35,7 @@ unlocks the next:
 
 **v0.4 Cross-platform SDK** (v0.4.0)
 Status: 🚧 In Progress
-Phases: 0 of 6 complete
+Phases: 1 of 6 complete
 
 **Goal:** Anyone can install cstar on Windows (or Linux) with one installer and run `cstar run hello.cst` — no
 WSL, no separately installed C compiler. Windows is the focus; Linux keeps working at every step.
@@ -49,7 +49,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
-| 5 | Platform layer in the driver | 1/2 | In progress | - |
+| 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
 | 6 | Portable runtime | TBD | Not started | - |
 | 7 | Bundled C compiler | TBD | Not started | - |
 | 8 | Program arguments and environment | TBD | Not started | - |
@@ -71,7 +71,10 @@ Windows and a POSIX implementation:
 cache-less cleanup of #8 (unlink + `fexecve`) need a different design?
 **Plans:**
 - [x] 05-01: One platform layer for the driver (POSIX implementation) and a built-in SHA-256 instead of `sha256sum` — 2026-11-17 (A/B 368/368)
-- [ ] 05-02: Windows toolchain decision (leaning llvm-mingw), `cpuid` CPU fingerprint, `platform_win.cpp`, Windows paths (`;` list separator, `\`, drive letters), a native `cstar.exe` (`--version`, `check`) — planned 2026-11-17
+- [x] 05-02: llvm-mingw toolchain (checkpoint), `cpuid` CPU fingerprint, `platform_win.cpp`, Windows paths (`;` list separator, `\`, drive letters), a native `cstar.exe` via `make windows` — 2026-11-17 (`--version`/usage/`check` identical to Linux: 0 unexplained differences over 374 files; Linux A/B 368/368)
+
+**Result:** ✅ Complete 2026-11-17. The process-model question is answered: on Windows the program runs as a child,
+its exit code is passed on, and a cache-less binary is deleted after it exits.
 
 ### Phase 6: Portable runtime
 
@@ -227,4 +230,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-11-17 (05-01 complete)*
+*Last updated: 2026-11-17 (Phase 5 complete)*
