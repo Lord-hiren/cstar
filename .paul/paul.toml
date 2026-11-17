@@ -21,7 +21,7 @@ status = "in_progress"
 plans_completed = 1
 
 [loop]
-position = "IDLE"
+position = "PLAN"
 
 [satellite]
 groom = true
@@ -30,4 +30,4 @@ groom = true
 total_plans = 12
 total_phases = 36
 phases_completed = 4
-last_activity = "2026-11-17T06:47:54Z"
+last_activity = "2026-11-17T07:00:41Z"

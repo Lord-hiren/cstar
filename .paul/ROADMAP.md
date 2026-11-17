@@ -71,7 +71,7 @@ Windows and a POSIX implementation:
 cache-less cleanup of #8 (unlink + `fexecve`) need a different design?
 **Plans:**
 - [x] 05-01: One platform layer for the driver (POSIX implementation) and a built-in SHA-256 instead of `sha256sum` — 2026-11-17 (A/B 368/368)
-- [ ] 05-02: Windows toolchain decision (leaning llvm-mingw), `cpuid` CPU fingerprint, `platform_win.cpp`, Windows paths (`;` list separator, `\`, drive letters), a native `cstar.exe` (`--version`, `check`)
+- [ ] 05-02: Windows toolchain decision (leaning llvm-mingw), `cpuid` CPU fingerprint, `platform_win.cpp`, Windows paths (`;` list separator, `\`, drive letters), a native `cstar.exe` (`--version`, `check`) — planned 2026-11-17
 
 ### Phase 6: Portable runtime
 
