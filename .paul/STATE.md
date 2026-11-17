@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-11-17 — v0.4 created)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 5 of 10 — 1st of 6 in v0.4 (Platform layer in the driver) — Not started
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-11-17 — Milestone v0.4 created (phases 5–10, Windows SDK focus)
+Phase: 5 of 10 — 1st of 6 in v0.4 (Platform layer in the driver) — Planning
+Plan: 05-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-11-17 — Created 05-01-PLAN.md (platform layer + built-in SHA-256)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ○        ○        ○     [Ready for first PLAN]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -65,7 +65,7 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; memory-access scope; "freely code in app" meaning | Init | S | v0.8 / v0.5 / v0.4 planning |
-| v0.4 open choices: how `cstar.exe` is built (clang + MinGW-w64 vs MSVC); WinHTTP vs libcurl; the bundled compiler (TinyCC lacks the SIMD vector extensions; clang / `zig cc`); WiX vs Inno; code signing | v0.4 create | M | Phases 5, 6, 7, 10 (research in each plan) |
+| v0.4 open choices (survey 2026-11-17: this PC has VS 2022/MSVC + Windows SDK, no Windows clang; MSVC can't compile the runtime's vector extensions and isn't redistributable → leaning clang + MinGW-w64/UCRT via llvm-mingw, decided at a 05-02 checkpoint): how `cstar.exe` is built; WinHTTP vs libcurl; the bundled compiler (TinyCC lacks the SIMD vector extensions; clang / `zig cc`); WiX vs Inno; code signing | v0.4 create | M | Phases 5, 6, 7, 10 (research in each plan) |
 
 ### Blockers/Concerns
 
@@ -86,9 +86,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-11-17
-Stopped at: Milestone v0.4 created, ready to plan
-Next action: /paul:plan for Phase 5 (Platform layer in the driver)
-Resume file: .paul/ROADMAP.md
+Stopped at: Plan 05-01 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/05-platform-layer/05-01-PLAN.md
+Resume file: .paul/phases/05-platform-layer/05-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
