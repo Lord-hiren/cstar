@@ -5,8 +5,6 @@
 #include "modules.h"
 
 #include <cerrno>
-#include <unistd.h>
-#include <climits>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -19,6 +17,7 @@
 #include <vector>
 
 #include "frontend.h"
+#include "platform.h"
 
 namespace cstar {
 namespace {
@@ -41,9 +40,7 @@ std::string path_join(const std::string& a, const std::string& b) {
 }
 
 std::string canonical_path(const std::string& path) {
-  char buf[PATH_MAX];
-  if (::realpath(path.c_str(), buf) != nullptr) return std::string(buf);
-  return std::string();
+  return platform::canonical_path(path);
 }
 
 bool read_source(const std::string& path, std::string& out) {
@@ -432,8 +429,8 @@ class Linker {
     std::string rel = module_relative_path(spec);
     std::vector<std::string> roots;
     roots.push_back(importer_dir);
-    char cwd[PATH_MAX];
-    if (::getcwd(cwd, sizeof cwd) != nullptr) roots.push_back(cwd);
+    std::string cwd = platform::current_dir();
+    if (!cwd.empty()) roots.push_back(cwd);
     // $CSTAR_PATH first, then the legacy $PENTEST_PATH (accepted until v0.4).
     for (const char* var : {"CSTAR_PATH", "PENTEST_PATH"}) {
       const char* env = std::getenv(var);

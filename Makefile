@@ -19,7 +19,8 @@ RT_OBJ = build/cstar_rt.o
 RT_CPU = build/cstar_rt.cpu
 
 SRC = src/main.cpp src/lexer.cpp src/parser.cpp src/semantic.cpp \
-      src/diagnostics.cpp src/codegen.cpp src/modules.cpp
+      src/diagnostics.cpp src/codegen.cpp src/modules.cpp \
+      src/platform_posix.cpp
 OBJ = $(patsubst src/%.cpp,build/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 

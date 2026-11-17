@@ -7,18 +7,9 @@
 //   sources into a temp dir -> clang -> (cache +) exec.
 // The runtime TU is precompiled at `make` time and embedded, so the first
 // `run`/`build` on a machine links instead of spending ~6 s in clang.
-// Only the C++17 standard library plus POSIX (Linux x86_64 is the M1 target).
+// Only the C++17 standard library; every operating-system call goes through
+// src/platform.h (POSIX implementation in src/platform_posix.cpp).
 
-#include <fcntl.h>
-#include <pwd.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
-#include <csignal>
-
-#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -30,9 +21,19 @@
 #include "diagnostics.h"
 #include "frontend.h"
 #include "modules.h"
+#include "platform.h"
 #include "runtime_embed.h"
 
 namespace {
+
+namespace platform = cstar::platform;
+using platform::cache_dir;
+using platform::ensure_dir;
+using platform::is_directory;
+using platform::is_regular_file;
+using platform::make_temp_dir;
+using platform::read_file;
+using platform::write_file;
 
 constexpr const char kVersion[] = "0.3.0";
 
@@ -63,332 +64,27 @@ bool ends_with(const std::string& s, const std::string& suffix) {
 }
 
 // ---------------------------------------------------------------------------
-// Filesystem helpers
+// Scratch directory and run cache
 // ---------------------------------------------------------------------------
 
-bool read_file(const std::string& path, std::string& out) {
-  int fd = open(path.c_str(), O_RDONLY);
-  if (fd < 0) return false;
-  struct stat st;
-  if (fstat(fd, &st) != 0) {
-    int e = errno;
-    close(fd);
-    errno = e;
-    return false;
-  }
-  if (!S_ISREG(st.st_mode)) {
-    close(fd);
-    errno = S_ISDIR(st.st_mode) ? EISDIR : EINVAL;
-    return false;
-  }
-  char buf[65536];
-  ssize_t n;
-  while ((n = read(fd, buf, sizeof(buf))) > 0) {
-    out.append(buf, static_cast<std::size_t>(n));
-  }
-  int e = (n < 0) ? errno : 0;
-  close(fd);
-  if (n < 0) {
-    errno = e;
-    return false;
-  }
-  return true;
-}
-
-bool write_file(const std::string& path, const void* data, std::size_t len) {
-  int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-  if (fd < 0) return false;
-  const char* p = static_cast<const char*>(data);
-  std::size_t left = len;
-  while (left > 0) {
-    ssize_t n = write(fd, p, left);
-    if (n <= 0) {
-      if (n < 0 && errno == EINTR) continue;
-      int e = errno;
-      close(fd);
-      errno = e;
-      return false;
-    }
-    p += n;
-    left -= static_cast<std::size_t>(n);
-  }
-  if (close(fd) != 0) return false;
-  return true;
-}
-
-// mkdir -p for `path` (mode 0700 for created components). True if it exists
-// as a directory when done.
-bool ensure_dir(const std::string& path) {
-  if (path.empty()) return false;
-  std::string acc;
-  std::size_t i = 0;
-  if (path[0] == '/') {
-    acc = "/";
-    i = 1;
-  }
-  while (i < path.size()) {
-    std::size_t j = path.find('/', i);
-    if (j == std::string::npos) j = path.size();
-    std::string comp = path.substr(i, j - i);
-    if (!comp.empty()) {
-      if (!acc.empty() && acc.back() != '/') acc += '/';
-      acc += comp;
-      if (mkdir(acc.c_str(), 0700) != 0 && errno != EEXIST) return false;
-      struct stat st;
-      if (stat(acc.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
-    }
-    i = j + 1;
-  }
-  return true;
-}
-
-// A fresh mkdtemp directory under $TMPDIR (default /tmp). Empty on failure.
-std::string make_temp_dir() {
-  const char* t = std::getenv("TMPDIR");
-  std::string base =
-      (t != nullptr && t[0] != '\0') ? std::string(t) : std::string("/tmp");
-  if (!ensure_dir(base)) return std::string();
-  std::string tmpl = base + "/cstar-XXXXXX";
-  std::vector<char> buf(tmpl.begin(), tmpl.end());
-  buf.push_back('\0');
-  if (mkdtemp(buf.data()) == nullptr) return std::string();
-  return std::string(buf.data());
-}
-
-// Removes the generated sources from `dir`; callers then rmdir it. For a
-// cache-less `run` the executable still lives inside `dir` at that point,
-// so the rmdir fails until exec_unlinked removes both just before the
-// program starts.
+// Removes the generated sources from `dir`; callers then remove the
+// directory. For a cache-less `run` the executable still lives inside `dir`
+// at that point, so the removal fails until platform::run_program deletes
+// both just before the program starts.
 void remove_sources(const std::string& dir) {
-  ::unlink((dir + "/gen.c").c_str());
+  platform::remove_file(dir + "/gen.c");
   for (unsigned int i = 0; i < pen_embedded_files_count; ++i) {
-    ::unlink((dir + "/" + pen_embedded_files[i].name).c_str());
+    platform::remove_file(dir + "/" + pen_embedded_files[i].name);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Cache (run mode): $XDG_CACHE_HOME/cstar (fallback ~/.cache/cstar)
-// ---------------------------------------------------------------------------
-
-std::string cache_dir() {
-  const char* xdg = std::getenv("XDG_CACHE_HOME");
-  std::string base;
-  if (xdg != nullptr && xdg[0] != '\0') {
-    base = xdg;
-  } else {
-    const char* home = std::getenv("HOME");
-    if (home != nullptr && home[0] != '\0') {
-      base = std::string(home) + "/.cache";
-    } else {
-      struct passwd* pw = getpwuid(getuid());
-      if (pw == nullptr || pw->pw_dir == nullptr || pw->pw_dir[0] == '\0') {
-        return std::string();
-      }
-      base = std::string(pw->pw_dir) + "/.cache";
-    }
-  }
-  return base + "/cstar";
-}
-
-std::string shell_single_quote(const std::string& s) {
-  std::string r = "'";
-  for (char c : s) {
-    if (c == '\'') {
-      r += "'\\''";
-    } else {
-      r += c;
-    }
-  }
-  r += "'";
-  return r;
-}
-
-bool write_all(std::FILE* f, const char* data, std::size_t len) {
-  std::size_t off = 0;
-  while (off < len) {
-    std::size_t n = std::fwrite(data + off, 1, len - off, f);
-    if (n == 0) return false;
-    off += n;
-  }
-  return true;
-}
-
-// sha256(source bytes + version string), computed by piping the data to
-// `sha256sum` through popen. Returns "" (no caching) if sha256sum is
-// unavailable or anything else fails — silently.
-std::string compute_cache_key(const std::string& source) {
-  const char* t = std::getenv("TMPDIR");
-  std::string td =
-      (t != nullptr && t[0] != '\0') ? std::string(t) : std::string("/tmp");
-  if (!ensure_dir(td)) return std::string();
-
-  std::string tmpl = td + "/cstar-hash-XXXXXX";
-  std::vector<char> buf(tmpl.begin(), tmpl.end());
-  buf.push_back('\0');
-  int fd = mkstemp(buf.data());
-  if (fd < 0) return std::string();
-  close(fd);
-  std::string digest_path(buf.data());
-
-  std::string cmd =
-      "sha256sum > " + shell_single_quote(digest_path) + " 2>/dev/null";
-  std::FILE* p = popen(cmd.c_str(), "w");
-  if (p == nullptr) {
-    ::unlink(digest_path.c_str());
-    return std::string();
-  }
-  // Toolchain identity: the run cache must not outlive the binary that
-  // produced it. A rebuilt/updated `cstar` has a new size/mtime, so
-  // compiler or codegen changes re-key every entry — a stale executable
-  // can never be served after a `make` (content-addressed keys cannot see
-  // .cpp changes). stat(/proc/self/exe) is microseconds; an unchanged
-  // binary yields an unchanged key, so hits stay hits.
-  char idbuf[72];
-  int idn = 0;
-  struct stat idst;
-  if (::stat("/proc/self/exe", &idst) == 0) {
-    idn = std::snprintf(idbuf, sizeof idbuf, "|tc:%lld:%lld:%lld",
-                        (long long)idst.st_size,
-                        (long long)idst.st_mtim.tv_sec,
-                        (long long)idst.st_mtim.tv_nsec);
-    if (idn < 0) idn = 0;
-  }
-  // A `sha256sum` that cannot start (missing binary — minimal containers)
-  // closes the pipe on us; the next write would raise SIGPIPE and kill the
-  // driver mid-compile, leaving scratch and the empty digest file behind
-  // (exit 141). Ignore SIGPIPE across the write+pclose window instead: the
-  // write then fails with EPIPE, `ok`/exit-status fall through to the
-  // "no caching" path below — SPEC §10: "If `sha256sum` is unavailable,
-  // caching is disabled and every `run` compiles".
-  struct sigaction ign, prev_pipe;
-  ::sigemptyset(&ign.sa_mask);
-  ign.sa_handler = SIG_IGN;
-  ign.sa_flags = 0;
-  ::sigaction(SIGPIPE, &ign, &prev_pipe);
-  bool ok = write_all(p, source.data(), source.size()) &&
-            write_all(p, kVersion, std::strlen(kVersion)) &&
-            (idn <= 0 || write_all(p, idbuf, (size_t)idn));
-  int rc = pclose(p);
-  ::sigaction(SIGPIPE, &prev_pipe, nullptr);
-  if (!ok || rc == -1 || !WIFEXITED(rc) || WEXITSTATUS(rc) != 0) {
-    ::unlink(digest_path.c_str());
-    return std::string();
-  }
-  std::string digest;
-  if (!read_file(digest_path, digest)) {
-    ::unlink(digest_path.c_str());
-    return std::string();
-  }
-  ::unlink(digest_path.c_str());
-  if (digest.size() < 64) return std::string();
-  for (int i = 0; i < 64; ++i) {
-    if (!std::isxdigit(static_cast<unsigned char>(digest[i]))) {
-      return std::string();
-    }
-  }
-  return digest.substr(0, 64);
-}
-
-// ---------------------------------------------------------------------------
-// Process helpers
-// ---------------------------------------------------------------------------
-
-// Runs argv via fork+execvp, inheriting stdio. Returns the waitpid status,
-// or -1 if the process could not be started/executed (*err = errno).
-int run_command(char* const argv[], int* err) {
-  *err = 0;
-  int pfd[2];
-  if (pipe(pfd) != 0) {
-    *err = errno;
-    return -1;
-  }
-  if (fcntl(pfd[1], F_SETFD, FD_CLOEXEC) == -1) {
-    *err = errno;
-    close(pfd[0]);
-    close(pfd[1]);
-    return -1;
-  }
-  pid_t pid = fork();
-  if (pid < 0) {
-    *err = errno;
-    close(pfd[0]);
-    close(pfd[1]);
-    return -1;
-  }
-  if (pid == 0) {
-    close(pfd[0]);
-    execvp(argv[0], argv);
-    int e = errno;
-    ssize_t nw = write(pfd[1], &e, sizeof(e));
-    (void)nw;
-    _exit(127);
-  }
-  close(pfd[1]);
-  int e = 0;
-  ssize_t nr = read(pfd[0], &e, sizeof(e));
-  close(pfd[0]);
-  int status = 0;
-  for (;;) {
-    pid_t w = waitpid(pid, &status, 0);
-    if (w == pid) break;
-    if (w < 0 && errno == EINTR) continue;
-    *err = errno;
-    return -1;
-  }
-  if (nr == static_cast<ssize_t>(sizeof(e))) {
-    *err = e;  // execvp failed in the child
-    return -1;
-  }
-  return status;
-}
-
-// Replaces the current process with `bin` (argv[0] = binary path, `extra`
-// passed through as argv[1..]). Returns false only if execv failed.
-bool try_exec(const std::string& bin, const std::vector<std::string>& extra) {
-  std::vector<char*> argv;
-  const char* bin_c = bin.c_str();
-  argv.push_back(const_cast<char*>(bin_c));
-  for (const std::string& s : extra) {
-    argv.push_back(const_cast<char*>(s.c_str()));
-  }
-  argv.push_back(nullptr);
-  execv(bin_c, argv.data());
-  return false;
-}
-
-// Runs a cache-less build's executable without leaving it behind (it was
-// known issue #8): `bin` is the only file left in its scratch directory,
-// so open it, unlink it, remove the directory, then exec the open
-// descriptor. The kernel keeps the file alive through the descriptor and
-// then the running image, and frees it when the program exits. The driver
-// is still *replaced* by the program, exactly like try_exec — same pid,
-// argv, environment, stdio, signals and exit status, with no parent left
-// to forward anything; only /proc/self/exe now ends in " (deleted)".
-// O_CLOEXEC is safe because the program is an ELF executable, not a
-// script that would need to reopen the descriptor. Returns false only if
-// the exec failed (errno set); the file and directory are gone either way.
-bool exec_unlinked(const std::string& bin,
-                   const std::vector<std::string>& extra) {
-  int fd = ::open(bin.c_str(), O_RDONLY | O_CLOEXEC);
-  int open_err = errno;
-  ::unlink(bin.c_str());
-  std::size_t slash = bin.rfind('/');
-  if (slash != std::string::npos) ::rmdir(bin.substr(0, slash).c_str());
-  if (fd < 0) {
-    errno = open_err;
-    return false;
-  }
-  std::vector<char*> argv;
-  argv.push_back(const_cast<char*>(bin.c_str()));
-  for (const std::string& s : extra) {
-    argv.push_back(const_cast<char*>(s.c_str()));
-  }
-  argv.push_back(nullptr);
-  ::fexecve(fd, argv.data(), environ);
-  int exec_err = errno;
-  ::close(fd);
-  errno = exec_err;
-  return false;
+// sha256(material + version string + toolchain identity) as 64 hex digits;
+// "" (no caching) when the hash cannot be computed. The toolchain identity
+// (platform::self_identity) re-keys every entry after a rebuild, so a stale
+// executable can never be served.
+std::string compute_cache_key(const std::string& material) {
+  return platform::sha256sum_external(material + kVersion +
+                                      platform::self_identity());
 }
 
 // ---------------------------------------------------------------------------
@@ -466,7 +162,7 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     std::fprintf(stderr, "error: failed to generate C code for '%s'\n",
                  program.file_path.c_str());
     remove_sources(dir);
-    ::rmdir(dir.c_str());
+    platform::remove_dir(dir);
     return 1;
   }
   for (unsigned int i = 0; i < pen_embedded_files_count; ++i) {
@@ -480,7 +176,7 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
       std::fprintf(stderr, "error: cannot write runtime file '%s': %s\n",
                    path.c_str(), std::strerror(errno));
       remove_sources(dir);
-      ::rmdir(dir.c_str());
+      platform::remove_dir(dir);
       return 1;
     }
   }
@@ -534,55 +230,48 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     const bool pre_ok = pre != nullptr && pre_len > 0 &&
                         embedded_runtime_usable(sig, sig_len);
 
-    if (have_dir && ::access(rt_o.c_str(), R_OK) == 0) {
+    if (have_dir && platform::is_readable(rt_o)) {
       rt_obj = rt_o;  // hit: link straight against the cached object
     } else if (pre_ok) {
       // Cold cache: install the embedded object atomically (no clang run).
       // Without a cache dir it still beats compiling both TUs together.
       std::string dest = have_dir ? rt_o : (dir + "/cstar_rt.o");
-      std::string tmp_o = dest + ".tmp" + std::to_string(::getpid());
+      std::string tmp_o = dest + ".tmp" + platform::process_tag();
       if (write_file(tmp_o, pre, pre_len) &&
-          ::rename(tmp_o.c_str(), dest.c_str()) == 0) {
+          platform::rename_replace(tmp_o, dest)) {
         rt_obj = dest;
         if (!have_dir) rt_obj_tmp = dest;
       } else {
-        ::unlink(tmp_o.c_str());  // degrade to the on-demand compile below
+        platform::remove_file(tmp_o);  // degrade to the on-demand compile below
       }
     }
     if (rt_obj.empty() && have_dir) {
       // Miss: compile the runtime TU (stdio inherited — diagnostics print
       // exactly as in the single-invocation build), then install the
       // object into the cache atomically.
-      std::string tmp_o = rt_o + ".tmp" + std::to_string(::getpid());
-      std::vector<std::string> cargv_str = {"clang",     "-std=c11", "-O3",
-                                            "-march=native", "-c",    "-o",
-                                            tmp_o,      inc,        rt_c};
-      std::vector<char*> cargv;
-      for (std::string& s : cargv_str) cargv.push_back(&s[0]);
-      cargv.push_back(nullptr);
-      int cerr2 = 0;
-      int cstatus = run_command(cargv.data(), &cerr2);
-      bool cbad = (cstatus == -1) ||
-                  !(WIFEXITED(cstatus) && WEXITSTATUS(cstatus) == 0);
-      if (cbad) {
-        if (cstatus == -1) {
+      std::string tmp_o = rt_o + ".tmp" + platform::process_tag();
+      const platform::CommandResult cr = platform::run_command(
+          {"clang", "-std=c11", "-O3", "-march=native", "-c", "-o", tmp_o, inc,
+           rt_c});
+      if (!(cr.exited && cr.code == 0)) {
+        if (!cr.started) {
           std::fprintf(stderr, "error: cannot run 'clang': %s\n",
-                       std::strerror(cerr2));
-          if (cerr2 == ENOENT) {
+                       std::strerror(cr.err));
+          if (cr.err == ENOENT) {
             std::fprintf(stderr,
                          "error: 'clang' was not found on PATH; the cstar "
                          "toolchain requires clang to build programs\n");
           }
-        } else if (WIFSIGNALED(cstatus)) {
+        } else if (cr.signal != 0) {
           std::fprintf(stderr, "error: clang terminated by signal %d\n",
-                       WTERMSIG(cstatus));
+                       cr.signal);
         }
-        ::unlink(tmp_o.c_str());
+        platform::remove_file(tmp_o);
         remove_sources(dir);
-        ::rmdir(dir.c_str());
+        platform::remove_dir(dir);
         return 1;
       }
-      if (::rename(tmp_o.c_str(), rt_o.c_str()) == 0) {
+      if (platform::rename_replace(tmp_o, rt_o)) {
         rt_obj = rt_o;  // cold install; concurrent racers write same bytes
       } else {
         rt_obj = tmp_o;       // cache unusable — still skip a second full
@@ -591,49 +280,35 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     }
   }
 
-  std::vector<std::string> argv_str = {"clang",
-                                       "-std=c11",
-                                       "-O3",
-                                       "-march=native",
-                                       "-o",
-                                       in_out_path,
-                                       inc,
-                                       gen,
-                                       rt_obj.empty() ? rt_c : rt_obj,
-                                       "-lm",
-                                       "-lcurl"};
-  std::vector<char*> argv;
-  for (std::string& s : argv_str) argv.push_back(&s[0]);
-  argv.push_back(nullptr);
-
-  int err = 0;
-  int status = run_command(argv.data(), &err);
-  if (status == -1) {
-    std::fprintf(stderr, "error: cannot run 'clang': %s\n", std::strerror(err));
-    if (err == ENOENT) {
+  const platform::CommandResult r = platform::run_command(
+      {"clang", "-std=c11", "-O3", "-march=native", "-o", in_out_path, inc, gen,
+       rt_obj.empty() ? rt_c : rt_obj, "-lm", "-lcurl"});
+  if (!r.started) {
+    std::fprintf(stderr, "error: cannot run 'clang': %s\n",
+                 std::strerror(r.err));
+    if (r.err == ENOENT) {
       std::fprintf(stderr,
                    "error: 'clang' was not found on PATH; the cstar "
                    "toolchain requires clang to build programs\n");
     }
-    if (!rt_obj_tmp.empty()) ::unlink(rt_obj_tmp.c_str());
+    if (!rt_obj_tmp.empty()) platform::remove_file(rt_obj_tmp);
     remove_sources(dir);
-    ::rmdir(dir.c_str());
+    platform::remove_dir(dir);
     return 1;
   }
-  if (!(WIFEXITED(status) && WEXITSTATUS(status) == 0)) {
-    if (WIFSIGNALED(status)) {
-      std::fprintf(stderr, "error: clang terminated by signal %d\n",
-                   WTERMSIG(status));
+  if (!(r.exited && r.code == 0)) {
+    if (r.signal != 0) {
+      std::fprintf(stderr, "error: clang terminated by signal %d\n", r.signal);
     }
-    ::unlink(in_out_path.c_str());
-    if (!rt_obj_tmp.empty()) ::unlink(rt_obj_tmp.c_str());
+    platform::remove_file(in_out_path);
+    if (!rt_obj_tmp.empty()) platform::remove_file(rt_obj_tmp);
     remove_sources(dir);
-    ::rmdir(dir.c_str());
+    platform::remove_dir(dir);
     return 1;
   }
-  if (!rt_obj_tmp.empty()) ::unlink(rt_obj_tmp.c_str());
+  if (!rt_obj_tmp.empty()) platform::remove_file(rt_obj_tmp);
   remove_sources(dir);
-  ::rmdir(dir.c_str());  // fails while a cache-less run's program is inside
+  platform::remove_dir(dir);  // fails while a cache-less run's program is inside
   return 0;
 }
 
@@ -644,16 +319,6 @@ constexpr const char kDefaultEntry[] = "index.cst";
 // until v0.4).
 bool is_source_path(const std::string& p) {
   return ends_with(p, ".cst") || ends_with(p, ".pen") || ends_with(p, ".pent");
-}
-
-bool is_regular_file(const std::string& p) {
-  struct stat st;
-  return ::stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
-bool is_directory(const std::string& p) {
-  struct stat st;
-  return ::stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
 // `tools/scanner.cst` -> `scanner` (in the current directory): the source
@@ -786,8 +451,12 @@ int main(int argc, char** argv) {
       std::string key = compute_cache_key(key_material);
       if (!key.empty() && ensure_dir(cdir)) {
         cache_bin = cdir + "/" + key + ".bin";
-        if (::access(cache_bin.c_str(), X_OK) == 0) {
-          try_exec(cache_bin, extra);  // falls through only on exec failure
+        if (platform::is_executable(cache_bin)) {
+          // Cache hit. Returns only if the program could not be started
+          // (then fall through and recompile) or, where the driver cannot
+          // be replaced by the program, with the program's exit code.
+          int rc = platform::run_program(cache_bin, extra, false);
+          if (rc >= 0) return rc;
         }
       }
     }
@@ -804,12 +473,11 @@ int main(int argc, char** argv) {
 
   // With a cache the binary stays as the cache entry; without one it was
   // built into the scratch dir and must not outlive the run.
-  const bool started = cache_bin.empty() ? exec_unlinked(out, extra)
-                                         : try_exec(out, extra);
-  if (!started) {
+  int rc = platform::run_program(out, extra, cache_bin.empty());
+  if (rc < 0) {
     std::fprintf(stderr, "error: cannot execute '%s': %s\n", out.c_str(),
                  std::strerror(errno));
     return 1;
   }
-  return 0;  // unreachable on successful exec
+  return rc;  // a platform that runs the program as a child returns its code
 }
