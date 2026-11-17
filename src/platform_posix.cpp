@@ -9,8 +9,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <csignal>
-#include <cctype>
 #include <cerrno>
 #include <climits>
 #include <cstdio>
@@ -200,86 +198,6 @@ std::string self_identity() {
                           (long long)idst.st_mtim.tv_nsec);
   if (idn <= 0) return std::string();
   return std::string(idbuf, static_cast<std::size_t>(idn));
-}
-
-namespace {
-
-std::string shell_single_quote(const std::string& s) {
-  std::string r = "'";
-  for (char c : s) {
-    if (c == '\'') {
-      r += "'\\''";
-    } else {
-      r += c;
-    }
-  }
-  r += "'";
-  return r;
-}
-
-bool write_all(std::FILE* f, const char* data, std::size_t len) {
-  std::size_t off = 0;
-  while (off < len) {
-    std::size_t n = std::fwrite(data + off, 1, len - off, f);
-    if (n == 0) return false;
-    off += n;
-  }
-  return true;
-}
-
-}  // namespace
-
-// sha256(data), computed by piping it to `sha256sum` through popen. Returns
-// "" if sha256sum is unavailable or anything else fails — silently.
-std::string sha256sum_external(const std::string& data) {
-  std::string td = temp_base();
-  if (!ensure_dir(td)) return std::string();
-
-  std::string tmpl = td + "/cstar-hash-XXXXXX";
-  std::vector<char> buf(tmpl.begin(), tmpl.end());
-  buf.push_back('\0');
-  int fd = mkstemp(buf.data());
-  if (fd < 0) return std::string();
-  close(fd);
-  std::string digest_path(buf.data());
-
-  std::string cmd =
-      "sha256sum > " + shell_single_quote(digest_path) + " 2>/dev/null";
-  std::FILE* p = popen(cmd.c_str(), "w");
-  if (p == nullptr) {
-    ::unlink(digest_path.c_str());
-    return std::string();
-  }
-  // A `sha256sum` that cannot start (missing binary — minimal containers)
-  // closes the pipe on us; the next write would raise SIGPIPE and kill the
-  // driver mid-compile, leaving scratch and the empty digest file behind
-  // (exit 141). Ignore SIGPIPE across the write+pclose window instead: the
-  // write then fails with EPIPE and the caller falls back to "no caching".
-  struct sigaction ign, prev_pipe;
-  ::sigemptyset(&ign.sa_mask);
-  ign.sa_handler = SIG_IGN;
-  ign.sa_flags = 0;
-  ::sigaction(SIGPIPE, &ign, &prev_pipe);
-  bool ok = write_all(p, data.data(), data.size());
-  int rc = pclose(p);
-  ::sigaction(SIGPIPE, &prev_pipe, nullptr);
-  if (!ok || rc == -1 || !WIFEXITED(rc) || WEXITSTATUS(rc) != 0) {
-    ::unlink(digest_path.c_str());
-    return std::string();
-  }
-  std::string digest;
-  if (!read_file(digest_path, digest)) {
-    ::unlink(digest_path.c_str());
-    return std::string();
-  }
-  ::unlink(digest_path.c_str());
-  if (digest.size() < 64) return std::string();
-  for (int i = 0; i < 64; ++i) {
-    if (!std::isxdigit(static_cast<unsigned char>(digest[i]))) {
-      return std::string();
-    }
-  }
-  return digest.substr(0, 64);
 }
 
 // ---- processes -------------------------------------------------------------------

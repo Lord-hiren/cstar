@@ -61,11 +61,6 @@ std::string process_tag();
 // A rebuilt or updated toolchain therefore re-keys every cache entry.
 std::string self_identity();
 
-// SHA-256 of `data` (64 lowercase hex digits) computed by piping it to the
-// external `sha256sum`; "" when that tool cannot run. Transitional: the
-// built-in src/sha256.cpp replaces it.
-std::string sha256sum_external(const std::string& data);
-
 // ---- processes ---------------------------------------------------------------
 
 struct CommandResult {

@@ -23,6 +23,7 @@
 #include "modules.h"
 #include "platform.h"
 #include "runtime_embed.h"
+#include "sha256.h"
 
 namespace {
 
@@ -78,13 +79,12 @@ void remove_sources(const std::string& dir) {
   }
 }
 
-// sha256(material + version string + toolchain identity) as 64 hex digits;
-// "" (no caching) when the hash cannot be computed. The toolchain identity
-// (platform::self_identity) re-keys every entry after a rebuild, so a stale
-// executable can never be served.
+// sha256(material + version string + toolchain identity) as 64 hex digits,
+// computed with the built-in SHA-256 (src/sha256.cpp; SPEC §10). The
+// toolchain identity (platform::self_identity) re-keys every entry after a
+// rebuild, so a stale executable can never be served.
 std::string compute_cache_key(const std::string& material) {
-  return platform::sha256sum_external(material + kVersion +
-                                      platform::self_identity());
+  return cstar::sha256_hex(material + kVersion + platform::self_identity());
 }
 
 // ---------------------------------------------------------------------------

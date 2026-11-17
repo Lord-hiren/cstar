@@ -459,6 +459,41 @@ else
   report_pass "$n" "cacheless_cleanup"
 fi
 
+# Extra check (m): the built-in SHA-256 that keys the run cache
+# (src/sha256.cpp, SPEC §10). The unit test checks the FIPS 180-4 vectors
+# and streaming; then its digests are compared with `sha256sum` (when the
+# test machine has it) for random buffers of every length 0-300 and a few
+# sizes around 64 KiB and 1 MiB, covering every padding/block boundary.
+n=$((n + 1))
+detail=""
+mkdir -p "$work/sha"
+if clang++ -std=c++17 -O2 -Isrc -o "$work/sha/t" tests/unit/sha256_test.cpp \
+     src/sha256.cpp 2>"$work/sha/cc.err"; then
+  if ! "$work/sha/t" >"$work/sha/vec.out" 2>&1; then
+    detail+="$(head -n 10 "$work/sha/vec.out" | sed 's/^/  /')"$'\n'
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    head -c 1048577 /dev/urandom >"$work/sha/pool"
+    for len in $(seq 0 300) 65535 65536 65537 1048575 1048576 1048577; do
+      head -c "$len" "$work/sha/pool" >"$work/sha/buf"
+      want="$(sha256sum <"$work/sha/buf" | cut -c1-64)"
+      got="$("$work/sha/t" --file "$work/sha/buf")"
+      if [ "$want" != "$got" ]; then
+        detail+="  length $len: sha256sum $want, built-in $got"$'\n'
+        break
+      fi
+    done
+  fi
+else
+  detail+="  could not build the unit test:"$'\n'
+  detail+="$(head -n 10 "$work/sha/cc.err" | sed 's/^/    /')"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "sha256_builtin" "$detail"
+else
+  report_pass "$n" "sha256_builtin"
+fi
+
 echo "passed: $pass failed: $fail"
 if [ "$fail" -gt 0 ]; then
   echo "failed cases:"
