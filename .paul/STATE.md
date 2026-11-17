@@ -16,22 +16,22 @@ See: .paul/PROJECT.md (updated 2026-11-17 — after Phase 5)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 6 of 10 — 2nd of 6 in v0.4 (Portable runtime) — Not started
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-11-17 — Phase 5 complete (05-02 unified: native cstar.exe), transitioned to Phase 6
+Phase: 6 of 10 — 2nd of 6 in v0.4 (Portable runtime) — Planning
+Plan: 06-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-11-17 — Created 06-01-PLAN.md (runtime on Windows: cstar_rt_win.c, nan/inf + CRLF input rules, the whole suite through cstar.exe run)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██░░░░░░░░] 17% (1 of 6 phases; 2 plans done)
-- Phase 6: [░░░░░░░░░░] 0% (not planned yet)
+- Phase 6: [░░░░░░░░░░] 0% (06-01 planned; 06-02 = HTTP on Windows)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -82,7 +82,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the 05-02 UNIFY / Phase 5 transition commit (05-02: 0dcf5dd plan, 29d6196, 57e97ea, ace8f7d; 05-01: 8195d88 plan, 894c9e7, c6fba12, 8550bda, 389db6c); release commit d31f120
-Branch: phase-5-platform-layer (from main 869de6e — your install guide 93bee3d + its rename/link fix; Phase 5 complete, local only — not pushed)
+Branch: phase-6-portable-runtime (from phase-5-platform-layer e10a019; local only)
+phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete, local only — not pushed
 main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
 Pushed branches: main, phase-1-dev-environment, phase-2-rename, phase-3-known-issues, phase-4-release (backup/* stay local)
 Tag: v0.3.0 (annotated) → d31f120, on GitHub; CI run 43374607457 on main: success
@@ -91,9 +92,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-11-17
-Stopped at: Phase 5 complete (05-02-SUMMARY.md), ready to plan Phase 6
-Next action: /paul:plan for Phase 6 (Portable runtime) — research WinHTTP vs libcurl first; a new branch phase-6-portable-runtime
-Resume file: .paul/ROADMAP.md (05-02-SUMMARY.md for the Windows driver context)
+Stopped at: Plan 06-01 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/06-portable-runtime/06-01-PLAN.md
+Resume file: .paul/phases/06-portable-runtime/06-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

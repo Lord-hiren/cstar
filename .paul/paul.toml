@@ -21,7 +21,9 @@ status = "not_started"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "06-01"
+plan_path = "phases/06-portable-runtime/06-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 13
 total_phases = 36
 phases_completed = 5
-last_activity = "2026-11-17T07:48:17Z"
+last_activity = "2026-11-17T07:57:21Z"
