@@ -23,7 +23,7 @@ unlocks the next:
 | # | Version | Name | Phases | Status |
 |---|---------|------|--------|--------|
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
-| 2 | v0.4 | Cross-platform SDK | 5–10 | 📋 Next |
+| 2 | v0.4 | Cross-platform SDK | 5–10 | 🚧 In Progress |
 | 3 | v0.5 | Native Interop | 11–14 | 📋 Planned |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | 📋 Planned |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
@@ -33,14 +33,95 @@ unlocks the next:
 
 ## Current Milestone
 
-**v0.3 cstar Foundation** (v0.3.0)
-Status: ✅ Complete
-Completed: 2026-11-17 (released as cstar 0.3.0 on 2026-11-13, tag `v0.3.0`)
+**v0.4 Cross-platform SDK** (v0.4.0)
+Status: 🚧 In Progress
+Phases: 0 of 6 complete
 
-## Next Milestone
+**Goal:** Anyone can install cstar on Windows (or Linux) with one installer and run `cstar run hello.cst` — no
+WSL, no separately installed C compiler. Windows is the focus; Linux keeps working at every step.
 
-**v0.4 Cross-platform SDK** (phases 5–10, outlined under Planned Milestones below).
-Run /paul:discuss-milestone or /paul:milestone to define it in detail.
+**Done when:**
+- On a clean Windows 10/11 x64 machine: run the installer, open a new terminal, and `cstar run hello.cst` and
+  `cstar build hello.cst` work, with nothing else installed
+- The same test suite passes natively on Windows and Linux in CI
+- The VS Code extension's diagnostics and Run button work on Windows without configuration
+- `winget install cstar` (or the `.msi` from GitHub Releases) installs it; Linux gets a tarball or `.deb`
+
+| Phase | Name | Plans | Status | Completed |
+|-------|------|-------|--------|-----------|
+| 5 | Platform layer in the driver | TBD | Not started | - |
+| 6 | Portable runtime | TBD | Not started | - |
+| 7 | Bundled C compiler | TBD | Not started | - |
+| 8 | Program arguments and environment | TBD | Not started | - |
+| 9 | Cross-platform tests and CI | TBD | Not started | - |
+| 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
+
+## Phase Details
+
+### Phase 5: Platform layer in the driver
+
+**Focus:** `cstar.exe` builds and runs on Windows. The driver's Linux-only parts get a portable layer with a
+Windows and a POSIX implementation:
+- process start: Windows has no `fork`/`exec`/`fexecve`, so it uses `CreateProcess` with exit-code passthrough;
+- temp folders, paths (`\`, drive letters), and the cache location (`%LOCALAPPDATA%\cstar`);
+- a built-in SHA-256 (no external `sha256sum`);
+- the CPU fingerprint read through `cpuid` instead of `/proc/cpuinfo`.
+
+**Research:** Likely. How is `cstar.exe` itself built on Windows (clang + MinGW-w64/UCRT vs MSVC), and does the
+cache-less cleanup of #8 (unlink + `fexecve`) need a different design?
+**Plans:** TBD (defined during /paul:plan)
+
+### Phase 6: Portable runtime
+
+**Focus:** `cstar_rt.c` compiles and behaves identically on Windows: files, `input()`, `time()`/`clock()`, the GC
+and its stack handling, SIMD lanes, exit codes and error output. The HTTP builtins also need a Windows
+implementation.
+**Research:** Likely. WinHTTP (built into Windows, nothing to ship) vs bundling libcurl. Output must stay
+byte-identical, including `\n` and never `\r\n` in program output unless the program writes it.
+**Plans:** TBD
+
+### Phase 7: Bundled C compiler
+
+**Focus:** The SDK carries the C compiler, so users install nothing else.
+**Research:** Likely. TinyCC is tiny and fast but lacks the GCC vector extensions the SIMD kernels use.
+Candidates:
+- clang/LLVM (large);
+- `zig cc` (clang plus Windows and Linux libc headers in one download);
+- TinyCC for quick runs with a fallback.
+
+The choice must keep `-O3` speed for `build`, and SDK size matters for the installer.
+**Plans:** TBD
+
+### Phase 8: Program arguments and environment
+
+**Focus:** Builtins to read program arguments and environment variables on both platforms (the CLI already passes
+`argv`, but no builtin reads it). SPEC first, then code, the editor extension and tests.
+**Research:** Unlikely
+**Plans:** TBD
+
+### Phase 9: Cross-platform tests and CI
+
+**Focus:** The test harness runs natively on Windows as well as Linux (today it is bash), and CI runs a Windows +
+Linux matrix of the four gates. The byte-exact `.out` comparisons must hold on Windows.
+**Research:** Unlikely
+**Plans:** TBD
+
+### Phase 10: Installers, legacy-name removal and the v0.4.0 release
+
+**Focus:**
+- **Windows:** a `.msi` built with WiX that installs to Program Files, adds `cstar` to `PATH` and handles upgrades
+  and uninstall, plus a winget manifest. Scoop is optional.
+- **Linux:** a `.tar.gz` with an install script, and a `.deb`.
+- **Release pipeline:** the installers are built in CI and attached to the GitHub Release.
+- **Code signing**, so SmartScreen does not warn.
+- **Editor:** the VS Code extension finds the SDK by itself.
+- **Legacy names:** remove the `pentest` command, `.pen`/`.pent`, `$PENTEST_PATH` and the editor's `pentest.*`
+  settings (promised "until v0.4"), together with D-11.
+- **Docs and release:** INSTALL.md rewritten for the installers; release v0.4.0.
+
+**Research:** Likely. WiX vs Inno Setup, the signing route (e.g. SignPath Foundation for open source), and the
+winget submission.
+**Plans:** TBD
 
 ## Completed Milestones
 
@@ -60,20 +141,6 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 </details>
 
 ## 📋 Planned Milestones
-
-### v0.4 Cross-platform SDK
-
-**Goal:** Install once on Windows or Linux and run programs with no separate compiler.
-**Prerequisite:** v0.3 complete
-
-| Phase | Focus | Research |
-|-------|-------|----------|
-| 5 | Platform layer in the driver: process start, temp folders, paths, cache location; built-in SHA-256; CPU fingerprint via cpuid | Unlikely |
-| 6 | Portable runtime: replace POSIX-only code, file APIs, HTTP client on Windows | Likely (libcurl vs WinHTTP) |
-| 7 | Bundled C compiler: TinyCC for fast dev runs, clang for release builds | Likely |
-| 8 | Builtins for program arguments and environment variables | Unlikely |
-| 9 | Cross-platform test harness and a Windows + Linux CI matrix | Unlikely |
-| 10 | Installers (Windows, Linux) and the VSCode extension finding the SDK | Likely |
 
 ### v0.5 Native Interop
 
@@ -158,4 +225,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-11-17 (v0.3 milestone complete)*
+*Last updated: 2026-11-17 (v0.4 Cross-platform SDK created — Windows SDK focus)*

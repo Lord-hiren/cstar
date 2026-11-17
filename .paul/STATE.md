@@ -8,28 +8,29 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-11-17 after v0.3 cstar Foundation)
+See: .paul/PROJECT.md (updated 2026-11-17 — v0.4 created)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** Between milestones — v0.3 closed (cstar 0.3.0); v0.4 Cross-platform SDK next
+**Current focus:** v0.4 Cross-platform SDK — a native Windows SDK anyone can install (Phase 5: platform layer)
 
 ## Current Position
 
-Milestone: Awaiting next milestone (v0.4 Cross-platform SDK is outlined in ROADMAP.md)
-Phase: None active
-Plan: None
-Status: Milestone v0.3 cstar Foundation complete — ready for next
-Last activity: 2026-11-17 — Milestone v0.3 completed (MILESTONES.md entry, roadmap archive)
+Milestone: v0.4 Cross-platform SDK (v0.4.0)
+Phase: 5 of 10 — 1st of 6 in v0.4 (Platform layer in the driver) — Not started
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-17 — Milestone v0.4 created (phases 5–10, Windows SDK focus)
 
 Progress:
-- v0.3 cstar Foundation: [██████████] 100% ✓ (4 phases, 11 plans; released as 0.3.0)
+- v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
+- v0.4 Cross-platform SDK: [░░░░░░░░░░] 0% (0 of 6 phases)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ○        ○        ○     [Milestone complete - ready for next]
+  ○        ○        ○     [Ready for first PLAN]
 ```
 
 ## Accumulated Context
@@ -64,6 +65,7 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; memory-access scope; "freely code in app" meaning | Init | S | v0.8 / v0.5 / v0.4 planning |
+| v0.4 open choices: how `cstar.exe` is built (clang + MinGW-w64 vs MSVC); WinHTTP vs libcurl; the bundled compiler (TinyCC lacks the SIMD vector extensions; clang / `zig cc`); WiX vs Inno; code signing | v0.4 create | M | Phases 5, 6, 7, 10 (research in each plan) |
 
 ### Blockers/Concerns
 
@@ -74,8 +76,8 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the "record the push" commit (after 65d3f7d, the milestone close-out); release commit d31f120
-Branch: phase-4-release = main
+Last commit: the v0.4 milestone-creation commit (on top of main 869de6e); release commit d31f120
+Branch: phase-5-platform-layer (from main 869de6e — your install guide 93bee3d + its rename/link fix; local only)
 main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
 Pushed branches: main, phase-1-dev-environment, phase-2-rename, phase-3-known-issues, phase-4-release (backup/* stay local)
 Tag: v0.3.0 (annotated) → d31f120, on GitHub; CI run 43374607457 on main: success
@@ -84,9 +86,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-11-17
-Stopped at: Milestone v0.3 cstar Foundation complete
-Next action: /paul:discuss-milestone or /paul:milestone (v0.4 Cross-platform SDK)
-Resume file: .paul/MILESTONES.md
+Stopped at: Milestone v0.4 created, ready to plan
+Next action: /paul:plan for Phase 5 (Platform layer in the driver)
+Resume file: .paul/ROADMAP.md
 
 ---
 *STATE.md — Updated after every significant action*

@@ -9,16 +9,16 @@ version = "1.4"
 source = "https://chrisai.cv/skool"
 
 [milestone]
-name = "v0.3 cstar Foundation"
-version = "0.3.0"
-status = "complete"
-phases = 4
+name = "v0.4 Cross-platform SDK"
+version = "0.4.0"
+status = "in_progress"
+phases = 6
 
 [phase]
-number = 4
-name = "Release v0.3.0"
-status = "complete"
-plans_completed = 1
+number = 5
+name = "Platform layer in the driver"
+status = "not_started"
+plans_completed = 0
 
 [loop]
 position = "IDLE"
@@ -30,4 +30,4 @@ groom = true
 total_plans = 11
 total_phases = 36
 phases_completed = 4
-last_activity = "2026-11-17T05:29:33Z"
+last_activity = "2026-11-17T05:47:32Z"

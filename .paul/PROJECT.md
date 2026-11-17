@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.3.0 (`cstar --version`), released 2026-11-13 — tag `v0.3.0` on GitHub |
-| Status | Working compiler on Linux (and on Windows through WSL); milestone v0.3 cstar Foundation complete and closed — the project is cstar everywhere, no known issue is open, CI is green on GitHub `main`; v0.4 Cross-platform SDK next |
+| Status | Working compiler on Linux (and on Windows through WSL); milestone v0.3 cstar Foundation complete and closed — the project is cstar everywhere, no known issue is open, CI is green on GitHub `main`; now building v0.4, a native Windows SDK |
 | Last Updated | 2026-11-17 |
 
 ## Requirements
@@ -54,7 +54,7 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ### Active (In Progress)
 
-- [ ] v0.4 Cross-platform SDK — next; define it with /paul:discuss-milestone or /paul:milestone (phases 5–10 are outlined in ROADMAP.md)
+- [ ] **v0.4 Cross-platform SDK** (phases 5–10, started 2026-11-17): a native Windows SDK anyone can install — one installer (`.msi` / winget), a bundled C compiler, no WSL; Linux keeps working and gets a tarball / `.deb`; the same tests pass natively on both in CI
 
 ### Planned (Next)
 
@@ -152,4 +152,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-11-17 after v0.3 cstar Foundation*
+*Last updated: 2026-11-17 — v0.4 Cross-platform SDK created*
