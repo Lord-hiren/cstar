@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-11-17 — after Phase 5)
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
 Phase: 6 of 10 — 2nd of 6 in v0.4 (Portable runtime) — In progress
-Plan: 06-01 complete (SUMMARY written); 06-02 (HTTP on Windows) next
-Status: Ready for next PLAN
-Last activity: 2026-11-18 — Unified 06-01: programs run on Windows (369/369 through cstar.exe; Linux A/B 368/368)
+Plan: 06-02 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-11-18 — Created 06-02-PLAN.md (HTTP on Windows: library checkpoint, Windows client, a local echo-server test for both OSes)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -94,9 +94,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-11-18
-Stopped at: Plan 06-01 complete (06-01-SUMMARY.md)
-Next action: /paul:plan 06-02 — HTTP builtins on Windows (decide WinHTTP vs libcurl in the plan)
-Resume file: .paul/phases/06-portable-runtime/06-01-SUMMARY.md
+Stopped at: Plan 06-02 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/06-portable-runtime/06-02-PLAN.md (starts with the WinHTTP/libcurl checkpoint)
+Resume file: .paul/phases/06-portable-runtime/06-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

@@ -87,7 +87,8 @@ byte-identical, including `\n` and never `\r\n` in program output unless the pro
 - [x] 06-01: the runtime on Windows (`cstar_rt_win.c`: binary std streams, UTF-8 console, time/clock, UTF-8 paths,
   64-bit offsets), portable nan/inf spelling and CRLF-tolerant `input()`; every case through `cstar.exe run`
   (`make test-windows`, with a WSL-forwarding test `clang.exe`) — 2026-11-18 (369/369 on Windows; Linux A/B 368/368)
-- [ ] 06-02: HTTP builtins on Windows (WinHTTP vs libcurl, decided in the plan)
+- [ ] 06-02: HTTP builtins on Windows (WinHTTP vs libcurl at a checkpoint; WinHTTP recommended), proven by a local
+  echo-server test with byte-identical output on Linux and Windows (`http_local`, suite 384) — planned 2026-11-18
 
 ### Phase 7: Bundled C compiler
 
