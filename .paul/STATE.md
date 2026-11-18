@@ -16,22 +16,22 @@ See: .paul/PROJECT.md (updated 2026-11-17 — after Phase 5)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 6 of 10 — 2nd of 6 in v0.4 (Portable runtime) — Planning
-Plan: 06-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-11-17 — Created 06-01-PLAN.md (runtime on Windows: cstar_rt_win.c, nan/inf + CRLF input rules, the whole suite through cstar.exe run)
+Phase: 6 of 10 — 2nd of 6 in v0.4 (Portable runtime) — In progress
+Plan: 06-01 complete (SUMMARY written); 06-02 (HTTP on Windows) next
+Status: Ready for next PLAN
+Last activity: 2026-11-18 — Unified 06-01: programs run on Windows (369/369 through cstar.exe; Linux A/B 368/368)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [██░░░░░░░░] 17% (1 of 6 phases; 2 plans done)
-- Phase 6: [░░░░░░░░░░] 0% (06-01 planned; 06-02 = HTTP on Windows)
+- v0.4 Cross-platform SDK: [██░░░░░░░░] 17% (1 of 6 phases; 3 plans done)
+- Phase 6: [█████░░░░░] 50% (1 of 2 plans)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-11-18 (06-01 apply): the runtime's OS calls go through `cs_os_*` (POSIX in `cstar_rt.c`, Windows in `cstar_rt_win.c`, included last); cstar spells nan/inf itself; `input()` strips `\r\n` on every OS (matches Python on Windows only — SPEC §5.11.5 item 17); on Windows the compiler gets a NUL stdin and `setjmp` skips SEH unwinding; the behaviour-choice checkpoint was not needed (no libm or error-classification difference in the suite) | Phase 6 | Programs run on Windows byte-identically; `make test-windows` (test-only forwarding `clang.exe`) is the Windows gate until Phase 9 |
 | 2026-11-17 (05-02 apply): `platform_win.cpp` keeps Windows output byte-identical (binary streams, UTF-8 args/console, errno-mapped messages); `run_program` → `bool` + exit code (Windows codes can be negative as `int`); `clang` searched in `PATH` entries only; `make windows` cross-builds `build-win/cstar.exe` (static, 8 MiB stack); runtime-object match via cpuid fingerprint | Phase 5 | Phase 6 ports the runtime against a working Windows driver; test Windows builds from WSL via interop (`.bat` through `/mnt/c/Windows/System32/cmd.exe` for env/PATH) |
 
 Full decision log: PROJECT.md → Key Decisions.
@@ -69,7 +70,8 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; memory-access scope; "freely code in app" meaning | Init | S | v0.8 / v0.5 / v0.4 planning |
-| Windows run/build path: `codegen.cpp` writes `gen.c` with a narrow-path `std::ofstream` (a `%TEMP%` with non-ASCII characters would fail); paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers) | 05-02 | S | Phase 6 (runtime port) / Phase 7 |
+| Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01.) | 05-02 | S | Phase 7 |
+| Windows speed: allocation-heavy code runs ~3× slower than Linux (UCRT malloc vs glibc; 1M small lists 81 ms vs 28 ms; arithmetic equal). Candidates: a bundled allocator (e.g. mimalloc) or a runtime arena | 06-01 | M | Phase 7 or a later speed phase |
 | v0.4 open choices (`cstar.exe` is built with llvm-mingw — decided at the 05-02 checkpoint): WinHTTP vs libcurl; the bundled compiler (TinyCC lacks the SIMD vector extensions; llvm-mingw's Windows-hosted build is 182 MB; `zig cc`); WiX vs Inno; code signing | v0.4 create | M | Phases 6, 7, 10 (research in each plan) |
 
 ### Blockers/Concerns
@@ -81,7 +83,7 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 05-02 UNIFY / Phase 5 transition commit (05-02: 0dcf5dd plan, 29d6196, 57e97ea, ace8f7d; 05-01: 8195d88 plan, 894c9e7, c6fba12, 8550bda, 389db6c); release commit d31f120
+Last commit: the 06-01 UNIFY commit (06-01: 9348e7d plan, edf01b2, dcc07c9, 8c681c6; Phase 5 closed at e10a019); release commit d31f120
 Branch: phase-6-portable-runtime (from phase-5-platform-layer e10a019; local only)
 phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete, local only — not pushed
 main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
@@ -91,10 +93,10 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-11-17
-Stopped at: Plan 06-01 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/06-portable-runtime/06-01-PLAN.md
-Resume file: .paul/phases/06-portable-runtime/06-01-PLAN.md
+Last session: 2026-11-18
+Stopped at: Plan 06-01 complete (06-01-SUMMARY.md)
+Next action: /paul:plan 06-02 — HTTP builtins on Windows (decide WinHTTP vs libcurl in the plan)
+Resume file: .paul/phases/06-portable-runtime/06-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*

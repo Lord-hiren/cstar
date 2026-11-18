@@ -17,19 +17,17 @@ phases = 6
 [phase]
 number = 6
 name = "Portable runtime"
-status = "not_started"
-plans_completed = 0
+status = "in_progress"
+plans_completed = 1
 
 [loop]
-position = "PLAN"
-plan = "06-01"
-plan_path = "phases/06-portable-runtime/06-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 13
+total_plans = 14
 total_phases = 36
 phases_completed = 5
-last_activity = "2026-11-17T07:57:21Z"
+last_activity = "2026-11-18T17:05:05Z"

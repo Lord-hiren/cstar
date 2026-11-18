@@ -50,7 +50,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
-| 6 | Portable runtime | 0/2 | Planning | - |
+| 6 | Portable runtime | 1/2 | In progress | - |
 | 7 | Bundled C compiler | TBD | Not started | - |
 | 8 | Program arguments and environment | TBD | Not started | - |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
@@ -84,9 +84,9 @@ implementation.
 **Research:** Likely. WinHTTP (built into Windows, nothing to ship) vs bundling libcurl. Output must stay
 byte-identical, including `\n` and never `\r\n` in program output unless the program writes it.
 **Plans:**
-- [ ] 06-01: the runtime on Windows (`cstar_rt_win.c`: binary std streams, UTF-8 console, time/clock, UTF-8 paths,
+- [x] 06-01: the runtime on Windows (`cstar_rt_win.c`: binary std streams, UTF-8 console, time/clock, UTF-8 paths,
   64-bit offsets), portable nan/inf spelling and CRLF-tolerant `input()`; every case through `cstar.exe run`
-  (`make test-windows`, with a WSL-forwarding test `clang.exe`) — planned 2026-11-17
+  (`make test-windows`, with a WSL-forwarding test `clang.exe`) — 2026-11-18 (369/369 on Windows; Linux A/B 368/368)
 - [ ] 06-02: HTTP builtins on Windows (WinHTTP vs libcurl, decided in the plan)
 
 ### Phase 7: Bundled C compiler
@@ -234,4 +234,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-11-17 (Phase 5 complete)*
+*Last updated: 2026-11-18 (06-01 complete)*
