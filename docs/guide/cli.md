@@ -150,9 +150,10 @@ Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
 
 A native `cstar.exe` is in progress (v0.4; see
 [building it](../development/building-and-testing.md#building-cstarexe-for-windows)).
-`--version`, `--help`, usage errors and `check` already behave exactly as on
-Linux. `run` and `build` need the Windows port of the runtime, which comes
-next. The differences (SPEC §10):
+Every command works as on Linux, and every test program gives the same output.
+Until the SDK bundles a compiler, `run` and `build` need an llvm-mingw `clang`
+on `PATH`. The HTTP builtins are not available yet: they return status `0`
+with a message saying so. The differences (SPEC §10):
 
 - Paths may use `\` or `/`, and drive letters: `cstar check C:\work\app.cst`.
   An absolute path inside a message is printed in Windows form.
@@ -164,9 +165,16 @@ next. The differences (SPEC §10):
 - `CSTAR_PATH` and `PENTEST_PATH` entries are separated by `;`, as in
   `%PATH%`, because `:` belongs to drive letters.
 - `clang` is looked up as `clang.exe` in the `PATH` entries only, never in the
-  current folder.
+  current folder. It gets an empty stdin: the program owns the input.
 - A program runs as a child of `cstar.exe`, which waits and exits with the
   program's exit code. Ctrl+C goes to the program. A cache-less run's
   executable and scratch folder are deleted when it exits.
 - Output is written byte for byte: `\n`, never `\r\n`, in UTF-8. Every message
-  is identical to Linux.
+  is identical to Linux. A compiled program behaves the same way:
+  - its standard streams are binary;
+  - a console shows its UTF-8 output, because the code page is switched to
+    UTF-8 while it runs and restored afterwards;
+  - `open()` takes UTF-8 paths;
+  - it has an 8 MiB stack, like Linux's default.
+- `input()` strips a `\r\n` line ending as well as `\n`, on every OS, so a
+  console line reads the same as a Linux one.

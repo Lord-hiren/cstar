@@ -59,7 +59,9 @@ Sizes are approximate lines as of `0.2.1`.
 | `src/diagnostics.{h,cpp}` | ~85 | `Diagnostics`: located/unlocated errors with caret display; error counting |
 | `src/frontend.h` | ~25 | the two entry points: `parse_source` and `semantic_check` |
 | `runtime/cstar_rt.h` | ~1000 | the runtime's public contract: `cs_value`, tags, constructors, the function ABI, GC and exception API, inline fast paths |
-| `runtime/cstar_rt.c` | ~5850 | the runtime implementation |
+| `runtime/cstar_rt.c` | ~5850 | the runtime implementation; its few OS calls go through `cs_os_*` functions (POSIX versions here) |
+| `runtime/cstar_rt_win.c` | ~210 | the runtime's Windows layer: the `cs_os_*` functions on Win32 (binary std streams, UTF-8 console, clocks, UTF-8 `open()` paths, 64-bit offsets); `cstar_rt.c` includes it last, only on Windows (v0.4) |
+| `tools/wsl-clang.c` | ~175 | test-only `clang.exe` for Windows that forwards to llvm-mingw in WSL (`make test-windows`), until the SDK bundles a compiler |
 | `tools/embed.cpp` | ~140 | build-time helper: turns the runtime sources, the precompiled object and the build host's CPU fingerprint into `build/runtime_embed.h` |
 | `Makefile` | — | `clang++ -std=c++17 -Wall -Wextra -O2`; dependency files; precompiles the runtime and embeds it |
 
@@ -77,7 +79,10 @@ Sizes are approximate lines as of `0.2.1`.
 * `semantic_check(Program&, Diagnostics&)` annotates the AST and reports **all**
   semantic errors; returns `false` if there were any.
 * `generate_c(const Program&, out_path)` (`src/codegen.h`) is only called on a
-  program that passed both.
+  program that passed both. The driver uses its twin
+  `generate_c_source(const Program&, std::string&)`, which returns the same C
+  text, and writes `gen.c` through the platform layer, so UTF-8 paths work on
+  Windows.
 
 `cstar check` runs parse → link (strict) → semantic, which is why it is fast
 and never needs `clang`. Strict linking validates every imported declaration,

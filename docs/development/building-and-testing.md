@@ -71,23 +71,76 @@ installed on Windows itself.
 
    Run it from a folder under `/mnt/c` and pass relative paths: a Linux path
    such as `/mnt/c/...` means nothing to a Windows program. Environment
-   variables reach it only when listed in `WSLENV`. For tests that need a
-   different `PATH` or `%TEMP%`, write a `.bat` file and run it with
-   `/mnt/c/Windows/System32/cmd.exe /c <its Windows path>`.
+   variables reach it only when listed in `WSLENV`: a list such as `PATH`
+   with `/l`, a single path with `/p`, which translate `/mnt/c/...` to
+   `C:\...`. A `.bat` file run with
+   `/mnt/c/Windows/System32/cmd.exe /c <its Windows path>` also works.
 
 What works so far:
 
-- `--version`, `--help`, usage errors and `check` behave exactly as on Linux.
-  `check` over every test case and module fixture gives the same output and
-  exit code. The only difference is that an absolute path in a message is
-  printed in Windows form (`C:\...\lib\toolkit.cst`).
-- The Windows path, cache and output rules ([CLI](../guide/cli.md#on-windows)):
+- **Everything except HTTP.** Every test program gives the same output, error
+  text and exit code on Windows as on Linux, through `cstar.exe run` (see
+  "Testing on Windows" below). `--version`, `--help`, usage errors and
+  `check` match too.
+- **Absolute paths in messages are printed in Windows form**
+  (`C:\...\lib\toolkit.cst`).
+- **The runtime's Windows layer** is `runtime/cstar_rt_win.c`, which
+  `cstar_rt.c` includes last and only on Windows. It provides binary standard
+  streams, a UTF-8 console while the program runs, UTF-8 paths in `open()`,
+  64-bit file offsets and the clocks.
+- **The Windows path, cache and output rules** ([CLI](../guide/cli.md#on-windows)):
   `\` or `/`, drive letters, `;` in `CSTAR_PATH`, `%LOCALAPPDATA%\cstar`,
   `<name>.exe`.
-- `run` and `build` get as far as calling `clang`. The runtime is not ported to
-  Windows yet (v0.4 Phase 6), so programs cannot be built there yet. Without
-  `clang` on `PATH` they stop with the same message as on Linux and leave no
-  scratch folder behind.
+- **Still missing:**
+  - the HTTP builtins (v0.4 plan 06-02): on Windows they return status `0` with
+    a message saying so;
+  - a bundled compiler (Phase 7): `run` and `build` need an llvm-mingw `clang`
+    on `PATH`. Without one they stop with the same message as on Linux and leave
+    no scratch folder behind.
+
+### Testing on Windows
+
+```bash
+make test-windows               # from WSL, in a checkout under /mnt/<drive>
+make test-windows TEST_JOBS=8   # cases in parallel (default 4)
+```
+
+`tests/run_tests_windows.sh` runs every `tests/cases/*.cst` through
+`build-win/cstar.exe run` as a real Windows process, with the same sidecar rules
+as `make test`. It also checks that stderr never contains a CR byte. It then
+runs end-to-end checks of the Windows run path:
+
+- a cache hit with no compiler on `PATH`;
+- a run that cannot cache, leaving `%TEMP%` empty;
+- `build`, then the `.exe` run directly;
+- an uncaught error's `file:line` message and exit code 1;
+- a `%TEMP%` path with non-ASCII characters.
+
+Finally it prints an in-program throw/catch timing next to Linux, for
+information. The run takes about 1.5 minutes. The cache and `%TEMP%` are
+private to the run, under `build-win/test-run/`.
+
+**The compiler is a test-only stand-in.** `make test-windows` builds
+`build-win/wsl-clang/clang.exe` from `tools/wsl-clang.c`, and the script puts it
+first on `PATH`. It rewrites `C:\...` arguments to `/mnt/c/...` and runs the
+llvm-mingw cross compiler inside WSL (`wsl.exe -e …`). Everything else is the
+real Windows path:
+
+- `gen.c` in `%TEMP%`;
+- the runtime object cached in `%LOCALAPPDATA%`;
+- linking;
+- the program as a child process, with its exit code and cleanup.
+
+The stand-in goes away once the SDK bundles a Windows clang (v0.4 Phase 7).
+`CSTAR_WSL_DISTRO` and `CSTAR_WSL_CLANG` point it at another distribution or
+compiler.
+
+**Two things to know when timing Windows programs:**
+- **The first run of a newly written `.exe` is slow.** Windows Defender scans it
+  first, which takes up to about a second. Time inside the program with
+  `clock()`, or after a warm-up run.
+- **Allocation-heavy code runs about 3× slower than on Linux.** Windows' C
+  library allocator is slower than glibc's. Arithmetic runs at the same speed.
 
 ## The test suite
 

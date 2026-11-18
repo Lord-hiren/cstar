@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 cstar (formerly Pentest) is a Python-like language for security tooling. The `cstar` toolchain (C++17, `src/`; `pentest` remains an alias of the same driver until v0.4) translates a `.cst` program (legacy `.pen`/`.pent` are accepted until v0.4) into **one C11 translation unit**, compiles it with `clang -O3 -march=native`, and links it against a C11 runtime (`runtime/cstar_rt.{h,c}`). There is no IR and no optimiser pass: every performance decision is made where C is emitted.
 
-**Linux x86_64** (a native Windows `cstar.exe` is in progress: `make windows` cross-builds `build-win/cstar.exe` with llvm-mingw from `~/toolchains/llvm-mingw`; only `--version`/`check` work there so far — `docs/development/building-and-testing.md` § "Building cstar.exe for Windows"). You need `clang`/`clang++`, GNU `make` and the libcurl dev headers (the runtime's `http_get`/`http_post` builtins use libcurl; `Makefile` and `src/main.cpp` link `-lcurl`).
+**Linux x86_64** (a native Windows `cstar.exe` is in progress: `make windows` cross-builds `build-win/cstar.exe` with llvm-mingw from `~/toolchains/llvm-mingw`; every test program passes through it via `make test-windows`; HTTP and a bundled compiler are still to come — `docs/development/building-and-testing.md` § "Building cstar.exe for Windows"). You need `clang`/`clang++`, GNU `make` and the libcurl dev headers (the runtime's `http_get`/`http_post` builtins use libcurl; `Makefile` and `src/main.cpp` link `-lcurl`).
 
 **Building from Windows:** use WSL (`Ubuntu-24.04`, which has clang 18, make, libcurl dev and python3 installed). Run commands from the repo root, because `wsl` starts in the current Windows folder (`/mnt/c/...`):
 
@@ -30,6 +30,7 @@ make                                   # build/cstar + the build/pentest alias (
 make test                              # bash tests/run_tests.sh: every tests/cases/*.cst + 14 CLI checks (~30 s)
 make clean                             # rm -rf build build-win
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
+make test-windows                      # every case through build-win/cstar.exe from WSL (~1.5 min; TEST_JOBS=N)
 
 build/cstar run  prog.cst [args]       # compile (content-hash cached) and run
 build/cstar build prog.cst -o out      # native executable; default ./<basename> (no extension) in CWD
@@ -63,6 +64,7 @@ src/semantic.cpp  5 phases — reports ALL errors
 src/codegen.cpp   AST → gen.c (+ native-int lane, definite assignment, alloc-free proof)
 src/main.cpp      CLI, cache key (built-in SHA-256, src/sha256.cpp), runtime-object cache, clang invocations
 src/platform*     the driver's only OS layer: platform.h; platform_posix.cpp (Linux), platform_win.cpp (Windows)
+runtime/          cstar_rt.{h,c}; OS calls via cs_os_* — POSIX in cstar_rt.c, Windows in cstar_rt_win.c (included last, _WIN32 only)
 ```
 
 - **Semantic phases** (in order): declaration discovery (this is why forward references work), globals, top-level/`main:` statements, function bodies (locals, capture analysis/cell boxing, static arity checks), then cross-scope `variable.<q> name` resolution. The last runs after everything else so it can target functions declared later in the file.

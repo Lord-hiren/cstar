@@ -24,7 +24,12 @@ the contract between compiler and runtime.
   Changing any byte of the runtime (even a comment) changes the key, so the first
   run after editing it recompiles the runtime.
 * The runtime needs only **libc, libm and libcurl** (libcurl backs the HTTP
-  builtins) — no pthread, no other libraries.
+  builtins) — no pthread, no other libraries. Its few operating-system calls go
+  through `cs_os_*` functions: the POSIX versions are in `cstar_rt.c`, the
+  Windows ones in `runtime/cstar_rt_win.c` (v0.4), which `cstar_rt.c` includes
+  last and only on Windows, so `<windows.h>` reaches nothing else. On Windows
+  no libcurl is linked yet; the HTTP builtins return status `0` with a message
+  saying so (SPEC §10).
 
 ## The value model
 

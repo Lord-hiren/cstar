@@ -18,8 +18,31 @@ the Unreleased section use the names of their time. For the narrative see
   SPEC §10: `\` or `/` and drive letters, `<name>.exe` output, the cache in
   `%LOCALAPPDATA%\cstar`, scratch under `%TEMP%`, and `;`-separated
   `CSTAR_PATH`. See [building it](docs/development/building-and-testing.md#building-cstarexe-for-windows).
+- **Programs run on Windows.** The runtime's Windows layer
+  (`runtime/cstar_rt_win.c`) provides:
+  - binary standard streams;
+  - a UTF-8 console while a program runs;
+  - UTF-8 paths in `open()`;
+  - 64-bit file offsets;
+  - Windows clocks;
+  - an 8 MiB program stack.
+
+  Every test program gives the same output, error text and exit code through
+  `cstar.exe run` as on Linux. A clang on `PATH` is still needed until the SDK
+  bundles one. The HTTP builtins come next; until then they return status `0`
+  with a message saying so. `make test-windows` runs the whole suite on Windows
+  from WSL, using a test-only `clang.exe` that forwards to the WSL cross
+  compiler. Exceptions are fast on Windows too: `setjmp` skips MinGW's SEH
+  unwinding, which made 1 million raise/catch 5× faster.
 
 ### Changed
+- **`input()` strips a `\r\n` line ending as well as `\n`, on every OS**
+  (SPEC §5.11.2, item 17 of §5.11.5). A Windows console line or a CRLF file
+  reads the same as on Linux. Before, Linux kept the `\r`. New case
+  `bi_input_crlf`.
+- **cstar spells non-finite floats itself:** `nan`, `-nan`, `inf`, `-inf`,
+  upper case for `E`/`F`/`G` (SPEC §5.6). Linux output is unchanged; on Windows
+  the C library would print `-nan(ind)`.
 - **The embedded runtime object is matched by a cpuid fingerprint.** It no
   longer depends on `/proc/cpuinfo`. The driver and the build compute the
   same feature-flag fingerprint (`src/cpu_fingerprint.cpp`), so the check is
