@@ -26,6 +26,15 @@
 
 #include <math.h>   /* lane float helpers (isfinite/floor in inline paths) */
 #include <setjmp.h> /* M2-2C §2: cs_handler's jmp_buf */
+#if defined(_WIN32) && defined(__MINGW32__) && defined(__x86_64__)
+/* MinGW's setjmp records the caller's frame so that longjmp unwinds through
+ * SEH (RtlUnwindEx): ~40x slower than Linux for raise/except, and not
+ * needed — no frame between a try's landing pad and its raise has SEH
+ * handlers or destructors (generated C and this runtime only). With a NULL
+ * frame the CRT's longjmp is a plain register restore, as on Linux. */
+#undef setjmp
+#define setjmp(BUF) _setjmp((BUF), NULL)
+#endif
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

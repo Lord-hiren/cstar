@@ -597,10 +597,11 @@ bool find_program(const std::string& name, std::string& found) {
   return false;
 }
 
-// Starts `app` with `cmd` as its command line and the driver's stdin,
-// stdout and stderr, then waits for it. False (errno set) when it could not
-// be started.
-bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code) {
+// Starts `app` with `cmd` as its command line and the driver's stdout and
+// stderr, then waits for it. stdin is the driver's too, or the NUL device
+// with `null_stdin`. False (errno set) when it could not be started.
+bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code,
+                    bool null_stdin) {
   STARTUPINFOW si;
   std::memset(&si, 0, sizeof si);
   si.cb = sizeof si;
@@ -610,6 +611,17 @@ bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code) 
   HANDLE dup[3] = {nullptr, nullptr, nullptr};
   const DWORD ids[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
   for (int k = 0; k < 3; ++k) {
+    if (k == 0 && null_stdin) {
+      SECURITY_ATTRIBUTES sa;
+      std::memset(&sa, 0, sizeof sa);
+      sa.nLength = sizeof sa;
+      sa.bInheritHandle = TRUE;
+      HANDLE nul = CreateFileW(L"NUL", GENERIC_READ,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                               OPEN_EXISTING, 0, nullptr);
+      dup[0] = (nul == INVALID_HANDLE_VALUE) ? nullptr : nul;
+      continue;
+    }
     HANDLE h = GetStdHandle(ids[k]);
     if (h != nullptr && h != INVALID_HANDLE_VALUE &&
         !DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &dup[k], 0,
@@ -683,8 +695,11 @@ CommandResult run_command(const std::vector<std::string>& args) {
     r.err = ENOENT;
     return r;
   }
+  // The compiler gets the NUL device as stdin: the program run afterwards
+  // owns the driver's stdin, and a compiler wrapper that relays or reads
+  // stdin (wsl.exe does) must not consume what the program is meant to read.
   DWORD code = 0;
-  if (!spawn_and_wait(app, command_line(args), &code)) {
+  if (!spawn_and_wait(app, command_line(args), &code, true)) {
     r.err = errno;
     return r;
   }
@@ -707,7 +722,7 @@ bool run_program(const std::string& bin, const std::vector<std::string>& args,
 
   SetConsoleCtrlHandler(ignore_interrupt, TRUE);
   DWORD code = 0;
-  bool ok = spawn_and_wait(bin, command_line(argv), &code);
+  bool ok = spawn_and_wait(bin, command_line(argv), &code, false);
   int e = errno;
   SetConsoleCtrlHandler(ignore_interrupt, FALSE);
 

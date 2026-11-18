@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# tests/run_tests_windows.sh — the case suite through the native Windows driver.
+#
+# Runs from WSL, in a checkout under /mnt/<drive> so Windows sees the same
+# files (`make test-windows` builds what it needs and runs it). Every
+# tests/cases/<name>.cst goes through `build-win/cstar.exe run` as a real
+# Windows process, with the sidecar rules of tests/run_tests.sh:
+#   * <name>.out  — exact byte match of stdout;
+#   * <name>.err  — every line a substring of stderr; absent: stderr empty;
+#   * <name>.exit — expected exit code (default 0); stdin is <name>.in or empty;
+# plus: stderr never contains a CR byte. Then end-to-end checks of the Windows
+# run path: a cache hit with no compiler on PATH, a cache-less run that leaves
+# %TEMP% empty, `build` + the .exe run directly, an uncaught error's exit code,
+# a %TEMP% path with non-ASCII characters; and, for information, a throw/catch
+# timing next to Linux.
+#
+# The C compiler is build-win/wsl-clang/clang.exe (tools/wsl-clang.c): a
+# test-only stand-in that forwards to llvm-mingw in WSL until the SDK bundles
+# a Windows clang (v0.4 Phase 7). Everything else is the real Windows path.
+# Environment reaches the Windows processes through WSLENV.
+#
+# Usage: bash tests/run_tests_windows.sh [-j N]   (default 4 parallel cases)
+
+set -u
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$script_dir/.." && pwd)"
+cd "$repo_root" || exit 1
+
+case "$repo_root" in
+  /mnt/[a-z]/*) ;;
+  *) echo "error: run from a checkout under /mnt/<drive> (WSL), so Windows sees it" >&2
+     exit 2 ;;
+esac
+
+jobs=4
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -j) jobs="${2:-4}"; shift 2 ;;
+    -j*) jobs="${1#-j}"; shift ;;
+    *) echo "usage: $0 [-j N]" >&2; exit 2 ;;
+  esac
+done
+
+for f in build-win/cstar.exe build-win/wsl-clang/clang.exe build/cstar; do
+  if [ ! -f "$f" ]; then
+    echo "error: $f not found (run: make test-windows)" >&2
+    exit 2
+  fi
+done
+
+# Isolation: a private cache and %TEMP% for this run, on the Windows side.
+run_root="$repo_root/build-win/test-run"
+rm -rf "$run_root"
+mkdir -p "$run_root/cache" "$run_root/tmp" "$run_root/out"
+export CSTAR_WIN_EXE="$repo_root/build-win/cstar.exe"
+export CSTAR_WIN_SHIM_DIR="$repo_root/build-win/wsl-clang"
+export CSTAR_WIN_RUN="$run_root"
+export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p"
+
+# win_cstar CACHE TEMP ARGS... — cstar.exe with the forwarding compiler first
+# on PATH and the given cache and %TEMP% (Linux paths, translated by WSLENV).
+win_cstar() {
+  local cache="$1" tmp="$2"
+  shift 2
+  PATH="$CSTAR_WIN_SHIM_DIR:$PATH" XDG_CACHE_HOME="$cache" TEMP="$tmp" \
+    TMP="$tmp" "$CSTAR_WIN_EXE" "$@"
+}
+export -f win_cstar
+
+# run_case SRC — one case; writes out/<name>.result ("PASS" or "FAIL" + detail).
+run_case() {
+  local src="$1" base name stdin_file out err actual expected detail line crs
+  base="${src%.cst}"
+  name="$(basename "$base")"
+  out="$CSTAR_WIN_RUN/out/$name.stdout"
+  err="$CSTAR_WIN_RUN/out/$name.stderr"
+  stdin_file=/dev/null
+  [ -f "$base.in" ] && stdin_file="$base.in"
+  win_cstar "$CSTAR_WIN_RUN/cache" "$CSTAR_WIN_RUN/tmp" run "$src" \
+    <"$stdin_file" >"$out" 2>"$err"
+  actual=$?
+  detail=""
+  expected=0
+  [ -f "$base.exit" ] && expected="$(tr -d '[:space:]' <"$base.exit")"
+  [ "$actual" -ne "$expected" ] &&
+    detail+="  exit code: expected $expected, got $actual"$'\n'
+  if ! cmp -s "$base.out" "$out"; then
+    detail+="  stdout mismatch (expected vs actual):"$'\n'
+    detail+="$(diff -u "$base.out" "$out" | head -n 20 | sed 's/^/    /')"$'\n'
+  fi
+  if [ -f "$base.err" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ -z "$line" ] && continue
+      if ! grep -F -q -- "$line" "$err"; then
+        detail+="  stderr missing expected substring: $line"$'\n'
+        detail+="$(head -n 10 "$err" | sed 's/^/    /')"$'\n'
+      fi
+    done <"$base.err"
+  elif [ -s "$err" ]; then
+    detail+="  unexpected stderr output:"$'\n'
+    detail+="$(head -n 10 "$err" | sed 's/^/    /')"$'\n'
+  fi
+  crs="$(tr -cd '\r' <"$err" | wc -c)"
+  [ "$crs" -ne 0 ] && detail+="  stderr contains $crs CR byte(s)"$'\n'
+  if [ -n "$detail" ]; then
+    printf 'FAIL %s\n%s' "$name" "$detail" >"$CSTAR_WIN_RUN/out/$name.result"
+  else
+    printf 'PASS %s\n' "$name" >"$CSTAR_WIN_RUN/out/$name.result"
+  fi
+}
+export -f run_case
+
+shopt -s nullglob
+cases=(tests/cases/*.cst)
+start=$SECONDS
+# The first case compiles the runtime object into the cache; the rest share it.
+run_case "${cases[0]}"
+printf '%s\n' "${cases[@]:1}" | xargs -P "$jobs" -I{} bash -c 'run_case "$1"' _ {}
+
+pass=0
+fail=0
+for src in "${cases[@]}"; do
+  name="$(basename "${src%.cst}")"
+  r="$run_root/out/$name.result"
+  if [ -f "$r" ] && head -n1 "$r" | grep -q '^PASS'; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    if [ -f "$r" ]; then cat "$r"; else echo "FAIL $name (no result)"; fi
+  fi
+done
+echo "cases: $pass passed, $fail failed ($((SECONDS - start)) s, -j $jobs)"
+
+# ---- end-to-end checks of the Windows run path ---------------------------
+e2e_pass=0
+e2e_fail=0
+e2e() {  # e2e NAME DETAIL
+  if [ -z "$2" ]; then
+    e2e_pass=$((e2e_pass + 1))
+    echo "PASS $1"
+  else
+    e2e_fail=$((e2e_fail + 1))
+    printf 'FAIL %s\n%s' "$1" "$2"
+  fi
+}
+valid=tests/cases/arithmetic.cst
+expected_out="${valid%.cst}.out"
+# Paths handed to cstar.exe must mean something to Windows: relative ones
+# (the working directory is translated); /mnt/... never is.
+w="$run_root/e2e"
+rw="build-win/test-run/e2e"
+mkdir -p "$w"
+
+# Cache hit: the suite cached this program; no compiler on PATH now.
+d=""
+PATH=/nonexistent XDG_CACHE_HOME="$run_root/cache" TEMP="$run_root/tmp" \
+  TMP="$run_root/tmp" "$CSTAR_WIN_EXE" run "$valid" >"$w/hit.out" 2>"$w/hit.err"
+rc=$?
+[ "$rc" -eq 0 ] || d+="  exit $rc"$'\n'
+cmp -s "$expected_out" "$w/hit.out" || d+="  stdout differs from $expected_out"$'\n'
+[ -s "$w/hit.err" ] && d+="  stderr: $(head -n 3 "$w/hit.err")"$'\n'
+e2e cache_hit_without_compiler "$d"
+
+# Cache-less: the cache dir is below a regular file, so nothing can be cached;
+# the program is built in %TEMP%, run, and deleted with its folder.
+d=""
+: >"$w/not-a-dir"
+mkdir -p "$w/tmp-cl"
+win_cstar "$w/not-a-dir" "$w/tmp-cl" run "$valid" >"$w/cl.out" 2>"$w/cl.err"
+rc=$?
+[ "$rc" -eq 0 ] || d+="  exit $rc: $(head -n 3 "$w/cl.err")"$'\n'
+cmp -s "$expected_out" "$w/cl.out" || d+="  stdout differs from $expected_out"$'\n'
+left="$(ls -A "$w/tmp-cl")"
+[ -z "$left" ] || d+="  left behind in %TEMP%: $left"$'\n'
+e2e cacheless_leaves_temp_empty "$d"
+
+# build: -o and the default <name>.exe, each run directly as a Windows program.
+d=""
+win_cstar "$run_root/cache" "$run_root/tmp" build "$valid" -o "$rw/built.exe" \
+  >/dev/null 2>"$w/b.err" || d+="  build -o failed: $(head -n 3 "$w/b.err")"$'\n'
+if [ -f "$w/built.exe" ]; then
+  "$w/built.exe" >"$w/b.out" 2>&1
+  rc=$?
+  [ "$rc" -eq 0 ] || d+="  built.exe exit $rc"$'\n'
+  cmp -s "$expected_out" "$w/b.out" || d+="  built.exe stdout differs"$'\n'
+fi
+(cd "$w" && win_cstar "$run_root/cache" "$run_root/tmp" build \
+  "../../../$valid" >/dev/null 2>"$w/bd.err") ||
+  d+="  default build failed: $(head -n 3 "$w/bd.err")"$'\n'
+if [ -f "$w/arithmetic.exe" ]; then
+  "$w/arithmetic.exe" >"$w/bd.out" 2>&1
+  cmp -s "$expected_out" "$w/bd.out" || d+="  arithmetic.exe stdout differs"$'\n'
+else
+  d+="  default output arithmetic.exe not written"$'\n'
+fi
+e2e build_exe_runs_directly "$d"
+
+# An uncaught runtime error: `file:line: runtime error: …` on stderr, exit 1.
+d=""
+printf 'x = [1, 2]\nprint(x[5])\n' >"$w/boom.cst"
+(cd "$w" && win_cstar "$run_root/cache" "$run_root/tmp" run boom.cst \
+  >"$w/boom.out" 2>"$w/boom.err")
+rc=$?
+[ "$rc" -eq 1 ] || d+="  exit $rc, expected 1"$'\n'
+grep -q '^boom.cst:2: runtime error: ' "$w/boom.err" ||
+  d+="  stderr: $(head -n 3 "$w/boom.err")"$'\n'
+e2e uncaught_error_exit_1 "$d"
+
+# %TEMP% with non-ASCII characters: gen.c and the runtime are written there.
+d=""
+utmp="$w/tëmp-ünï"
+mkdir -p "$utmp"
+printf '# %s\nprint("ok", 1 + 1)\n' "$RANDOM$RANDOM" >"$w/fresh.cst"
+(cd "$w" && win_cstar "$run_root/cache" "$utmp" run fresh.cst >"$w/u.out" \
+  2>"$w/u.err")
+rc=$?
+[ "$rc" -eq 0 ] || d+="  exit $rc: $(head -n 3 "$w/u.err")"$'\n'
+[ "$(cat "$w/u.out")" = "ok 2" ] || d+="  stdout: $(cat "$w/u.out")"$'\n'
+left="$(ls -A "$utmp")"
+[ -z "$left" ] || d+="  left behind: $left"$'\n'
+e2e non_ascii_temp "$d"
+
+echo "end-to-end: $e2e_pass passed, $e2e_fail failed"
+
+# ---- throw/catch timing (information) --------------------------------------
+# Timed inside the program (clock()), so process start and the virus scan of
+# a freshly written .exe (its first run) are not counted. cstar_rt.h makes
+# setjmp skip MinGW's SEH unwinding; the rest of the gap is the allocator.
+cat >"$w/exc.cst" <<'EOF'
+t0 = clock()
+n = 0
+i = 0
+while i < 1000000:
+    try:
+        raise ValueError("x")
+    except ValueError:
+        n = n + 1
+    i = i + 1
+print(int((clock() - t0) * 1000.0))
+EOF
+win_cstar "$run_root/cache" "$run_root/tmp" build "$rw/exc.cst" -o "$rw/exc.exe" >/dev/null 2>&1
+build/cstar build "$w/exc.cst" -o "$w/exc-linux" >/dev/null 2>&1
+if [ -f "$w/exc.exe" ] && [ -f "$w/exc-linux" ]; then
+  "$w/exc.exe" >/dev/null # first run: the virus scan
+  echo "throw/catch x1000000: Linux $("$w/exc-linux") ms, Windows $("$w/exc.exe") ms"
+fi
+
+[ "$fail" -eq 0 ] && [ "$e2e_fail" -eq 0 ]

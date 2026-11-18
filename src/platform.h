@@ -94,7 +94,9 @@ struct CommandResult {
   int signal = 0;        // ended by this signal (0 if none)
 };
 
-// Run argv[0] (searched on PATH) with stdio inherited and wait for it.
+// Run argv[0] (searched on PATH) with stdout/stderr inherited and wait for
+// it. POSIX: stdin inherited too. Windows: stdin is NUL, so a compiler (or
+// a wrapper around it) cannot consume input meant for the program.
 CommandResult run_command(const std::vector<std::string>& argv);
 
 // Arguments that end the clang command linking a program: the libraries

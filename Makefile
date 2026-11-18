@@ -91,12 +91,26 @@ build-win/runtime_embed.h: $(RT_SRC) tools/embed.cpp build/embed | build-win
 build-win:
 	mkdir -p build-win
 
+# Test-only clang.exe that forwards to llvm-mingw in WSL (tools/wsl-clang.c),
+# so `make test-windows` can run every case through the native cstar.exe
+# before the SDK bundles a Windows clang (v0.4 Phase 7).
+WINCC ?= $(patsubst %clang++,%clang,$(WINCXX))
+
+build-win/wsl-clang/clang.exe: tools/wsl-clang.c | build-win
+	mkdir -p build-win/wsl-clang
+	$(WINCC) -std=c11 -Wall -Wextra -O2 -static -o $@ $< -lshell32
+
 test: build/cstar build/pentest
 	bash tests/run_tests.sh
+
+# From WSL, in a checkout under /mnt/<drive>; TEST_JOBS parallel cases.
+TEST_JOBS ?= 4
+test-windows: build/cstar build-win/cstar.exe build-win/wsl-clang/clang.exe
+	bash tests/run_tests_windows.sh -j $(TEST_JOBS)
 
 clean:
 	rm -rf build build-win
 
-.PHONY: all windows test clean
+.PHONY: all windows test test-windows clean
 
 -include $(DEP) $(WIN_OBJ:.o=.d)
