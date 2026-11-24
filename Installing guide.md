@@ -51,7 +51,7 @@ build/cstar --version     # cstar 0.3.0
 ```
 
 The result, `build/cstar`, is self-contained: the runtime is embedded in it.
-To run the test suite as well (382 checks, about a minute), use `make test`.
+To run the test suite as well (384 checks, about a minute; it also needs `python3`, which Ubuntu includes), use `make test`.
 
 ### 4. Put `cstar` on your PATH
 

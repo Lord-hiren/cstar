@@ -12,7 +12,7 @@ From a fresh checkout to a compiled native executable in a few steps.
 | libcurl dev headers (`libcurl4-openssl-dev` on Ubuntu) | the runtime's HTTP builtins; every program is linked with `-lcurl` | libcurl 8.5.0 |
 | `bash` | the test harness only | — |
 | `node` (optional) | the VSCode extension's smoke test | v24 |
-| `python3` (optional) | the benchmark case generators only | 3.x |
+| `python3` | `make test` (the local HTTP server of the `http_local` check), the docs checker and the benchmark case generators | 3.x |
 
 The toolchain itself is plain C++17/C11. A compiled cstar program needs
 libc, libm and libcurl, which backs the HTTP builtins
@@ -50,7 +50,7 @@ expected-output comparison.
 
 ```bash
 make            # builds build/cstar
-make test       # optional: runs the 382-check suite (about a minute)
+make test       # optional: runs the 384-check suite (about a minute)
 ```
 
 `make` compiles `src/*.cpp`, precompiles the runtime once with the flags the

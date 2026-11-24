@@ -201,14 +201,14 @@
     "body": [
       "${1:resp} = http_get(${2:url})$0"
     ],
-    "description": "HTTP GET via libcurl — `http_get(url[, headers])` returns text \"STATUS\\nBODY\" (status 0 + curl error text on connection failure); `headers` is an optional text of one `Name: value` line each"
+    "description": "HTTP GET (libcurl on Linux, WinHTTP on Windows) — `http_get(url[, headers])` returns text \"STATUS\\nBODY\" (status 0 + the HTTP library's error text on connection failure); `headers` is an optional text of one `Name: value` line each"
   },
   "http-post": {
     "prefix": "httppost",
     "body": [
       "${1:resp} = http_post(${2:url}, ${3:body})$0"
     ],
-    "description": "HTTP POST via libcurl — `http_post(url, body[, headers])` sends `body` as JSON (default Content-Type: application/json) and returns text \"STATUS\\nBODY\"; `headers` is an optional text of one `Name: value` line each"
+    "description": "HTTP POST (libcurl on Linux, WinHTTP on Windows) — `http_post(url, body[, headers])` sends `body` as JSON (default Content-Type: application/json) and returns text \"STATUS\\nBODY\"; `headers` is an optional text of one `Name: value` line each"
   },
   "url-encode": {
     "prefix": "urlencode",

@@ -78,10 +78,13 @@ installed on Windows itself.
 
 What works so far:
 
-- **Everything except HTTP.** Every test program gives the same output, error
-  text and exit code on Windows as on Linux, through `cstar.exe run` (see
-  "Testing on Windows" below). `--version`, `--help`, usage errors and
-  `check` match too.
+- **Everything.** Every test program gives the same output, error text and exit
+  code on Windows as on Linux, through `cstar.exe run` (see "Testing on
+  Windows" below). `--version`, `--help`, usage errors and `check` match too.
+- **The HTTP builtins use WinHTTP**, which is part of Windows, so nothing extra
+  is installed. Requests and responses are byte for byte the same as Linux's
+  libcurl (the `http_local` check). Only the error text of a failed connection
+  is worded differently.
 - **Absolute paths in messages are printed in Windows form**
   (`C:\...\lib\toolkit.cst`).
 - **The runtime's Windows layer** is `runtime/cstar_rt_win.c`, which
@@ -91,12 +94,9 @@ What works so far:
 - **The Windows path, cache and output rules** ([CLI](../guide/cli.md#on-windows)):
   `\` or `/`, drive letters, `;` in `CSTAR_PATH`, `%LOCALAPPDATA%\cstar`,
   `<name>.exe`.
-- **Still missing:**
-  - the HTTP builtins (v0.4 plan 06-02): on Windows they return status `0` with
-    a message saying so;
-  - a bundled compiler (Phase 7): `run` and `build` need an llvm-mingw `clang`
-    on `PATH`. Without one they stop with the same message as on Linux and leave
-    no scratch folder behind.
+- **Still missing: a bundled compiler** (Phase 7). `run` and `build` need an
+  llvm-mingw `clang` on `PATH`. Without one they stop with the same message as
+  on Linux and leave no scratch folder behind.
 
 ### Testing on Windows
 
@@ -114,7 +114,10 @@ runs end-to-end checks of the Windows run path:
 - a run that cannot cache, leaving `%TEMP%` empty;
 - `build`, then the `.exe` run directly;
 - an uncaught error's `file:line` message and exit code 1;
-- a `%TEMP%` path with non-ASCII characters.
+- a `%TEMP%` path with non-ASCII characters;
+- the HTTP builtins, through WinHTTP, against the `http_local` check's echo
+  server (running in WSL, reachable from Windows at `127.0.0.1`). The output
+  must equal the same `tests/http/expected.out` as on Linux.
 
 Finally it prints an in-program throw/catch timing next to Linux, for
 information. The run takes about 1.5 minutes. The cache and `%TEMP%` are
@@ -148,7 +151,7 @@ compiler.
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **382 checks = 368 program cases + 14 extra checks**. A full run
+Current size: **384 checks = 369 program cases + 15 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -168,7 +171,7 @@ case, with stdin taken from `<name>.in` if present, else `/dev/null` (so
 Because `.err` matching is by substring, **quoted error messages in the SPEC are
 normative**: change the wording and cases fail.
 
-Fourteen extra CLI-level checks follow the cases:
+Fifteen extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -186,6 +189,7 @@ Fourteen extra CLI-level checks follow the cases:
 | `text_build_grow` | a function that builds text and returns it gets the in-place append in the generated C; an alias kept between appends does not (known issue #9) |
 | `cacheless_cleanup` | a `run` that cannot cache (an unusable cache dir) gives a cached run's output and exit code and leaves `$TMPDIR` empty (known issue #8) |
 | `sha256_builtin` | the built-in SHA-256 (`src/sha256.cpp`) passes the FIPS 180-4 vectors and matches `sha256sum` on random buffers of every length 0–300 and around 64 KiB and 1 MiB |
+| `http_local` | the HTTP builtins against a local echo server (`tests/http/echo_server.py`, needs `python3`). It covers headers, POST bodies, a `None` body, a 404, an unfollowed redirect, a UTF-8 body, a 300 KB body and a closed port. The output must equal `tests/http/expected.out`, the same file the Windows run is held to. Data is piped into stdin, which a `None` body must never send |
 
 ### Isolation
 

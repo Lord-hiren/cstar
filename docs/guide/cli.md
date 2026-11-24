@@ -152,8 +152,7 @@ A native `cstar.exe` is in progress (v0.4; see
 [building it](../development/building-and-testing.md#building-cstarexe-for-windows)).
 Every command works as on Linux, and every test program gives the same output.
 Until the SDK bundles a compiler, `run` and `build` need an llvm-mingw `clang`
-on `PATH`. The HTTP builtins are not available yet: they return status `0`
-with a message saying so. The differences (SPEC §10):
+on `PATH`. The differences (SPEC §10):
 
 - Paths may use `\` or `/`, and drive letters: `cstar check C:\work\app.cst`.
   An absolute path inside a message is printed in Windows form.
@@ -178,3 +177,8 @@ with a message saying so. The differences (SPEC §10):
   - it has an 8 MiB stack, like Linux's default.
 - `input()` strips a `\r\n` line ending as well as `\n`, on every OS, so a
   console line reads the same as a Linux one.
+- `http_get`/`http_post` use WinHTTP, which is part of Windows, so nothing
+  extra is installed. Requests and responses are the same as with Linux's
+  libcurl. Windows' own certificate store and proxy settings apply
+  (`http_proxy` variables are not read). The 30-second limit applies to each
+  step, and a failed connection's error text is WinHTTP's (status `0`).

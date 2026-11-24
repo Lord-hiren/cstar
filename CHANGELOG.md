@@ -29,11 +29,28 @@ the Unreleased section use the names of their time. For the narrative see
 
   Every test program gives the same output, error text and exit code through
   `cstar.exe run` as on Linux. A clang on `PATH` is still needed until the SDK
-  bundles one. The HTTP builtins come next; until then they return status `0`
-  with a message saying so. `make test-windows` runs the whole suite on Windows
-  from WSL, using a test-only `clang.exe` that forwards to the WSL cross
-  compiler. Exceptions are fast on Windows too: `setjmp` skips MinGW's SEH
-  unwinding, which made 1 million raise/catch 5× faster.
+  bundles one. `make test-windows` runs the whole suite on Windows from WSL,
+  using a test-only `clang.exe` that forwards to the WSL cross compiler.
+  Exceptions are fast on Windows too: `setjmp` skips MinGW's SEH unwinding,
+  which made 1 million raise/catch 5× faster.
+- **HTTP on Windows.** `http_get`/`http_post` use WinHTTP, which is part of
+  Windows, so the SDK installs nothing extra for HTTP. Requests and responses
+  are byte for byte the same as with libcurl on Linux. Windows' own
+  certificate store and proxy settings apply, and a failed connection's error
+  text is WinHTTP's (SPEC §5.11.8, §10).
+- **New harness check `http_local`** (the suite is now 384 = 369 cases + 15
+  checks; it needs `python3`). It runs the HTTP builtins against a local echo
+  server (`tests/http/`). The same expected output is checked on Linux and,
+  through `make test-windows`, on Windows.
+
+### Fixed
+- **`http_post(url, None)` no longer sends the program's standard input.**
+  libcurl filled a POST without data from stdin, so piped input could reach
+  the server, and a program at a terminal hung waiting for input. libcurl also
+  added its own form `Content-Type`. A `None` body is now empty
+  (`Content-Length: 0`) with no `Content-Type` unless the caller gives one,
+  and a text body is sent as its exact bytes (SPEC §5.11.8). The `http_local`
+  check pipes data into stdin to guard against this.
 
 ### Changed
 - **`input()` strips a `\r\n` line ending as well as `\n`, on every OS**
