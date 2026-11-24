@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-11-24 — after Phase 6)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler) — Not started
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-11-24 — Phase 6 complete (06-02 unified: HTTP on Windows via WinHTTP), transitioned to Phase 7
+Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler) — Planning
+Plan: 07-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-11-24 — Created 07-01-PLAN.md (measure llvm-mingw/zig/TinyCC, choose at a checkpoint, a self-contained build-win/sdk)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -87,7 +87,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the 06-02 UNIFY / Phase 6 transition commit (06-02: bc6b14a plan, 7e3c7f5, 138c406, 62cb380, 07a8b2f; 06-01: 9348e7d plan, edf01b2, dcc07c9, 8c681c6, 1555e7c); release commit d31f120
-Branch: phase-6-portable-runtime (from phase-5-platform-layer e10a019; Phase 6 complete, local only — not pushed)
+Branch: phase-7-bundled-compiler (from phase-6-portable-runtime ff0c682; local only)
+phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete, local only — not pushed
 phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete, local only — not pushed
 main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
 Pushed branches: main, phase-1-dev-environment, phase-2-rename, phase-3-known-issues, phase-4-release (backup/* stay local)
@@ -97,9 +98,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-11-24
-Stopped at: Phase 6 complete (06-02-SUMMARY.md), ready to plan Phase 7
-Next action: /paul:plan for Phase 7 (Bundled C compiler) — research the compiler bundle (llvm-mingw size/trim, zig cc, TinyCC) first; a new branch phase-7-bundled-compiler
-Resume file: .paul/ROADMAP.md (06-02-SUMMARY.md for the Windows runtime context)
+Stopped at: Plan 07-01 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/07-bundled-compiler/07-01-PLAN.md (Task 1 measures; the compiler checkpoint follows)
+Resume file: .paul/phases/07-bundled-compiler/07-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

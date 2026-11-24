@@ -51,7 +51,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 |-------|------|-------|--------|-----------|
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
-| 7 | Bundled C compiler | TBD | Not started | - |
+| 7 | Bundled C compiler | 0/TBD | Planning | - |
 | 8 | Program arguments and environment | TBD | Not started | - |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
@@ -104,7 +104,12 @@ Candidates:
 - TinyCC for quick runs with a fallback.
 
 The choice must keep `-O3` speed for `build`, and SDK size matters for the installer.
-**Plans:** TBD
+**Plans:**
+- [ ] 07-01: measure the candidates (llvm-mingw trimmed, zig cc, TinyCC), choose at a checkpoint, and ship a
+  self-contained `build-win/sdk/` whose `cstar.exe` finds its own compiler; the Windows suite runs on it — planned
+  2026-11-24
+- [ ] 07-02 (likely): first-run speed for distributed SDKs — a precompiled runtime object without `-march=native`
+  of the build machine
 
 ### Phase 8: Program arguments and environment
 
