@@ -23,8 +23,8 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.3.0 (`cstar --version`), released 2026-11-13 — tag `v0.3.0` on GitHub |
-| Status | Working compiler on Linux (and on Windows through WSL); v0.3 released and closed. Building v0.4, a native Windows SDK: Phase 5 done — a native `cstar.exe` whose `--version`, usage errors and `check` match Linux byte for byte; `run`/`build` on Windows need the runtime port (Phase 6) |
-| Last Updated | 2026-11-17 |
+| Status | Working compiler on Linux; v0.3 released and closed. Building v0.4, a native Windows SDK: Phases 5–6 done — a native `cstar.exe` and a runtime that runs every test program (and HTTP, via WinHTTP) on Windows byte-identically to Linux, given a clang on `PATH`; next, bundling that compiler (Phase 7) |
+| Last Updated | 2026-11-24 |
 
 ## Requirements
 
@@ -53,6 +53,8 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] **Milestone v0.3 cstar Foundation** — complete 2026-11-17 (4 phases, 11 plans; see `.paul/MILESTONES.md`)
 - [x] The driver's OS access sits behind one platform layer (`src/platform.h`; `platform_posix.cpp`, `platform_win.cpp`); the run cache needs no `sha256sum` (built-in SHA-256); the runtime object is matched by a cpuid fingerprint (no `/proc/cpuinfo`) — Phase 5
 - [x] A native Windows `cstar.exe`, cross-built from WSL with llvm-mingw (`make windows`): `--version`, `--help`, usage errors and `check` identical to Linux (0 unexplained differences over 374 files, 0 CR bytes); Windows path, cache and output rules in SPEC §10 — Phase 5
+- [x] The runtime runs on Windows: `runtime/cstar_rt_win.c` behind `cs_os_*` (binary std streams, UTF-8 console, clocks, UTF-8 `open()` paths, 64-bit offsets); every test program gives byte-identical output through `cstar.exe run` (`make test-windows`); cstar's own nan/inf spelling and CRLF-tolerant `input()` on every OS — Phase 6
+- [x] HTTP builtins on Windows via WinHTTP (nothing shipped), byte-identical requests and responses to libcurl on Linux, proven by the shared `http_local` check; a Linux `http_post(url, None)` stdin leak fixed — Phase 6
 
 ### Active (In Progress)
 
@@ -87,8 +89,9 @@ and Linux, with servers, packages and low-level memory access built in.
 - `SPEC.md`, `docs/contracts/*` and `docs/reference/cross-scope-access.md` are normative; SPEC section numbers never change; quoted error messages are normative
 - Optimisations must keep output byte-identical (stdout, stderr, exit code)
 - Programs stay single-file native binaries; heavy optional libraries (GPU, ONNX) are loaded at runtime, never required
-- Runtime depends on libc + libm + libcurl today
-- Programs build and run on Linux x86_64 only until the v0.4 runtime port; the driver also builds for Windows (`cstar.exe`, cross-built in WSL with llvm-mingw from `/root/toolchains`). This Windows development machine builds and tests everything through WSL (Ubuntu 24.04); nothing is installed on Windows itself
+- Runtime depends on libc + libm + libcurl on Linux, and on Windows' own UCRT + WinHTTP on Windows (nothing shipped)
+- Programs build and run on Linux x86_64 and Windows x86-64; on Windows a clang (llvm-mingw) must be on `PATH` until Phase 7 bundles one. `cstar.exe` is cross-built in WSL with llvm-mingw from `/root/toolchains`. This Windows development machine builds and tests everything through WSL (Ubuntu 24.04); nothing is installed on Windows itself (Windows runs are tested through a test-only forwarding `clang.exe`)
+- `make test` needs `python3` (the `http_local` check's local server)
 
 ### Business Constraints
 
@@ -126,12 +129,14 @@ and Linux, with servers, packages and low-level memory access built in.
 | Windows toolchain: llvm-mingw (clang + lld + MinGW-w64, UCRT); cstar.exe is cross-built from WSL | Same clang as Linux, compiles the runtime's vector extensions, redistributable; MSVC can't compile the runtime and isn't redistributable | 2026-11-17 | Active |
 | Windows output is byte-identical to Linux: binary std streams (`\n`, never `\r\n`), UTF-8 arguments and console, Win32 errors mapped to errno messages; the program runs as a child and `run_program` hands back its exit code | Every message and test expectation stays one byte-exact text on both OSes | 2026-11-17 | Active |
 | On Windows `clang` is looked up in the `PATH` entries only (never the current folder) | `CreateProcess`'s own search would run a planted `clang.exe` from the working folder | 2026-11-17 | Active |
+| The runtime's OS calls go through `cs_os_*`: POSIX in `cstar_rt.c`, Windows in `cstar_rt_win.c` (included last, so `<windows.h>` reaches nothing else); values the SPEC spells (nan/inf) are spelled by cstar, never the C library | One runtime source for both OSes; output identical by construction | 2026-11-18 | Active |
+| HTTP builtins on Windows use WinHTTP; Linux keeps libcurl | Built into Windows: nothing to ship or patch, Windows certificate store and proxy; the same request/response bytes as Linux (proven by a shared test); only connection-error texts differ | 2026-11-18 | Active |
 
 ## Success Metrics
 
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
-| Test suite | 100% green on Linux and Windows | Linux 382/382, editor 1363/1363, docs 323 links + 53 samples in a fresh clone (2026-11-17); CI green on GitHub `main` (869de6e). Windows-native: `cstar.exe check` matches Linux on all 374 files; programs not yet (Phase 6) | On track |
+| Test suite | 100% green on Linux and Windows | Linux 384/384 (369 cases + 15 checks), editor 1363/1363, docs 323 links + 53 samples in a fresh clone (2026-11-24). Windows: 369/369 cases + 6/6 end-to-end incl. HTTP through `cstar.exe` (`make test-windows`, from WSL); Windows CI is Phase 9 | On track |
 | Open known issues | 0 | 0 (#7–#10 closed in Phase 3) | Met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
@@ -144,7 +149,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-------|------------|-------|
 | Compiler | C++17 (`src/`), built with clang++ | lexer → parser → modules → semantic → codegen |
 | Backend | One C11 file compiled by `clang -O3 -march=native` | No IR; speed decisions made where C is emitted |
-| Runtime | C11 (`runtime/cstar_rt.{h,c}`) | Embedded in the compiler; libc + libm + libcurl |
+| Runtime | C11 (`runtime/cstar_rt.{h,c}`, `cstar_rt_win.c`) | Embedded in the compiler; libc + libm + libcurl on Linux, UCRT + WinHTTP on Windows |
 | Memory | Non-moving mark & sweep GC | Shadow-stack roots |
 | Editor | VSCode extension (JavaScript) | `editors/vscode/` |
 | Tests | Bash harness, Node smoke test, Python docs checker | `make test` is the gate |
@@ -158,4 +163,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-11-17 after Phase 5 (Platform layer in the driver)*
+*Last updated: 2026-11-24 after Phase 6 (Portable runtime)*

@@ -35,7 +35,7 @@ unlocks the next:
 
 **v0.4 Cross-platform SDK** (v0.4.0)
 Status: 🚧 In Progress
-Phases: 1 of 6 complete
+Phases: 2 of 6 complete
 
 **Goal:** Anyone can install cstar on Windows (or Linux) with one installer and run `cstar run hello.cst` — no
 WSL, no separately installed C compiler. Windows is the focus; Linux keeps working at every step.
@@ -50,7 +50,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
-| 6 | Portable runtime | 1/2 | In progress | - |
+| 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
 | 7 | Bundled C compiler | TBD | Not started | - |
 | 8 | Program arguments and environment | TBD | Not started | - |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
@@ -87,8 +87,12 @@ byte-identical, including `\n` and never `\r\n` in program output unless the pro
 - [x] 06-01: the runtime on Windows (`cstar_rt_win.c`: binary std streams, UTF-8 console, time/clock, UTF-8 paths,
   64-bit offsets), portable nan/inf spelling and CRLF-tolerant `input()`; every case through `cstar.exe run`
   (`make test-windows`, with a WSL-forwarding test `clang.exe`) — 2026-11-18 (369/369 on Windows; Linux A/B 368/368)
-- [ ] 06-02: HTTP builtins on Windows (WinHTTP vs libcurl at a checkpoint; WinHTTP recommended), proven by a local
-  echo-server test with byte-identical output on Linux and Windows (`http_local`, suite 384) — planned 2026-11-18
+- [x] 06-02: HTTP builtins on Windows with WinHTTP (checkpoint), proven by a local echo-server test with
+  byte-identical output on Linux and Windows (`http_local`, suite 384); a Linux `http_post(url, None)` stdin leak
+  fixed — 2026-11-24
+
+**Result:** ✅ Complete 2026-11-24. The whole runtime runs on Windows byte-identically to Linux, and HTTP uses
+WinHTTP, so nothing extra is shipped. Programs need only Windows' own DLLs (UCRT, WinHTTP).
 
 ### Phase 7: Bundled C compiler
 
@@ -235,4 +239,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-11-18 (06-01 complete)*
+*Last updated: 2026-11-24 (Phase 6 complete)*

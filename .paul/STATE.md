@@ -8,30 +8,30 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-11-17 — after Phase 5)
+See: .paul/PROJECT.md (updated 2026-11-24 — after Phase 6)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.4 Cross-platform SDK — a native Windows SDK anyone can install (Phase 6: portable runtime)
+**Current focus:** v0.4 Cross-platform SDK — a native Windows SDK anyone can install (Phase 7: bundled C compiler)
 
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 6 of 10 — 2nd of 6 in v0.4 (Portable runtime) — In progress
-Plan: 06-02 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-11-18 — Created 06-02-PLAN.md (HTTP on Windows: library checkpoint, Windows client, a local echo-server test for both OSes)
+Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler) — Not started
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-24 — Phase 6 complete (06-02 unified: HTTP on Windows via WinHTTP), transitioned to Phase 7
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [██░░░░░░░░] 17% (1 of 6 phases; 3 plans done)
-- Phase 6: [█████░░░░░] 50% (1 of 2 plans)
+- v0.4 Cross-platform SDK: [███░░░░░░░] 33% (2 of 6 phases; 4 plans done)
+- Phase 7: [░░░░░░░░░░] 0% (not planned yet)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-11-24 (06-02 apply, your approval): fix the Linux `http_post(url, None)` bug the http_local test found — libcurl sent the program's stdin as the body (and its own form Content-Type); now an empty body and no Content-Type unless the caller gives one, as on Windows (a deliberate exception to the plan's "don't change the Linux client" boundary) | Phase 6 | No stdin leak or terminal hang; Linux == Windows for every HTTP call in the test |
+| 2026-11-18 (06-02 checkpoint): HTTP on Windows = WinHTTP (built into Windows, nothing shipped, TLS/certs/proxy from Windows); Linux keeps libcurl; connection-error texts differ by OS (documented, not normalised) | Phase 6 | The SDK installer carries no HTTP/TLS libraries; programs link winhttp (a system DLL) |
 | 2026-11-18 (06-01 apply): the runtime's OS calls go through `cs_os_*` (POSIX in `cstar_rt.c`, Windows in `cstar_rt_win.c`, included last); cstar spells nan/inf itself; `input()` strips `\r\n` on every OS (matches Python on Windows only — SPEC §5.11.5 item 17); on Windows the compiler gets a NUL stdin and `setjmp` skips SEH unwinding; the behaviour-choice checkpoint was not needed (no libm or error-classification difference in the suite) | Phase 6 | Programs run on Windows byte-identically; `make test-windows` (test-only forwarding `clang.exe`) is the Windows gate until Phase 9 |
 | 2026-11-17 (05-02 apply): `platform_win.cpp` keeps Windows output byte-identical (binary streams, UTF-8 args/console, errno-mapped messages); `run_program` → `bool` + exit code (Windows codes can be negative as `int`); `clang` searched in `PATH` entries only; `make windows` cross-builds `build-win/cstar.exe` (static, 8 MiB stack); runtime-object match via cpuid fingerprint | Phase 5 | Phase 6 ports the runtime against a working Windows driver; test Windows builds from WSL via interop (`.bat` through `/mnt/c/Windows/System32/cmd.exe` for env/PATH) |
 
@@ -72,7 +74,8 @@ Full decision log: PROJECT.md → Key Decisions.
 | Auto-GPU float policy; memory-access scope; "freely code in app" meaning | Init | S | v0.8 / v0.5 / v0.4 planning |
 | Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01.) | 05-02 | S | Phase 7 |
 | Windows speed: allocation-heavy code runs ~3× slower than Linux (UCRT malloc vs glibc; 1M small lists 81 ms vs 28 ms; arithmetic equal). Candidates: a bundled allocator (e.g. mimalloc) or a runtime arena | 06-01 | M | Phase 7 or a later speed phase |
-| v0.4 open choices (`cstar.exe` is built with llvm-mingw — decided at the 05-02 checkpoint): WinHTTP vs libcurl; the bundled compiler (TinyCC lacks the SIMD vector extensions; llvm-mingw's Windows-hosted build is 182 MB; `zig cc`); WiX vs Inno; code signing | v0.4 create | M | Phases 6, 7, 10 (research in each plan) |
+| v0.4 open choices (`cstar.exe` is built with llvm-mingw — 05-02 checkpoint; HTTP on Windows = WinHTTP — 06-02 checkpoint): the bundled compiler (TinyCC lacks the SIMD vector extensions; llvm-mingw's Windows-hosted build is 182 MB; `zig cc`); an embedded precompiled Windows runtime object; WiX vs Inno; code signing | v0.4 create | M | Phases 7, 10 (research in each plan) |
+| Windows CI must provide `python3` (`make test` runs the `http_local` server) | 06-02 | S | Phase 9 |
 
 ### Blockers/Concerns
 
@@ -83,8 +86,8 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 06-01 UNIFY commit (06-01: 9348e7d plan, edf01b2, dcc07c9, 8c681c6; Phase 5 closed at e10a019); release commit d31f120
-Branch: phase-6-portable-runtime (from phase-5-platform-layer e10a019; local only)
+Last commit: the 06-02 UNIFY / Phase 6 transition commit (06-02: bc6b14a plan, 7e3c7f5, 138c406, 62cb380, 07a8b2f; 06-01: 9348e7d plan, edf01b2, dcc07c9, 8c681c6, 1555e7c); release commit d31f120
+Branch: phase-6-portable-runtime (from phase-5-platform-layer e10a019; Phase 6 complete, local only — not pushed)
 phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete, local only — not pushed
 main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
 Pushed branches: main, phase-1-dev-environment, phase-2-rename, phase-3-known-issues, phase-4-release (backup/* stay local)
@@ -93,10 +96,10 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-11-18
-Stopped at: Plan 06-02 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/06-portable-runtime/06-02-PLAN.md (starts with the WinHTTP/libcurl checkpoint)
-Resume file: .paul/phases/06-portable-runtime/06-02-PLAN.md
+Last session: 2026-11-24
+Stopped at: Phase 6 complete (06-02-SUMMARY.md), ready to plan Phase 7
+Next action: /paul:plan for Phase 7 (Bundled C compiler) — research the compiler bundle (llvm-mingw size/trim, zig cc, TinyCC) first; a new branch phase-7-bundled-compiler
+Resume file: .paul/ROADMAP.md (06-02-SUMMARY.md for the Windows runtime context)
 
 ---
 *STATE.md — Updated after every significant action*

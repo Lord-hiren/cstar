@@ -15,21 +15,19 @@ status = "in_progress"
 phases = 6
 
 [phase]
-number = 6
-name = "Portable runtime"
-status = "in_progress"
-plans_completed = 1
+number = 7
+name = "Bundled C compiler"
+status = "not_started"
+plans_completed = 0
 
 [loop]
-position = "PLAN"
-plan = "06-02"
-plan_path = "phases/06-portable-runtime/06-02-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 14
+total_plans = 15
 total_phases = 36
-phases_completed = 5
-last_activity = "2026-11-18T17:14:10Z"
+phases_completed = 6
+last_activity = "2026-11-24T18:08:07Z"
