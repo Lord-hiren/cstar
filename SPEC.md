@@ -1211,7 +1211,8 @@ subscript misses), `RuntimeError` (the nine stubs).
 
 #### 5.11.8 Network builtins: `http_get`, `http_post`, `url_encode` (0.3.0)
 
-Three libcurl-backed builtins give programs HTTP access. Like the original
+Three builtins give programs HTTP access (libcurl on Linux, WinHTTP on
+Windows — §10). Like the original
 fifteen (§5.11.2) they are call-target-only, take **no** named arguments
 (`builtin '<n>' does not take named arguments`) and have their arity checked
 at compile time:
@@ -1220,7 +1221,8 @@ at compile time:
   HTTP GET against `url` and returns `"STATUS\nBODY"`: the decimal HTTP
   status code, a newline, then the raw response body. On a connection/TLS
   failure before any response byte is received, the status is `0` and BODY
-  is the curl error string. `headers` is `None` or a `text` of
+  is the HTTP library's error text: libcurl's on Linux, WinHTTP's on Windows
+  (§10), so its wording depends on the OS. `headers` is `None` or a `text` of
   newline-separated `Name: value` lines (blank lines are skipped). Runtime
   type errors: `http_get() expects text url, got <t>` and
   `http_get() expects text or None headers, got <t>`.
@@ -1247,7 +1249,9 @@ at compile time:
 Both HTTP builtins share **one persistent libcurl handle** per process:
 connections stay alive across calls, so every call after the first skips
 the TCP + TLS handshake; HTTP/3 is preferred with an HTTP/2 fallback (ALPN);
-TCP fast open is enabled; each request has a 30-second timeout.
+TCP fast open is enabled; each request has a 30-second timeout. Neither
+builtin follows redirects (a `3xx` is returned as it is) or decompresses the
+body. On Windows one WinHTTP session plays the same role (§10).
 
 **SQL injection in cstar.** UNION-based GET SQLi and Burp-style raw-POST
 templating are done in `.cst` via `http_get`/`http_post` + `url_encode` —
@@ -2347,9 +2351,21 @@ cstar --version | -v                    # prints: cstar 0.3.0
     and restored afterwards), `open()` takes UTF-8 paths, and files over
     2 GiB seek and tell correctly; programs are linked with an 8 MiB stack,
     like Linux's default;
-  - the HTTP builtins are not available yet: `http_get`/`http_post` check
-    their arguments as in §5.11.8, then return the connection-failure shape
-    `"0\nHTTP is not available on Windows yet (cstar v0.4)"`.
+  - the HTTP builtins (§5.11.8) use WinHTTP, which is part of Windows, so
+    nothing extra is installed. Requests and responses are the same as on
+    Linux:
+    - the same headers;
+    - redirects are not followed;
+    - no automatic decompression;
+    - connections are kept alive across calls.
+
+    Where Windows differs:
+    - the certificate store and the proxy settings are Windows' own
+      (`http_proxy` variables are not read);
+    - HTTP/2 is used, or HTTP/3 where Windows supports it;
+    - the 30-second limit applies to each step (name lookup, connect, send,
+      receive) rather than to the whole request;
+    - the error text of a failed connection is WinHTTP's.
 
 ## 11. Implementation and architecture
 

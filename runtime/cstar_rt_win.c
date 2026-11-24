@@ -1,8 +1,9 @@
 /* cstar_rt_win.c — the Windows half of the runtime's operating-system layer.
  *
  * Defines the cs_os_* functions declared near the top of cstar_rt.c (their
- * POSIX versions live there), plus cs_http_perform while the HTTP builtins
- * are not ported. This file is not a translation unit of its own: cstar_rt.c
+ * POSIX versions live there), plus cs_http_perform, the HTTP builtins'
+ * WinHTTP client (libcurl on Linux). This file is not a translation unit of
+ * its own: cstar_rt.c
  * includes it as its very last line, and only when _WIN32 is defined, so
  * <windows.h> and its macros reach nothing else in the runtime.
  *
@@ -18,6 +19,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winhttp.h>
 
 #include <fcntl.h>
 #include <io.h>
@@ -186,23 +188,267 @@ static void* cs_os_aligned_alloc(size_t align, size_t sz) {
 
 static void cs_os_aligned_free(void* p) { _aligned_free(p); }
 
-/* ---- HTTP builtins (not ported yet: SPEC §10) ------------------------------ */
+/* ---- HTTP builtins: WinHTTP (SPEC §5.11.8, §10) ----------------------------
+ *
+ * The same contract as the libcurl client in cstar_rt.c: "STATUS\nBODY";
+ * the caller's header lines (a trailing '\r' dropped, blank lines skipped),
+ * then Content-Type: application/json for a POST with a text body and no
+ * caller Content-Type, then Accept and User-Agent; redirects not followed;
+ * no decompression; one session for the whole process, so connections are
+ * pooled and reused. A failure before any body byte gives status 0 and
+ * WinHTTP's error text; bytes already received are returned instead. */
 
-/* The arguments were checked by the caller (§5.11.8); the result has the
- * documented connection-failure shape, status 0. */
+#ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
+#define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4
+#endif
+#ifndef WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL
+#define WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL 133
+#endif
+#ifndef WINHTTP_PROTOCOL_FLAG_HTTP2
+#define WINHTTP_PROTOCOL_FLAG_HTTP2 0x1
+#endif
+#ifndef WINHTTP_PROTOCOL_FLAG_HTTP3
+#define WINHTTP_PROTOCOL_FLAG_HTTP3 0x2
+#endif
+
+static HINTERNET cs_win_http_session = NULL;
+
+/* The process-wide session, opened on first use. No agent string: the
+ * User-Agent is sent as a header, exactly as on Linux. Proxy settings are
+ * Windows' (automatic where supported). 30 s for each of resolve, connect,
+ * send and receive. HTTP/3 where Windows accepts it, else HTTP/2. */
+static HINTERNET cs_win_http_get_session(void) {
+  HINTERNET s;
+  DWORD proto;
+  if (cs_win_http_session != NULL) return cs_win_http_session;
+  s = WinHttpOpen(NULL, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (s == NULL)
+    s = WinHttpOpen(NULL, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (s == NULL) return NULL;
+  WinHttpSetTimeouts(s, 30000, 30000, 30000, 30000);
+  proto = WINHTTP_PROTOCOL_FLAG_HTTP2 | WINHTTP_PROTOCOL_FLAG_HTTP3;
+  if (!WinHttpSetOption(s, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto,
+                        sizeof proto)) {
+    proto = WINHTTP_PROTOCOL_FLAG_HTTP2;
+    WinHttpSetOption(s, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto,
+                     sizeof proto);
+  }
+  cs_win_http_session = s;
+  return s;
+}
+
+/* `n` UTF-8 bytes -> a malloc'd, NUL-terminated UTF-16 string. */
+static wchar_t* cs_win_widen_n(const char* s, size_t n) {
+  int wn = 0;
+  wchar_t* w;
+  if (n > 0u) {
+    wn = MultiByteToWideChar(CP_UTF8, 0, s, (int)n, NULL, 0);
+    if (wn <= 0) return NULL;
+  }
+  w = (wchar_t*)malloc(((size_t)wn + 1u) * sizeof(wchar_t));
+  if (w == NULL) return NULL;
+  if (wn > 0) MultiByteToWideChar(CP_UTF8, 0, s, (int)n, w, wn);
+  w[wn] = L'\0';
+  return w;
+}
+
+/* WinHTTP's own text for `err` (UTF-8, trailing whitespace and '.' kept as
+ * Windows writes them except the final line break), appended to `b`. */
+static void cs_win_http_error_text(cs_buf* b, DWORD err, int line) {
+  wchar_t wmsg[512];
+  char msg[1024];
+  DWORD n = FormatMessageW(FORMAT_MESSAGE_FROM_HMODULE |
+                               FORMAT_MESSAGE_FROM_SYSTEM |
+                               FORMAT_MESSAGE_IGNORE_INSERTS,
+                           GetModuleHandleW(L"winhttp.dll"), err, 0, wmsg,
+                           (DWORD)(sizeof wmsg / sizeof wmsg[0]), NULL);
+  int k = 0;
+  while (n > 0 && (wmsg[n - 1] == L'\r' || wmsg[n - 1] == L'\n' ||
+                   wmsg[n - 1] == L' '))
+    n--;
+  if (n > 0)
+    k = WideCharToMultiByte(CP_UTF8, 0, wmsg, (int)n, msg, (int)sizeof msg,
+                            NULL, NULL);
+  if (k <= 0) k = snprintf(msg, sizeof msg, "WinHTTP error %lu", (unsigned long)err);
+  cs_buf_addn(b, msg, (size_t)k, line);
+}
+
+/* Adds one header line ("Name: value", UTF-8) to the request; a line
+ * WinHTTP rejects is skipped (libcurl would send it as it is). */
+static void cs_win_http_add_header(HINTERNET req, const char* p, size_t n) {
+  wchar_t* w = cs_win_widen_n(p, n);
+  if (w == NULL) return;
+  WinHttpAddRequestHeaders(req, w, (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD);
+  free(w);
+}
+
+static bool cs_win_http_is_content_type(const char* p, size_t n) {
+  static const char ct[] = "content-type:";
+  size_t i;
+  if (n < sizeof ct - 1u) return false;
+  for (i = 0; i < sizeof ct - 1u; i++) {
+    char c = p[i];
+    if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    if (c != ct[i]) return false;
+  }
+  return true;
+}
+
 static cs_value cs_http_perform(cs_value url, bool method_post,
                                 cs_value body, cs_value headers, int line) {
-  static const char msg[] =
-      "0\nHTTP is not available on Windows yet (cstar v0.4)";
-  cs_buf b;
-  (void)url;
-  (void)method_post;
-  (void)body;
-  (void)headers;
-  b.p = NULL;
-  b.len = 0;
-  b.cap = 0;
-  cs_buf_addn(&b, msg, sizeof msg - 1u, line);
-  cs_buf_end(&b, line);
-  return cs_text_from_buf(&b, line);
+  const bool post_with_body = method_post && body.tag != CS_NONE;
+  HINTERNET session = cs_win_http_get_session();
+  HINTERNET conn = NULL, req = NULL;
+  wchar_t* wurl = NULL;
+  wchar_t* host = NULL;
+  wchar_t* object = NULL;
+  URL_COMPONENTS uc;
+  DWORD err = 0, status = 0;
+  cs_buf rb, resp;
+  char stbuf[24];
+  int k;
+
+  rb.p = NULL; rb.len = 0; rb.cap = 0;
+  resp.p = NULL; resp.len = 0; resp.cap = 0;
+  if (session == NULL) {
+    err = GetLastError();
+    goto done;
+  }
+  wurl = cs_win_widen_n(url.as.s.p, url.as.s.len);
+  if (wurl == NULL) {
+    err = ERROR_NOT_ENOUGH_MEMORY;
+    goto done;
+  }
+  memset(&uc, 0, sizeof uc);
+  uc.dwStructSize = sizeof uc;
+  uc.dwSchemeLength = (DWORD)-1;
+  uc.dwHostNameLength = (DWORD)-1;
+  uc.dwUrlPathLength = (DWORD)-1;
+  uc.dwExtraInfoLength = (DWORD)-1;
+  if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) {
+    err = GetLastError();
+    goto done;
+  }
+  /* WinHTTP speaks HTTP only: an ftp:// (or other) URL would otherwise be
+   * sent as an HTTP request to that scheme's port. */
+  if (uc.nScheme != INTERNET_SCHEME_HTTP && uc.nScheme != INTERNET_SCHEME_HTTPS) {
+    err = ERROR_WINHTTP_UNRECOGNIZED_SCHEME;
+    goto done;
+  }
+  host = (wchar_t*)malloc(((size_t)uc.dwHostNameLength + 1u) * sizeof(wchar_t));
+  object = (wchar_t*)malloc(((size_t)uc.dwUrlPathLength + uc.dwExtraInfoLength + 2u) *
+                            sizeof(wchar_t));
+  if (host == NULL || object == NULL) {
+    err = ERROR_NOT_ENOUGH_MEMORY;
+    goto done;
+  }
+  memcpy(host, uc.lpszHostName, uc.dwHostNameLength * sizeof(wchar_t));
+  host[uc.dwHostNameLength] = L'\0';
+  if (uc.dwUrlPathLength == 0) { /* "http://host" or "http://host?q" */
+    object[0] = L'/';
+    memcpy(object + 1, uc.lpszExtraInfo, uc.dwExtraInfoLength * sizeof(wchar_t));
+    object[1 + uc.dwExtraInfoLength] = L'\0';
+  } else { /* path and query are adjacent in the URL */
+    memcpy(object, uc.lpszUrlPath,
+           (uc.dwUrlPathLength + uc.dwExtraInfoLength) * sizeof(wchar_t));
+    object[uc.dwUrlPathLength + uc.dwExtraInfoLength] = L'\0';
+  }
+
+  conn = WinHttpConnect(session, host, uc.nPort, 0);
+  if (conn == NULL) {
+    err = GetLastError();
+    goto done;
+  }
+  req = WinHttpOpenRequest(conn, method_post ? L"POST" : L"GET", object, NULL,
+                           WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                           uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
+  if (req == NULL) {
+    err = GetLastError();
+    goto done;
+  }
+  {
+    DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof never);
+  }
+  { /* headers, in libcurl's order */
+    bool have_ct = false;
+    if (headers.tag == CS_STRING) {
+      const char* p = headers.as.s.p;
+      size_t len = headers.as.s.len, i = 0;
+      while (i < len) {
+        size_t j = i, e;
+        while (j < len && p[j] != '\n') j++;
+        e = j;
+        if (e > i && p[e - 1] == '\r') e--;
+        if (e > i) {
+          if (cs_win_http_is_content_type(p + i, e - i)) have_ct = true;
+          cs_win_http_add_header(req, p + i, e - i);
+        }
+        i = j + 1;
+      }
+    }
+    if (post_with_body && !have_ct) {
+      static const char dct[] = "Content-Type: application/json";
+      cs_win_http_add_header(req, dct, sizeof dct - 1u);
+    }
+    {
+      static const char acc[] = "Accept: application/json";
+      static const char ua[] = "User-Agent: jev-pipeline/1.0 (cstar)";
+      cs_win_http_add_header(req, acc, sizeof acc - 1u);
+      cs_win_http_add_header(req, ua, sizeof ua - 1u);
+    }
+  }
+  {
+    LPVOID data = post_with_body ? (LPVOID)body.as.s.p : WINHTTP_NO_REQUEST_DATA;
+    DWORD dlen = post_with_body ? (DWORD)body.as.s.len : 0;
+    if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, data, dlen,
+                            dlen, 0) ||
+        !WinHttpReceiveResponse(req, NULL)) {
+      err = GetLastError();
+      goto done;
+    }
+  }
+  {
+    DWORD sz = sizeof status;
+    if (!WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz,
+                             WINHTTP_NO_HEADER_INDEX))
+      status = 0;
+  }
+  for (;;) {
+    DWORD avail = 0, got = 0;
+    char chunk[16384];
+    if (!WinHttpQueryDataAvailable(req, &avail)) {
+      err = GetLastError();
+      break;
+    }
+    if (avail == 0) break;
+    if (avail > sizeof chunk) avail = sizeof chunk;
+    if (!WinHttpReadData(req, chunk, avail, &got)) {
+      err = GetLastError();
+      break;
+    }
+    if (got == 0) break;
+    cs_buf_addn(&resp, chunk, got, line);
+  }
+
+done:
+  if (req != NULL) WinHttpCloseHandle(req);
+  if (conn != NULL) WinHttpCloseHandle(conn);
+  free(object);
+  free(host);
+  free(wurl);
+  k = snprintf(stbuf, sizeof stbuf, "%lu", (unsigned long)status);
+  cs_buf_addn(&rb, stbuf, (size_t)k, line);
+  cs_buf_addc(&rb, '\n', line);
+  if (err != 0 && resp.len == 0u) {
+    cs_win_http_error_text(&rb, err, line);
+  } else if (resp.len > 0u) {
+    cs_buf_addn(&rb, resp.p, resp.len, line);
+  }
+  free(resp.p);
+  cs_buf_end(&rb, line);
+  return cs_text_from_buf(&rb, line);
 }
