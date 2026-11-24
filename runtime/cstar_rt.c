@@ -8552,10 +8552,13 @@ static void cs_http_init_handle(void) {
 /* Build the curl_slist for a request. `headers` is either CS_NONE (default
  * JSON headers for a POST with body) or CS_STRING holding one header per
  * line ("Name: value"); blank lines are skipped. A caller-supplied
- * Content-Type suppresses the JSON default. Always appends Accept and the
+ * Content-Type suppresses the JSON default; a POST with a None body and no
+ * caller Content-Type sends none (the empty "Content-Type:" entry removes
+ * libcurl's own form default — SPEC §5.11.8). Always appends Accept and the
  * User-Agent. */
 static struct curl_slist* cs_http_build_headers(cs_value headers,
-                                                 bool post_with_body) {
+                                                 bool post_with_body,
+                                                 bool post_empty) {
   struct curl_slist* hdrs = NULL;
   bool have_ct = false;
   if (headers.tag == CS_STRING) {
@@ -8582,6 +8585,7 @@ static struct curl_slist* cs_http_build_headers(cs_value headers,
   }
   if (post_with_body && !have_ct)
     hdrs = curl_slist_append(hdrs, "Content-Type: application/json");
+  if (post_empty && !have_ct) hdrs = curl_slist_append(hdrs, "Content-Type:");
   hdrs = curl_slist_append(hdrs, "Accept: application/json");
   hdrs = curl_slist_append(hdrs, "User-Agent: jev-pipeline/1.0 (cstar)");
   return hdrs;
@@ -8606,7 +8610,8 @@ static cs_value cs_http_perform(cs_value url, bool method_post,
   memset(errbuf, 0, sizeof errbuf);
   rb.p = NULL; rb.len = 0; rb.cap = 0;
 
-  hdrs = cs_http_build_headers(headers, method_post && body.tag != CS_NONE);
+  hdrs = cs_http_build_headers(headers, method_post && body.tag != CS_NONE,
+                               method_post && body.tag == CS_NONE);
 
   {
     char* uc = cs_http_cstr(url);
@@ -8618,9 +8623,18 @@ static cs_value cs_http_perform(cs_value url, bool method_post,
     }
     curl_easy_setopt(g_curl, CURLOPT_URL, uc);
     if (method_post) {
+      /* The exact size is always set: the handle is reused, and a None
+       * body must never fall back to libcurl's read callback, which reads
+       * the program's stdin (SPEC §5.11.8: None sends an empty body). */
       curl_easy_setopt(g_curl, CURLOPT_POST, 1L);
-      if (bc) curl_easy_setopt(g_curl, CURLOPT_COPYPOSTFIELDS, bc);
-      else    curl_easy_setopt(g_curl, CURLOPT_POSTFIELDS, NULL);
+      if (bc) {
+        curl_easy_setopt(g_curl, CURLOPT_POSTFIELDSIZE_LARGE,
+                         (curl_off_t)body.as.s.len);
+        curl_easy_setopt(g_curl, CURLOPT_COPYPOSTFIELDS, bc);
+      } else {
+        curl_easy_setopt(g_curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)0);
+        curl_easy_setopt(g_curl, CURLOPT_POSTFIELDS, "");
+      }
     } else {
       curl_easy_setopt(g_curl, CURLOPT_HTTPGET, 1L);
     }

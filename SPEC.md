@@ -1227,8 +1227,10 @@ at compile time:
   type errors: `http_get() expects text url, got <t>` and
   `http_get() expects text or None headers, got <t>`.
 - `http_post(url, body[, headers])` — **2 to 3 arguments** → `text`, the same
-  `"STATUS\nBODY"` return shape. `body` is `text` or `None` (`None` sends an
-  empty body). A POST with a `text` body and no caller-supplied
+  `"STATUS\nBODY"` return shape. `body` is `text` or `None`. `None` sends an
+  empty body (`Content-Length: 0`, never the program's standard input) and no
+  `Content-Type` unless the caller supplies one. A `text` body is sent as its
+  exact bytes. A POST with a `text` body and no caller-supplied
   `Content-Type` sends `Content-Type: application/json`; a caller-supplied
   `Content-Type` suppresses that default. `Accept: application/json` and
   `User-Agent: jev-pipeline/1.0 (cstar)` are always appended. Runtime type

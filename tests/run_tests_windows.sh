@@ -11,8 +11,9 @@
 # plus: stderr never contains a CR byte. Then end-to-end checks of the Windows
 # run path: a cache hit with no compiler on PATH, a cache-less run that leaves
 # %TEMP% empty, `build` + the .exe run directly, an uncaught error's exit code,
-# a %TEMP% path with non-ASCII characters; and, for information, a throw/catch
-# timing next to Linux.
+# a %TEMP% path with non-ASCII characters, the HTTP builtins (WinHTTP) against
+# the local echo server of run_tests.sh's http_local check; and, for
+# information, a throw/catch timing next to Linux.
 #
 # The C compiler is build-win/wsl-clang/clang.exe (tools/wsl-clang.c): a
 # test-only stand-in that forwards to llvm-mingw in WSL until the SDK bundles
@@ -220,6 +221,40 @@ rc=$?
 left="$(ls -A "$utmp")"
 [ -z "$left" ] || d+="  left behind: $left"$'\n'
 e2e non_ascii_temp "$d"
+
+# HTTP (WinHTTP): the http_local check of run_tests.sh through cstar.exe —
+# the server in WSL on 127.0.0.1 (reachable from Windows), the client a
+# Windows program, the output the same tests/http/expected.out as Linux.
+d=""
+if command -v python3 >/dev/null 2>&1; then
+  python3 -u tests/http/echo_server.py >"$w/http.port" 2>"$w/http.srv" &
+  http_pid=$!
+  http_port=""
+  for _ in $(seq 1 100); do
+    http_port="$(sed -n 's/^PORT //p' "$w/http.port" 2>/dev/null)"
+    [ -n "$http_port" ] && break
+    kill -0 "$http_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$http_port" ]; then
+    sed "s|@BASE@|http://127.0.0.1:$http_port|" tests/http/client.cst.in \
+      >"$w/http_client.cst"
+    printf 'stdin data must not be sent\n' |
+      win_cstar "$run_root/cache" "$run_root/tmp" run "$rw/http_client.cst" \
+        >"$w/http.out" 2>"$w/http.err"
+    rc=$?
+    [ "$rc" -eq 0 ] || d+="  exit $rc: $(head -n 3 "$w/http.err")"$'\n'
+    cmp -s tests/http/expected.out "$w/http.out" ||
+      d+="$(diff -u tests/http/expected.out "$w/http.out" | head -n 20 | sed 's/^/    /')"$'\n'
+  else
+    d+="  the echo server did not start: $(head -n 3 "$w/http.srv")"$'\n'
+  fi
+  kill "$http_pid" 2>/dev/null
+  wait "$http_pid" 2>/dev/null
+else
+  d+="  python3 not found"$'\n'
+fi
+e2e http_local_winhttp "$d"
 
 echo "end-to-end: $e2e_pass passed, $e2e_fail failed"
 

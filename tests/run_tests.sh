@@ -9,15 +9,16 @@
 #   * <name>.err  (optional) — every line must appear as a substring of
 #     stderr; when absent, stderr must be empty;
 #   * <name>.exit (optional) — expected exit code, default 0.
-# Plus fourteen CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus fifteen CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the legacy `.pen`/`.pent`
 # extensions, caching with no `sha256sum` on PATH (no_sha256sum), strict and
 # valid `check` on imports, the legacy `pentest` alias, the `index.cst`
 # default entry, CSTAR_PATH / legacy PENTEST_PATH, the in-place text append
 # in the generated C (text_build_grow), a run that cannot cache leaving
-# nothing in $TMPDIR (cacheless_cleanup), and the built-in SHA-256 against
-# its test vectors and `sha256sum` (sha256_builtin).
+# nothing in $TMPDIR (cacheless_cleanup), the built-in SHA-256 against
+# its test vectors and `sha256sum` (sha256_builtin), and the HTTP builtins
+# against a local echo server (http_local; needs python3).
 
 set -u
 
@@ -38,7 +39,8 @@ fi
 export XDG_CACHE_HOME
 XDG_CACHE_HOME="$(mktemp -d)"
 work="$(mktemp -d)"
-trap 'rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
+http_pid=""
+trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
 
 pass=0
 fail=0
@@ -495,6 +497,50 @@ if [ -n "$detail" ]; then
   report_fail "$n" "sha256_builtin" "$detail"
 else
   report_pass "$n" "sha256_builtin"
+fi
+
+# Extra check (o): http_local — the HTTP builtins against a local echo server
+# (tests/http/echo_server.py, 127.0.0.1, a free port). The client
+# (tests/http/client.cst.in) must print exactly tests/http/expected.out — the
+# same file tests/run_tests_windows.sh holds WinHTTP to (SPEC §5.11.8). Data
+# is piped into the program's stdin: a None body must never send it.
+n=$((n + 1))
+detail=""
+if command -v python3 >/dev/null 2>&1; then
+  python3 -u tests/http/echo_server.py >"$work/http.port" 2>"$work/http.srv" &
+  http_pid=$!
+  http_port=""
+  for _ in $(seq 1 100); do
+    http_port="$(sed -n 's/^PORT //p' "$work/http.port" 2>/dev/null)"
+    [ -n "$http_port" ] && break
+    kill -0 "$http_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$http_port" ]; then
+    sed "s|@BASE@|http://127.0.0.1:$http_port|" tests/http/client.cst.in \
+      >"$work/http_client.cst"
+    printf 'stdin data must not be sent\n' |
+      "$cstar" run "$work/http_client.cst" >"$work/http.out" 2>"$work/http.err"
+    http_rc=$?
+    [ "$http_rc" -eq 0 ] || detail+="  exit code $http_rc"$'\n'
+    if ! cmp -s tests/http/expected.out "$work/http.out"; then
+      detail+="  output differs from tests/http/expected.out:"$'\n'
+      detail+="$(diff -u tests/http/expected.out "$work/http.out" | head -n 20 | sed 's/^/    /')"$'\n'
+    fi
+    [ -s "$work/http.err" ] && detail+="  stderr: $(head -n 3 "$work/http.err")"$'\n'
+  else
+    detail+="  the echo server did not start: $(head -n 3 "$work/http.srv")"$'\n'
+  fi
+  kill "$http_pid" 2>/dev/null
+  wait "$http_pid" 2>/dev/null
+  http_pid=""
+else
+  detail+="  python3 not found (the local HTTP server needs it)"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "http_local" "$detail"
+else
+  report_pass "$n" "http_local"
 fi
 
 echo "passed: $pass failed: $fail"

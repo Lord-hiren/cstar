@@ -1,0 +1,25 @@
+# The http_local check's client (SPEC §5.11.8): the harness replaces the
+# base marker with http://127.0.0.1:<port> of tests/http/echo_server.py and
+# compares the output with tests/http/expected.out, on Linux and on Windows.
+base = "@BASE@"
+print("== GET")
+print(http_get(base + "/echo"))
+print("== POST, default Content-Type")
+print(http_post(base + "/echo", "{\"a\": 1}"))
+print("== POST, caller Content-Type")
+print(http_post(base + "/echo", "x=1", "Content-Type: application/x-www-form-urlencoded"))
+print("== POST, None body")
+print(http_post(base + "/echo", None))
+print("== caller headers: CRLF line ends, a blank line")
+print(http_get(base + "/echo?q=1", "X-Test: one\r\n\r\nX-Other: two\r\n"))
+print("== 404")
+print(http_get(base + "/status/404"))
+print("== 302, not followed")
+print(http_get(base + "/redirect"))
+print("== UTF-8 body")
+print(http_get(base + "/utf8"))
+print("== 300 KB body")
+r = http_get(base + "/big")
+print(r.split("\n")[0], len(r))
+print("== closed port")
+print(http_get("http://127.0.0.1:1/").split("\n")[0])

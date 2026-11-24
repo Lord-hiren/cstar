@@ -1,0 +1,64 @@
+== GET
+200
+GET /echo
+Content-Type: -
+Accept: application/json
+User-Agent: jev-pipeline/1.0 (cstar)
+X-Test: -
+X-Other: -
+body-length: 0
+
+== POST, default Content-Type
+200
+POST /echo
+Content-Type: application/json
+Accept: application/json
+User-Agent: jev-pipeline/1.0 (cstar)
+X-Test: -
+X-Other: -
+body-length: 8
+{"a": 1}
+== POST, caller Content-Type
+200
+POST /echo
+Content-Type: application/x-www-form-urlencoded
+Accept: application/json
+User-Agent: jev-pipeline/1.0 (cstar)
+X-Test: -
+X-Other: -
+body-length: 3
+x=1
+== POST, None body
+200
+POST /echo
+Content-Type: -
+Accept: application/json
+User-Agent: jev-pipeline/1.0 (cstar)
+X-Test: -
+X-Other: -
+body-length: 0
+
+== caller headers: CRLF line ends, a blank line
+200
+GET /echo?q=1
+Content-Type: -
+Accept: application/json
+User-Agent: jev-pipeline/1.0 (cstar)
+X-Test: one
+X-Other: two
+body-length: 0
+
+== 404
+404
+not found
+== 302, not followed
+302
+moved
+== UTF-8 body
+200
+héllo wörld ✓ 日本
+
+== 300 KB body
+200 300004
+== closed port
+0
