@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-11-24 — after Phase 6)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler) — Planning
-Plan: 07-01 created, awaiting approval
+Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler and preview installers) — Planning
+Plan: 07-01 re-planned (llvm-mingw, no comparison), awaiting approval; 07-02 = preview installers for Windows and Linux
 Status: PLAN created, ready for APPLY
-Last activity: 2026-11-24 — Created 07-01-PLAN.md (measure llvm-mingw/zig/TinyCC, choose at a checkpoint, a self-contained build-win/sdk)
+Last activity: 2026-11-26 — Re-planned 07-01 at your request (shareable installers sooner); the old plan is 07-01-PLAN_superseded.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-11-26 (07-01 apply, your choice): you want real installers to share, for Windows and Linux — 07-01 is re-planned to bundle llvm-mingw without the zig/TinyCC comparison, and preview installers move from Phase 10 into 07-02 | Phase 7 | Shareable Windows setup + Linux .deb/.tar.gz after 07-02; Phase 10 keeps signing, winget, the release pipeline |
 | 2026-11-24 (06-02 apply, your approval): fix the Linux `http_post(url, None)` bug the http_local test found — libcurl sent the program's stdin as the body (and its own form Content-Type); now an empty body and no Content-Type unless the caller gives one, as on Windows (a deliberate exception to the plan's "don't change the Linux client" boundary) | Phase 6 | No stdin leak or terminal hang; Linux == Windows for every HTTP call in the test |
 | 2026-11-18 (06-02 checkpoint): HTTP on Windows = WinHTTP (built into Windows, nothing shipped, TLS/certs/proxy from Windows); Linux keeps libcurl; connection-error texts differ by OS (documented, not normalised) | Phase 6 | The SDK installer carries no HTTP/TLS libraries; programs link winhttp (a system DLL) |
 | 2026-11-18 (06-01 apply): the runtime's OS calls go through `cs_os_*` (POSIX in `cstar_rt.c`, Windows in `cstar_rt_win.c`, included last); cstar spells nan/inf itself; `input()` strips `\r\n` on every OS (matches Python on Windows only — SPEC §5.11.5 item 17); on Windows the compiler gets a NUL stdin and `setjmp` skips SEH unwinding; the behaviour-choice checkpoint was not needed (no libm or error-classification difference in the suite) | Phase 6 | Programs run on Windows byte-identically; `make test-windows` (test-only forwarding `clang.exe`) is the Windows gate until Phase 9 |
@@ -98,8 +99,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-11-24
-Stopped at: Plan 07-01 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/07-bundled-compiler/07-01-PLAN.md (Task 1 measures; the compiler checkpoint follows)
+Stopped at: Plan 07-01 re-planned (the llvm-mingw download into WSL is running)
+Next action: Approve the re-planned 07-01, then /paul:apply .paul/phases/07-bundled-compiler/07-01-PLAN.md; then plan 07-02 (installers)
 Resume file: .paul/phases/07-bundled-compiler/07-01-PLAN.md
 
 ---

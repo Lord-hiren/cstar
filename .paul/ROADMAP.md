@@ -51,7 +51,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 |-------|------|-------|--------|-----------|
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
-| 7 | Bundled C compiler | 0/TBD | Planning | - |
+| 7 | Bundled C compiler and preview installers | 0/2 | Planning | - |
 | 8 | Program arguments and environment | TBD | Not started | - |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
@@ -94,9 +94,10 @@ byte-identical, including `\n` and never `\r\n` in program output unless the pro
 **Result:** ✅ Complete 2026-11-24. The whole runtime runs on Windows byte-identically to Linux, and HTTP uses
 WinHTTP, so nothing extra is shipped. Programs need only Windows' own DLLs (UCRT, WinHTTP).
 
-### Phase 7: Bundled C compiler
+### Phase 7: Bundled C compiler and preview installers
 
-**Focus:** The SDK carries the C compiler, so users install nothing else.
+**Focus:** The SDK carries the C compiler, so users install nothing else, and it ships as files you can share.
+Preview installers for Windows and Linux were pulled forward from Phase 10 on 2026-11-26, at your request.
 **Research:** Likely. TinyCC is tiny and fast but lacks the GCC vector extensions the SIMD kernels use.
 Candidates:
 - clang/LLVM (large);
@@ -105,11 +106,15 @@ Candidates:
 
 The choice must keep `-O3` speed for `build`, and SDK size matters for the installer.
 **Plans:**
-- [ ] 07-01: measure the candidates (llvm-mingw trimmed, zig cc, TinyCC), choose at a checkpoint, and ship a
-  self-contained `build-win/sdk/` whose `cstar.exe` finds its own compiler; the Windows suite runs on it — planned
-  2026-11-24
-- [ ] 07-02 (likely): first-run speed for distributed SDKs — a precompiled runtime object without `-march=native`
-  of the build machine
+- [ ] 07-01: a self-contained `build-win/sdk/` with a trimmed llvm-mingw that `cstar.exe` finds by itself; the
+  Windows suite runs on that real compiler. Re-planned 2026-11-26: the zig/TinyCC comparison was dropped to reach
+  installers sooner (the original is `07-01-PLAN_superseded.md`).
+- [ ] 07-02: preview installers you can share.
+  - Windows: a setup program (tool chosen in the plan; it must build from WSL/Linux).
+  - Linux: a `.deb` and a `.tar.gz` with an install script.
+  - Also: a preview version name, and install/uninstall tests.
+- Later (Phase 10 or a 07-03): first-run speed — a precompiled runtime object without the build machine's
+  `-march=native`.
 
 ### Phase 8: Program arguments and environment
 
@@ -128,9 +133,8 @@ Linux matrix of the four gates. The byte-exact `.out` comparisons must hold on W
 ### Phase 10: Installers, legacy-name removal and the v0.4.0 release
 
 **Focus:**
-- **Windows:** a `.msi` built with WiX that installs to Program Files, adds `cstar` to `PATH` and handles upgrades
-  and uninstall, plus a winget manifest. Scoop is optional.
-- **Linux:** a `.tar.gz` with an install script, and a `.deb`.
+- **Installers:** the preview installers from 07-02 become release-grade — upgrades, a winget manifest, Scoop
+  optional.
 - **Release pipeline:** the installers are built in CI and attached to the GitHub Release.
 - **Code signing**, so SmartScreen does not warn.
 - **Editor:** the VS Code extension finds the SDK by itself.

@@ -16,7 +16,7 @@ phases = 6
 
 [phase]
 number = 7
-name = "Bundled C compiler"
+name = "Bundled C compiler and preview installers"
 status = "not_started"
 plans_completed = 0
 
@@ -32,4 +32,4 @@ groom = true
 total_plans = 15
 total_phases = 36
 phases_completed = 6
-last_activity = "2026-11-24T18:15:03Z"
+last_activity = "2026-11-26T08:10:20Z"
