@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-11-24 — after Phase 6)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler and preview installers) — In progress
-Plan: 07-01 complete (the Windows SDK folder with its own compiler); 07-02 = preview installers for Windows and Linux, not planned yet
-Status: Loop closed for 07-01, ready to PLAN 07-02
-Last activity: 2026-11-26 — UNIFY 07-01: build-win/sdk/ (cstar.exe + trimmed llvm-mingw, 74 MB zipped) passes 369/369 with nothing on PATH
+Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler and preview installers) — Planning 07-02
+Plan: 07-02 created (preview installers: Windows setup + zip, Linux .deb + .tar.gz, version 0.4.0-preview.1), awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-11-26 — Created .paul/phases/07-bundled-compiler/07-02-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN (07-02)]
+  ✓        ○        ○     [Plan 07-02 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -101,9 +101,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-11-26
-Stopped at: 07-01 loop closed (SUMMARY written); Phase 7 continues with 07-02
-Next action: /paul:plan 07-02 — preview installers (Windows setup built from WSL; Linux .deb + .tar.gz with install.sh; a preview version name; ask before installing on this PC)
-Resume file: .paul/phases/07-bundled-compiler/07-01-SUMMARY.md
+Stopped at: Plan 07-02 created
+Next action: Review and approve 07-02, then /paul:apply .paul/phases/07-bundled-compiler/07-02-PLAN.md (a checkpoint asks before installing on this PC)
+Resume file: .paul/phases/07-bundled-compiler/07-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

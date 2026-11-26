@@ -323,3 +323,21 @@ phase = 7
 plan = "07-01"
 note = "re-planned: llvm-mingw without comparison; installers pulled into 07-02"
 at = "2026-11-26T08:10:20Z"
+
+[[entry]]
+action = "apply"
+phase = 7
+plan = "07-01"
+at = "2026-11-26T08:39:16Z"
+
+[[entry]]
+action = "unify"
+phase = 7
+plan = "07-01"
+at = "2026-11-26T08:42:37Z"
+
+[[entry]]
+action = "plan"
+phase = 7
+plan = "07-02"
+at = "2026-11-26T08:53:02Z"
