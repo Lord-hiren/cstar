@@ -13,5 +13,7 @@ speedtest/
 # Build products — `make` / `make windows` recreate them (bench/tools/pentest-m1 stays tracked)
 build/
 build-win/
+# The shareable packages written by `make dist` (tools/dist/ holds their sources)
+/dist/
 # Written by the file example in docs/guide/builtins.md when run in the repo root
 /scan.log

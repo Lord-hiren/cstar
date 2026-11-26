@@ -99,8 +99,9 @@ build-win:
 # building-and-testing.md § "Building the Windows SDK").
 TOOLCHAIN_WIN ?= $(HOME)/toolchains/llvm-mingw-win
 SDK = build-win/sdk
+SDK_FILES = $(SDK)/bin/cstar.exe $(SDK)/toolchain/LICENSE.TXT $(SDK)/README.txt $(SDK)/LICENSE.txt
 
-sdk: $(SDK)/bin/cstar.exe $(SDK)/toolchain/LICENSE.TXT $(SDK)/README.txt $(SDK)/LICENSE.txt
+sdk: $(SDK_FILES)
 
 $(SDK)/bin/cstar.exe: build-win/cstar.exe
 	mkdir -p $(SDK)/bin
@@ -118,6 +119,41 @@ $(SDK)/LICENSE.txt: LICENSE
 	mkdir -p $(SDK)
 	cp $< $@
 
+# ---- Shareable packages: dist/ ----------------------------------------------
+# make dist writes the Windows setup program and zip, the Linux .deb and
+# .tar.gz, and SHA256SUMS (docs/development/building-and-testing.md §
+# "Building the packages"). Every name comes from the version string in
+# src/main.cpp; the .deb spells a pre-release with "~" so that Debian sorts
+# 0.4.0~preview.1 before 0.4.0. The Windows file properties need a numeric
+# X.X.X.X version. Needs makensis (apt: nsis) and python3.
+VERSION := $(shell sed -n 's/^constexpr const char kVersion\[\] = "\(.*\)";$$/\1/p' src/main.cpp)
+DEB_VERSION = $(subst -,~,$(VERSION))
+VI_VERSION = $(firstword $(subst -, ,$(VERSION))).0
+DIST = dist
+WIN_NAME = cstar-$(VERSION)-windows-x64
+WINCC ?= $(firstword $(wildcard $(HOME)/toolchains/llvm-mingw/bin/x86_64-w64-mingw32-clang) x86_64-w64-mingw32-clang)
+
+dist-windows: $(DIST)/$(WIN_NAME)-setup.exe $(DIST)/$(WIN_NAME).zip
+
+# The setup's PATH helper (tools/dist/windows/pathedit.c).
+build-win/pathedit.exe: tools/dist/windows/pathedit.c | build-win
+	$(WINCC) -std=c11 -Wall -Wextra -O2 -municode -static -o $@ $< -luser32
+
+$(DIST)/$(WIN_NAME)-setup.exe: tools/dist/windows/cstar.nsi build-win/pathedit.exe $(SDK_FILES) | $(DIST)
+	makensis -WX -V2 -DVERSION=$(VERSION) -DVI_VERSION=$(VI_VERSION) \
+	  -DSDK=$(CURDIR)/$(SDK) -DPATHEDIT=$(CURDIR)/build-win/pathedit.exe \
+	  -DOUTFILE=$(CURDIR)/$@ tools/dist/windows/cstar.nsi
+
+# The SDK folder as is, under one top folder named like the zip.
+$(DIST)/$(WIN_NAME).zip: $(SDK_FILES) | $(DIST)
+	rm -rf build-win/$(WIN_NAME) $@
+	cp -a $(SDK) build-win/$(WIN_NAME)
+	cd build-win && python3 -m zipfile -c $(CURDIR)/$@ $(WIN_NAME)
+	rm -rf build-win/$(WIN_NAME)
+
+$(DIST):
+	mkdir -p $(DIST)
+
 test: build/cstar build/pentest
 	bash tests/run_tests.sh
 
@@ -128,8 +164,8 @@ test-windows: build/cstar sdk
 	bash tests/run_tests_windows.sh -j $(TEST_JOBS)
 
 clean:
-	rm -rf build build-win
+	rm -rf build build-win $(DIST)
 
-.PHONY: all windows sdk test test-windows clean
+.PHONY: all windows sdk dist-windows test test-windows clean
 
 -include $(DEP) $(WIN_OBJ:.o=.d)

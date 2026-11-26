@@ -37,7 +37,9 @@ using platform::make_temp_dir;
 using platform::read_file;
 using platform::write_file;
 
-constexpr const char kVersion[] = "0.3.0";
+// The only copy of the version string: the Makefile reads it from this line to
+// name the packages (make dist).
+constexpr const char kVersion[] = "0.4.0-preview.1";
 
 enum class Mode { Run, Build, Check };
 
