@@ -10,6 +10,15 @@ the Unreleased section use the names of their time. For the narrative see
 ## [Unreleased]
 
 ### Added
+- **A self-contained Windows SDK folder with its own compiler.** `make sdk`
+  builds `build-win/sdk/`, holding `bin\cstar.exe` and `toolchain\`. The
+  toolchain is llvm-mingw's clang, trimmed to x86-64 C: 300 MB, or 74 MB zipped,
+  instead of 738 MB. `cstar.exe` uses that bundled compiler without anything on
+  `PATH`; outside an SDK folder it still uses `clang` from `PATH` (SPEC §10). On
+  a clean machine the first program takes about 1.5 s, which includes compiling
+  the runtime once. The whole Windows suite now runs on this real compiler, and
+  the WSL-forwarding test `clang.exe` is gone. See
+  [building the Windows SDK](docs/development/building-and-testing.md#building-the-windows-sdk).
 - **A native Windows driver, `cstar.exe` (in progress).** `make windows`
   cross-builds `build-win/cstar.exe` from Linux or WSL with llvm-mingw
   (`src/platform_win.cpp`; static, Windows 10 and later). `--version`,

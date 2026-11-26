@@ -128,9 +128,11 @@ Usage errors print `error: <reason>` followed by the usage text on stderr.
    from the still-open file descriptor (`fexecve`), so nothing is left
    behind.
 
-If `clang` is not on `PATH` the driver prints
-`error: 'clang' was not found on PATH; the cstar toolchain requires clang to
-build programs` and exits `1`.
+**Which `clang`:** when the driver sits in an SDK folder, it uses that SDK's own
+compiler and ignores `PATH`. An SDK folder is `bin/cstar` (`bin\cstar.exe` on
+Windows) next to `toolchain/bin/clang`. Otherwise it uses `clang` from `PATH`.
+If neither exists, the driver prints `error: 'clang' was not found on PATH; the
+cstar toolchain requires clang to build programs` and exits `1`.
 
 ## Environment variables
 
@@ -140,7 +142,7 @@ build programs` and exits `1`.
 | `TMPDIR` | base of the per-build scratch directory (default `/tmp`) |
 | `CSTAR_PATH` | colon-separated (`;` on Windows) extra roots searched for imported modules, after the importing file's directory and the working directory |
 | `PENTEST_PATH` | the legacy name, searched after `CSTAR_PATH` (until v0.4) |
-| `PATH` | must contain `clang` (a cached `run` does not call it) |
+| `PATH` | must contain `clang`, unless the driver is in an SDK folder with its own compiler (a cached `run` calls no compiler) |
 
 No other environment variable or configuration file is read on Linux. On
 Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
@@ -151,8 +153,10 @@ Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
 A native `cstar.exe` is in progress (v0.4; see
 [building it](../development/building-and-testing.md#building-cstarexe-for-windows)).
 Every command works as on Linux, and every test program gives the same output.
-Until the SDK bundles a compiler, `run` and `build` need an llvm-mingw `clang`
-on `PATH`. The differences (SPEC §10):
+The Windows SDK folder carries its own compiler: llvm-mingw's clang in
+`toolchain\`. `run` and `build` from `bin\cstar.exe` therefore need nothing on
+`PATH`. A `cstar.exe` outside an SDK folder needs an llvm-mingw `clang` on
+`PATH`. The differences (SPEC §10):
 
 - Paths may use `\` or `/`, and drive letters: `cstar check C:\work\app.cst`.
   An absolute path inside a message is printed in Windows form.
@@ -163,8 +167,10 @@ on `PATH`. The differences (SPEC §10):
   `%TEMP%`, `%USERPROFILE%`) and are removed as on Linux; `TMPDIR` is not used.
 - `CSTAR_PATH` and `PENTEST_PATH` entries are separated by `;`, as in
   `%PATH%`, because `:` belongs to drive letters.
-- `clang` is looked up as `clang.exe` in the `PATH` entries only, never in the
-  current folder. It gets an empty stdin: the program owns the input.
+- The SDK's `toolchain\bin\clang.exe` is used when it is there. Otherwise
+  `clang` is looked up as `clang.exe` in the `PATH` entries only, never in the
+  current folder. The compiler gets an empty stdin: the program owns the
+  input.
 - A program runs as a child of `cstar.exe`, which waits and exits with the
   program's exit code. Ctrl+C goes to the program. A cache-less run's
   executable and scratch folder are deleted when it exits.

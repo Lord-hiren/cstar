@@ -61,7 +61,8 @@ Sizes are approximate lines as of `0.2.1`.
 | `runtime/cstar_rt.h` | ~1000 | the runtime's public contract: `cs_value`, tags, constructors, the function ABI, GC and exception API, inline fast paths |
 | `runtime/cstar_rt.c` | ~5850 | the runtime implementation; its few OS calls go through `cs_os_*` functions (POSIX versions here) |
 | `runtime/cstar_rt_win.c` | ~210 | the runtime's Windows layer: the `cs_os_*` functions on Win32 (binary std streams, UTF-8 console, clocks, UTF-8 `open()` paths, 64-bit offsets); `cstar_rt.c` includes it last, only on Windows (v0.4) |
-| `tools/wsl-clang.c` | ~175 | test-only `clang.exe` for Windows that forwards to llvm-mingw in WSL (`make test-windows`), until the SDK bundles a compiler |
+| `tools/sdk/make-toolchain.sh` | ~70 | `make sdk` helper: copies the trimmed llvm-mingw compiler (C on x86-64 only) into `build-win/sdk/toolchain/` |
+| `tools/sdk/README.txt` | — | the README shipped at the top of the Windows SDK folder |
 | `tools/embed.cpp` | ~140 | build-time helper: turns the runtime sources, the precompiled object and the build host's CPU fingerprint into `build/runtime_embed.h` |
 | `Makefile` | — | `clang++ -std=c++17 -Wall -Wextra -O2`; dependency files; precompiles the runtime and embeds it |
 

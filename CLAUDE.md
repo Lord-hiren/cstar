@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 cstar (formerly Pentest) is a Python-like language for security tooling. The `cstar` toolchain (C++17, `src/`; `pentest` remains an alias of the same driver until v0.4) translates a `.cst` program (legacy `.pen`/`.pent` are accepted until v0.4) into **one C11 translation unit**, compiles it with `clang -O3 -march=native`, and links it against a C11 runtime (`runtime/cstar_rt.{h,c}`). There is no IR and no optimiser pass: every performance decision is made where C is emitted.
 
-**Linux x86_64** (a native Windows `cstar.exe` is in progress: `make windows` cross-builds `build-win/cstar.exe` with llvm-mingw from `~/toolchains/llvm-mingw`; every test program passes through it via `make test-windows`; the HTTP builtins use WinHTTP there; a bundled compiler is still to come — `docs/development/building-and-testing.md` § "Building cstar.exe for Windows"). You need `clang`/`clang++`, GNU `make`, the libcurl dev headers (the runtime's `http_get`/`http_post` builtins use libcurl on Linux; `platform::program_link_args()` adds `-lcurl`) and `python3` for `make test` (the `http_local` check's local server, `tests/http/`).
+**Linux x86_64** (a native Windows `cstar.exe` is in progress: `make windows` cross-builds `build-win/cstar.exe` with llvm-mingw from `~/toolchains/llvm-mingw`; every test program passes through it via `make test-windows`; the HTTP builtins use WinHTTP there; `make sdk` assembles `build-win/sdk/`, a self-contained folder with `bin\cstar.exe` and a trimmed llvm-mingw clang in `toolchain\` (from the Windows-hosted llvm-mingw in `~/toolchains/llvm-mingw-win`), and the driver uses that bundled clang before `PATH`; installers are still to come — `docs/development/building-and-testing.md` § "Building cstar.exe for Windows" and § "Building the Windows SDK"). You need `clang`/`clang++`, GNU `make`, the libcurl dev headers (the runtime's `http_get`/`http_post` builtins use libcurl on Linux; `platform::program_link_args()` adds `-lcurl`) and `python3` for `make test` (the `http_local` check's local server, `tests/http/`).
 
 **Building from Windows:** use WSL (`Ubuntu-24.04`, which has clang 18, make, libcurl dev and python3 installed). Run commands from the repo root, because `wsl` starts in the current Windows folder (`/mnt/c/...`):
 
@@ -30,7 +30,8 @@ make                                   # build/cstar + the build/pentest alias (
 make test                              # bash tests/run_tests.sh: every tests/cases/*.cst + 15 CLI checks (~30 s; needs python3)
 make clean                             # rm -rf build build-win
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
-make test-windows                      # every case through build-win/cstar.exe from WSL (~1.5 min; TEST_JOBS=N)
+make sdk                               # build-win/sdk/: bin/cstar.exe + toolchain/ (the bundled clang), README.txt, LICENSE.txt
+make test-windows                      # every case through the SDK's cstar.exe and clang from WSL (~20 s; TEST_JOBS=N)
 
 build/cstar run  prog.cst [args]       # compile (content-hash cached) and run
 build/cstar build prog.cst -o out      # native executable; default ./<basename> (no extension) in CWD

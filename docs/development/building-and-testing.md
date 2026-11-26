@@ -6,6 +6,7 @@
 make              # build/cstar
 make clean        # rm -rf build build-win   (both git-ignored; make recreates them)
 make windows      # build-win/cstar.exe (see "Building cstar.exe for Windows")
+make sdk          # build-win/sdk: cstar.exe + its bundled compiler (see "Building the Windows SDK")
 make test         # runs tests/run_tests.sh
 ```
 
@@ -94,9 +95,73 @@ What works so far:
 - **The Windows path, cache and output rules** ([CLI](../guide/cli.md#on-windows)):
   `\` or `/`, drive letters, `;` in `CSTAR_PATH`, `%LOCALAPPDATA%\cstar`,
   `<name>.exe`.
-- **Still missing: a bundled compiler** (Phase 7). `run` and `build` need an
-  llvm-mingw `clang` on `PATH`. Without one they stop with the same message as
-  on Linux and leave no scratch folder behind.
+- **A bundled compiler:** the Windows SDK folder carries its own clang
+  (below), so `run` and `build` need nothing on `PATH`. A `cstar.exe` outside the
+  SDK layout needs an llvm-mingw `clang` on `PATH`. Without either, it stops
+  with the same message as on Linux and leaves no scratch folder behind.
+
+### Building the Windows SDK
+
+The SDK is one self-contained folder, `build-win/sdk/`:
+
+| Path | What |
+|---|---|
+| `bin\cstar.exe` | the driver (`make windows`) |
+| `toolchain\` | llvm-mingw's Windows-hosted clang, trimmed to x86-64 C |
+| `README.txt`, `LICENSE.txt` | for the people who receive it |
+
+`cstar.exe` uses `..\toolchain\bin\clang.exe` from its own folder when it
+exists, and otherwise `clang` on `PATH` (SPEC §10). Nothing needs to be on
+`PATH` and nothing is installed. Building it:
+
+1. Get llvm-mingw's Windows-hosted release once (191 MB). Extract it in WSL;
+   nothing goes onto Windows:
+
+   ```bash
+   V=20261104
+   mkdir -p ~/toolchains/dl && cd ~/toolchains/dl
+   curl -fLO https://github.com/mstorsjo/llvm-mingw/releases/download/$V/llvm-mingw-$V-ucrt-x86_64.zip
+   cd ~/toolchains && python3 -m zipfile -e dl/llvm-mingw-$V-ucrt-x86_64.zip .
+   mv llvm-mingw-$V-ucrt-x86_64 llvm-mingw-win
+   ```
+
+2. Build:
+
+   ```bash
+   make sdk          # build-win/sdk (TOOLCHAIN_WIN= points at another llvm-mingw tree)
+   ```
+
+**The toolchain is trimmed** by `tools/sdk/make-toolchain.sh`, which copies only
+what compiling and linking x86-64 C needs, in llvm-mingw's layout:
+
+- `clang.exe`: llvm-mingw's launcher, which adds the target options and runs
+  `clang-23.exe`;
+- `ld.lld.exe` and the DLLs both import (`libLLVM-23`, `libclang-cpp`, `libc++`,
+  `libunwind`);
+- the MinGW-w64 C headers;
+- clang's own headers and the x86-64 builtins;
+- the x86-64 CRT and import libraries;
+- the licences.
+
+The other targets, libc++, Python, lldb, clangd and the other tools are left
+out.
+
+| | Size |
+|---|---|
+| llvm-mingw zip | 191 MB |
+| Unpacked | 738 MB |
+| Trimmed | 300 MB |
+| Trimmed, zipped | 74 MB |
+
+Measured on this project's development machine with the trimmed compiler:
+
+| Run | Time |
+|---|---|
+| A first program on a clean machine (it compiles the runtime once) | 1.5 s |
+| A new program afterwards | 0.16 s |
+| A program run before | 0.04 s |
+
+The whole suite passes with it, as it does on Linux.
 
 ### Testing on Windows
 
@@ -105,12 +170,15 @@ make test-windows               # from WSL, in a checkout under /mnt/<drive>
 make test-windows TEST_JOBS=8   # cases in parallel (default 4)
 ```
 
-`tests/run_tests_windows.sh` runs every `tests/cases/*.cst` through
-`build-win/cstar.exe run` as a real Windows process, with the same sidecar rules
-as `make test`. It also checks that stderr never contains a CR byte. It then
-runs end-to-end checks of the Windows run path:
+`make test-windows` builds the SDK. `tests/run_tests_windows.sh` then runs every
+`tests/cases/*.cst` through `build-win/sdk/bin/cstar.exe run` as a real Windows
+process, with the same sidecar rules as `make test`. Only Windows' own folders
+are on `PATH`, so the SDK's bundled compiler is the only one there is. It also
+checks that stderr never contains a CR byte. It then runs end-to-end checks of
+the Windows run path:
 
-- a cache hit with no compiler on `PATH`;
+- with the SDK's compiler hidden, a program run before still starts from the
+  cache, and a new one gets the missing-compiler message and exit code 1;
 - a run that cannot cache, leaving `%TEMP%` empty;
 - `build`, then the `.exe` run directly;
 - an uncaught error's `file:line` message and exit code 1;
@@ -120,23 +188,8 @@ runs end-to-end checks of the Windows run path:
   must equal the same `tests/http/expected.out` as on Linux.
 
 Finally it prints an in-program throw/catch timing next to Linux, for
-information. The run takes about 1.5 minutes. The cache and `%TEMP%` are
+information. The run takes well under a minute. The cache and `%TEMP%` are
 private to the run, under `build-win/test-run/`.
-
-**The compiler is a test-only stand-in.** `make test-windows` builds
-`build-win/wsl-clang/clang.exe` from `tools/wsl-clang.c`, and the script puts it
-first on `PATH`. It rewrites `C:\...` arguments to `/mnt/c/...` and runs the
-llvm-mingw cross compiler inside WSL (`wsl.exe -e …`). Everything else is the
-real Windows path:
-
-- `gen.c` in `%TEMP%`;
-- the runtime object cached in `%LOCALAPPDATA%`;
-- linking;
-- the program as a child process, with its exit code and cleanup.
-
-The stand-in goes away once the SDK bundles a Windows clang (v0.4 Phase 7).
-`CSTAR_WSL_DISTRO` and `CSTAR_WSL_CLANG` point it at another distribution or
-compiler.
 
 **Two things to know when timing Windows programs:**
 - **The first run of a newly written `.exe` is slow.** Windows Defender scans it
