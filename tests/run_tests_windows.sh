@@ -43,7 +43,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-for f in build-win/cstar.exe build-win/wsl-clang/clang.exe build/cstar; do
+# The folder whose clang.exe the Windows driver uses (first on its PATH):
+# the forwarding stand-in by default; CSTAR_WIN_CC_DIR picks another.
+CSTAR_WIN_CC_DIR="${CSTAR_WIN_CC_DIR:-$repo_root/build-win/wsl-clang}"
+for f in build-win/cstar.exe "$CSTAR_WIN_CC_DIR/clang.exe" build/cstar; do
   if [ ! -f "$f" ]; then
     echo "error: $f not found (run: make test-windows)" >&2
     exit 2
@@ -55,17 +58,18 @@ run_root="$repo_root/build-win/test-run"
 rm -rf "$run_root"
 mkdir -p "$run_root/cache" "$run_root/tmp" "$run_root/out"
 export CSTAR_WIN_EXE="$repo_root/build-win/cstar.exe"
-export CSTAR_WIN_SHIM_DIR="$repo_root/build-win/wsl-clang"
+export CSTAR_WIN_CC_DIR
 export CSTAR_WIN_RUN="$run_root"
-export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p"
+export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p:ZIG_GLOBAL_CACHE_DIR/p:ZIG_LOCAL_CACHE_DIR/p"
 
-# win_cstar CACHE TEMP ARGS... — cstar.exe with the forwarding compiler first
-# on PATH and the given cache and %TEMP% (Linux paths, translated by WSLENV).
+# win_cstar CACHE TEMP ARGS... — cstar.exe with a PATH of the compiler folder
+# and Windows' own folders only (so no other compiler can be picked up), and
+# the given cache and %TEMP% (Linux paths, translated by WSLENV).
 win_cstar() {
   local cache="$1" tmp="$2"
   shift 2
-  PATH="$CSTAR_WIN_SHIM_DIR:$PATH" XDG_CACHE_HOME="$cache" TEMP="$tmp" \
-    TMP="$tmp" "$CSTAR_WIN_EXE" "$@"
+  PATH="$CSTAR_WIN_CC_DIR:/mnt/c/Windows/System32:/mnt/c/Windows" \
+    XDG_CACHE_HOME="$cache" TEMP="$tmp" TMP="$tmp" "$CSTAR_WIN_EXE" "$@"
 }
 export -f win_cstar
 
