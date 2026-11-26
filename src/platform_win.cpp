@@ -475,23 +475,30 @@ std::string process_tag() { return std::to_string(GetCurrentProcessId()); }
 
 // ---- toolchain identity -------------------------------------------------------
 
-// Size and last-write time of cstar.exe itself (as /proc/self/exe on Linux):
-// a rebuilt or updated driver re-keys every cache entry.
-std::string self_identity() {
+namespace {
+
+// The running cstar.exe's full path; empty when it cannot be read.
+std::wstring module_path() {
   std::wstring exe(MAX_PATH, L'\0');
   for (;;) {
     DWORD got = GetModuleFileNameW(nullptr, &exe[0],
                                    static_cast<DWORD>(exe.size()));
-    if (got == 0) return std::string();
+    if (got == 0) return std::wstring();
     if (got < exe.size()) {
       exe.resize(got);
-      break;
+      return exe;
     }
-    if (exe.size() >= 32768) return std::string();
+    if (exe.size() >= 32768) return std::wstring();
     exe.resize(exe.size() * 2);
   }
+}
+
+// "|<tag>:<size>:<sec>:<nsec>" of a file (last-write time on the Unix epoch);
+// empty when the file cannot be read.
+std::string file_stamp(const std::wstring& path, const char* tag) {
   WIN32_FILE_ATTRIBUTE_DATA d;
-  if (!GetFileAttributesExW(exe.c_str(), GetFileExInfoStandard, &d)) {
+  if (path.empty() ||
+      !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) {
     return std::string();
   }
   const std::uint64_t size =
@@ -502,13 +509,46 @@ std::string self_identity() {
       d.ftLastWriteTime.dwLowDateTime;
   const std::uint64_t kEpochDelta = 116444736000000000ull;
   const std::uint64_t unix_ticks = ticks > kEpochDelta ? ticks - kEpochDelta : 0;
-  char buf[72];
-  int n = std::snprintf(buf, sizeof buf, "|tc:%lld:%lld:%lld",
+  char buf[80];
+  int n = std::snprintf(buf, sizeof buf, "|%s:%lld:%lld:%lld", tag,
                         static_cast<long long>(size),
                         static_cast<long long>(unix_ticks / 10000000ull),
                         static_cast<long long>((unix_ticks % 10000000ull) * 100));
   if (n <= 0) return std::string();
   return std::string(buf, static_cast<std::size_t>(n));
+}
+
+}  // namespace
+
+// Size and last-write time of cstar.exe itself (as /proc/self/exe on Linux):
+// a rebuilt or updated driver re-keys every cache entry.
+std::string self_identity() { return file_stamp(module_path(), "tc"); }
+
+// The SDK layout (SPEC §10): <sdk>\bin\cstar.exe beside
+// <sdk>\toolchain\bin\clang.exe. Found once per process; without a bundle,
+// "clang", which run_command looks up on PATH.
+std::string compiler() {
+  static const std::string cc = [] {
+    std::wstring exe = module_path();
+    std::size_t sep = exe.find_last_of(L"\\/");
+    if (sep == std::wstring::npos) return std::string("clang");
+    std::wstring bundled = exe.substr(0, sep) + L"\\..\\toolchain\\bin\\clang.exe";
+    wchar_t full[MAX_PATH * 2];
+    DWORD n = GetFullPathNameW(bundled.c_str(), MAX_PATH * 2, full, nullptr);
+    if (n > 0 && n < MAX_PATH * 2) bundled.assign(full, n);
+    DWORD a = GetFileAttributesW(bundled.c_str());
+    if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_DIRECTORY)) {
+      return std::string("clang");
+    }
+    return narrow(bundled);
+  }();
+  return cc;
+}
+
+std::string compiler_identity() {
+  const std::string cc = compiler();
+  if (cc == "clang") return std::string();
+  return file_stamp(widen(cc), "cc");
 }
 
 // ---- processes -------------------------------------------------------------------

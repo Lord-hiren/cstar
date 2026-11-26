@@ -104,6 +104,14 @@ CommandResult run_command(const std::vector<std::string>& argv);
 // Windows: an 8 MiB stack (Linux's default), no libcurl (SPEC §10).
 const std::vector<std::string>& program_link_args();
 
+// The C compiler to run (SPEC §10): the SDK's bundled clang when
+// <folder of the running cstar>/../toolchain/bin/clang[.exe] exists (its full
+// path), otherwise "clang", which run_command looks up on PATH.
+std::string compiler();
+// "|cc:<size>:<sec>:<nsec>" of the bundled compiler for the runtime-object
+// cache key, "" when the compiler comes from PATH (keys unchanged there).
+std::string compiler_identity();
+
 // Run the compiled program `bin` with `args` as argv[1..]. Returns false
 // when the program could not be started (errno set). With `delete_after`
 // (a cache-less run) the binary and its scratch directory are removed, so

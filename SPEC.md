@@ -2326,14 +2326,22 @@ cstar --version | -v                    # prints: cstar 0.3.0
   (keyed by runtime content, compile flags and current CPU fingerprint), then
   links it; this preserves the observable behaviour while making the first
   compile fast. If `clang` is missing → clear error, exit 1.
+- **Which `clang`** (v0.4): when `toolchain/bin/clang` exists next to the
+  folder of the running `cstar` executable — the SDK layout,
+  `<sdk>/bin/cstar[.exe]` with `<sdk>/toolchain/bin/clang[.exe]` — that bundled
+  compiler is used, and `PATH` is not consulted. Otherwise `clang` is looked
+  up on `PATH` as before. A runtime object compiled by the bundled compiler is
+  cached under a key that also covers that compiler (the size and mtime of
+  its `clang` executable). The error for a missing compiler is unchanged.
 - **Arguments:** extra args after the file path are passed to the program as
   `argv[1..]`. The generated program hands them to the runtime via
   `cs_init(argc, argv, <source path as invoked>, cs_g_roots, N)` (§11.3);
   no builtin reads them (none of the seventy-eight builtins takes `argv`).
 - Linux x86_64, with a native Windows x86-64 driver in progress (v0.4).
 - **On Windows** (`cstar.exe`; v0.4, in progress — everything above applies;
-  `run` and `build` need a clang for Windows (llvm-mingw) on `PATH` until the
-  SDK bundles one):
+  the Windows SDK bundles its compiler — llvm-mingw's clang, trimmed to
+  x86-64 C — in `toolchain\`, so `run` and `build` need nothing on `PATH`; a
+  `cstar.exe` outside the SDK layout needs an llvm-mingw `clang` on `PATH`):
   - paths may use `\` or `/` and drive letters (`C:\tools\scan.cst`);
   - `build` writes `<base>.exe` (e.g. `tools\scan.cst` → `.\scan.exe`);
   - the run cache lives in `%LOCALAPPDATA%\cstar\` (or

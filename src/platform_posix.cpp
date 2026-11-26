@@ -225,6 +225,35 @@ std::string self_identity() {
   return std::string(idbuf, static_cast<std::size_t>(idn));
 }
 
+// The SDK layout (SPEC §10): <prefix>/bin/cstar beside <prefix>/toolchain/
+// bin/clang. Found once per process; without a bundle, "clang" from PATH, as
+// before (no Linux bundle exists yet).
+std::string compiler() {
+  static const std::string cc = [] {
+    char buf[PATH_MAX];
+    ssize_t n = ::readlink("/proc/self/exe", buf, sizeof buf - 1);
+    if (n <= 0) return std::string("clang");
+    buf[n] = '\0';
+    std::string exe(buf);
+    std::size_t slash = exe.rfind('/');
+    if (slash == std::string::npos) return std::string("clang");
+    std::string bundled = exe.substr(0, slash) + "/../toolchain/bin/clang";
+    return ::access(bundled.c_str(), X_OK) == 0 ? bundled : std::string("clang");
+  }();
+  return cc;
+}
+
+std::string compiler_identity() {
+  const std::string cc = compiler();
+  struct stat st;
+  if (cc == "clang" || ::stat(cc.c_str(), &st) != 0) return std::string();
+  char buf[72];
+  int n = std::snprintf(buf, sizeof buf, "|cc:%lld:%lld:%lld",
+                        (long long)st.st_size, (long long)st.st_mtim.tv_sec,
+                        (long long)st.st_mtim.tv_nsec);
+  return n > 0 ? std::string(buf, static_cast<std::size_t>(n)) : std::string();
+}
+
 // ---- processes -------------------------------------------------------------------
 
 // fork+execvp with stdio inherited. A close-on-exec pipe reports an execvp

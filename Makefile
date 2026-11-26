@@ -91,26 +91,45 @@ build-win/runtime_embed.h: $(RT_SRC) tools/embed.cpp build/embed | build-win
 build-win:
 	mkdir -p build-win
 
-# Test-only clang.exe that forwards to llvm-mingw in WSL (tools/wsl-clang.c),
-# so `make test-windows` can run every case through the native cstar.exe
-# before the SDK bundles a Windows clang (v0.4 Phase 7).
-WINCC ?= $(patsubst %clang++,%clang,$(WINCXX))
+# ---- The Windows SDK folder: build-win/sdk ----------------------------------
+# bin/cstar.exe beside toolchain/ — llvm-mingw's Windows-hosted clang trimmed
+# to x86-64 C by tools/sdk/make-toolchain.sh — which cstar.exe finds by itself
+# (SPEC §10), so the folder needs nothing on PATH. TOOLCHAIN_WIN is the
+# extracted llvm-mingw-20261104-ucrt-x86_64.zip (docs/development/
+# building-and-testing.md § "Building the Windows SDK").
+TOOLCHAIN_WIN ?= $(HOME)/toolchains/llvm-mingw-win
+SDK = build-win/sdk
 
-build-win/wsl-clang/clang.exe: tools/wsl-clang.c | build-win
-	mkdir -p build-win/wsl-clang
-	$(WINCC) -std=c11 -Wall -Wextra -O2 -static -o $@ $< -lshell32
+sdk: $(SDK)/bin/cstar.exe $(SDK)/toolchain/LICENSE.TXT $(SDK)/README.txt $(SDK)/LICENSE.txt
+
+$(SDK)/bin/cstar.exe: build-win/cstar.exe
+	mkdir -p $(SDK)/bin
+	cp $< $@
+
+$(SDK)/toolchain/LICENSE.TXT: tools/sdk/make-toolchain.sh
+	@test -f "$(TOOLCHAIN_WIN)/bin/clang.exe" || { echo "error: no Windows-hosted llvm-mingw in $(TOOLCHAIN_WIN); see docs/development/building-and-testing.md, Building the Windows SDK" >&2; exit 1; }
+	bash tools/sdk/make-toolchain.sh "$(TOOLCHAIN_WIN)" $(SDK)/toolchain
+
+$(SDK)/README.txt: tools/sdk/README.txt
+	mkdir -p $(SDK)
+	cp $< $@
+
+$(SDK)/LICENSE.txt: LICENSE
+	mkdir -p $(SDK)
+	cp $< $@
 
 test: build/cstar build/pentest
 	bash tests/run_tests.sh
 
-# From WSL, in a checkout under /mnt/<drive>; TEST_JOBS parallel cases.
+# From WSL, in a checkout under /mnt/<drive>; TEST_JOBS parallel cases. Every
+# case runs through the SDK's cstar.exe and its bundled compiler.
 TEST_JOBS ?= 4
-test-windows: build/cstar build-win/cstar.exe build-win/wsl-clang/clang.exe
+test-windows: build/cstar sdk
 	bash tests/run_tests_windows.sh -j $(TEST_JOBS)
 
 clean:
 	rm -rf build build-win
 
-.PHONY: all windows test test-windows clean
+.PHONY: all windows sdk test test-windows clean
 
 -include $(DEP) $(WIN_OBJ:.o=.d)

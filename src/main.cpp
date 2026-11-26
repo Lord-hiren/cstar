@@ -214,6 +214,9 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     blob += "-std=c11 -O3 -march=native -c";  // the exact object-compile flags
     blob += "|cpu:";  // -march=native objects are per-machine: scope the key
     blob += cpu;
+    // A bundled compiler (SPEC §10) scopes the key too; "" for clang on PATH,
+    // so those keys are unchanged.
+    blob += platform::compiler_identity();
     std::string key = cdir.empty() ? std::string() : compute_cache_key(blob);
     std::string rt_o = key.empty() ? std::string() : cdir + "/rt-" + key + ".o";
     // ensure_dir up front: a cold cache directory must exist before the
@@ -248,8 +251,8 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
       // object into the cache atomically.
       std::string tmp_o = rt_o + ".tmp" + platform::process_tag();
       const platform::CommandResult cr = platform::run_command(
-          {"clang", "-std=c11", "-O3", "-march=native", "-c", "-o", tmp_o, inc,
-           rt_c});
+          {platform::compiler(), "-std=c11", "-O3", "-march=native", "-c", "-o",
+           tmp_o, inc, rt_c});
       if (!(cr.exited && cr.code == 0)) {
         if (!cr.started) {
           std::fprintf(stderr, "error: cannot run 'clang': %s\n",
@@ -277,8 +280,8 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     }
   }
 
-  std::vector<std::string> link = {"clang", "-std=c11", "-O3", "-march=native",
-                                   "-o", in_out_path, inc, gen,
+  std::vector<std::string> link = {platform::compiler(), "-std=c11", "-O3",
+                                   "-march=native", "-o", in_out_path, inc, gen,
                                    rt_obj.empty() ? rt_c : rt_obj};
   for (const std::string& a : platform::program_link_args()) link.push_back(a);
   const platform::CommandResult r = platform::run_command(link);

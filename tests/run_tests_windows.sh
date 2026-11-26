@@ -2,23 +2,23 @@
 # tests/run_tests_windows.sh — the case suite through the native Windows driver.
 #
 # Runs from WSL, in a checkout under /mnt/<drive> so Windows sees the same
-# files (`make test-windows` builds what it needs and runs it). Every
-# tests/cases/<name>.cst goes through `build-win/cstar.exe run` as a real
-# Windows process, with the sidecar rules of tests/run_tests.sh:
+# files (`make test-windows` builds the SDK and runs it). Every
+# tests/cases/<name>.cst goes through the SDK's `build-win/sdk/bin/cstar.exe
+# run` as a real Windows process, with the sidecar rules of tests/run_tests.sh:
 #   * <name>.out  — exact byte match of stdout;
 #   * <name>.err  — every line a substring of stderr; absent: stderr empty;
 #   * <name>.exit — expected exit code (default 0); stdin is <name>.in or empty;
 # plus: stderr never contains a CR byte. Then end-to-end checks of the Windows
-# run path: a cache hit with no compiler on PATH, a cache-less run that leaves
+# run path: a cache hit with the compiler gone, a cache-less run that leaves
 # %TEMP% empty, `build` + the .exe run directly, an uncaught error's exit code,
 # a %TEMP% path with non-ASCII characters, the HTTP builtins (WinHTTP) against
-# the local echo server of run_tests.sh's http_local check; and, for
-# information, a throw/catch timing next to Linux.
+# the local echo server of run_tests.sh's http_local check, and the missing-
+# compiler message; and, for information, a throw/catch timing next to Linux.
 #
-# The C compiler is build-win/wsl-clang/clang.exe (tools/wsl-clang.c): a
-# test-only stand-in that forwards to llvm-mingw in WSL until the SDK bundles
-# a Windows clang (v0.4 Phase 7). Everything else is the real Windows path.
-# Environment reaches the Windows processes through WSLENV.
+# The C compiler is the SDK's own (build-win/sdk/toolchain: llvm-mingw's clang,
+# found by cstar.exe next to itself — SPEC §10). The Windows PATH holds only
+# Windows' own folders, so no other compiler can be picked up. Environment
+# reaches the Windows processes through WSLENV.
 #
 # Usage: bash tests/run_tests_windows.sh [-j N]   (default 4 parallel cases)
 
@@ -43,10 +43,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# The folder whose clang.exe the Windows driver uses (first on its PATH):
-# the forwarding stand-in by default; CSTAR_WIN_CC_DIR picks another.
-CSTAR_WIN_CC_DIR="${CSTAR_WIN_CC_DIR:-$repo_root/build-win/wsl-clang}"
-for f in build-win/cstar.exe "$CSTAR_WIN_CC_DIR/clang.exe" build/cstar; do
+sdk="$repo_root/build-win/sdk"
+for f in "$sdk/bin/cstar.exe" "$sdk/toolchain/bin/clang.exe" build/cstar; do
   if [ ! -f "$f" ]; then
     echo "error: $f not found (run: make test-windows)" >&2
     exit 2
@@ -57,18 +55,17 @@ done
 run_root="$repo_root/build-win/test-run"
 rm -rf "$run_root"
 mkdir -p "$run_root/cache" "$run_root/tmp" "$run_root/out"
-export CSTAR_WIN_EXE="$repo_root/build-win/cstar.exe"
-export CSTAR_WIN_CC_DIR
+export CSTAR_WIN_EXE="$sdk/bin/cstar.exe"
 export CSTAR_WIN_RUN="$run_root"
-export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p:ZIG_GLOBAL_CACHE_DIR/p:ZIG_LOCAL_CACHE_DIR/p"
+export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p"
 
-# win_cstar CACHE TEMP ARGS... — cstar.exe with a PATH of the compiler folder
-# and Windows' own folders only (so no other compiler can be picked up), and
-# the given cache and %TEMP% (Linux paths, translated by WSLENV).
+# win_cstar CACHE TEMP ARGS... — the SDK's cstar.exe with only Windows' own
+# folders on PATH (so its bundled compiler is the only one there is) and the
+# given cache and %TEMP% (Linux paths, translated by WSLENV).
 win_cstar() {
   local cache="$1" tmp="$2"
   shift 2
-  PATH="$CSTAR_WIN_CC_DIR:/mnt/c/Windows/System32:/mnt/c/Windows" \
+  PATH="/mnt/c/Windows/System32:/mnt/c/Windows" \
     XDG_CACHE_HOME="$cache" TEMP="$tmp" TMP="$tmp" "$CSTAR_WIN_EXE" "$@"
 }
 export -f win_cstar
@@ -157,15 +154,27 @@ w="$run_root/e2e"
 rw="build-win/test-run/e2e"
 mkdir -p "$w"
 
-# Cache hit: the suite cached this program; no compiler on PATH now.
+# With the SDK's compiler hidden (and none on PATH): a program the suite
+# cached still runs, and a new one gets the missing-compiler message, exit 1.
+# The trap puts the toolchain back whatever happens.
+mv "$sdk/toolchain" "$sdk/toolchain.hidden"
+trap '[ -d "$sdk/toolchain.hidden" ] && mv "$sdk/toolchain.hidden" "$sdk/toolchain"' EXIT
 d=""
-PATH=/nonexistent XDG_CACHE_HOME="$run_root/cache" TEMP="$run_root/tmp" \
-  TMP="$run_root/tmp" "$CSTAR_WIN_EXE" run "$valid" >"$w/hit.out" 2>"$w/hit.err"
+win_cstar "$run_root/cache" "$run_root/tmp" run "$valid" >"$w/hit.out" 2>"$w/hit.err"
 rc=$?
 [ "$rc" -eq 0 ] || d+="  exit $rc"$'\n'
 cmp -s "$expected_out" "$w/hit.out" || d+="  stdout differs from $expected_out"$'\n'
 [ -s "$w/hit.err" ] && d+="  stderr: $(head -n 3 "$w/hit.err")"$'\n'
 e2e cache_hit_without_compiler "$d"
+d=""
+printf '# %s\nprint("needs a compiler")\n' "$RANDOM$RANDOM" >"$w/nocc.cst"
+win_cstar "$run_root/cache" "$run_root/tmp" run "$rw/nocc.cst" >"$w/nocc.out" 2>"$w/nocc.err"
+rc=$?
+[ "$rc" -eq 1 ] || d+="  exit $rc, expected 1"$'\n'
+grep -q "'clang' was not found on PATH" "$w/nocc.err" ||
+  d+="  stderr: $(head -n 3 "$w/nocc.err")"$'\n'
+e2e missing_compiler_message "$d"
+mv "$sdk/toolchain.hidden" "$sdk/toolchain"
 
 # Cache-less: the cache dir is below a regular file, so nothing can be cached;
 # the program is built in %TEMP%, run, and deleted with its folder.
