@@ -51,7 +51,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 |-------|------|-------|--------|-----------|
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
-| 7 | Bundled C compiler and preview installers | 0/2 | Planning | - |
+| 7 | Bundled C compiler and preview installers | 1/2 | In progress | - |
 | 8 | Program arguments and environment | TBD | Not started | - |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
@@ -106,9 +106,10 @@ Candidates:
 
 The choice must keep `-O3` speed for `build`, and SDK size matters for the installer.
 **Plans:**
-- [ ] 07-01: a self-contained `build-win/sdk/` with a trimmed llvm-mingw that `cstar.exe` finds by itself; the
+- [x] 07-01: a self-contained `build-win/sdk/` with a trimmed llvm-mingw that `cstar.exe` finds by itself; the
   Windows suite runs on that real compiler. Re-planned 2026-11-26: the zig/TinyCC comparison was dropped to reach
-  installers sooner (the original is `07-01-PLAN_superseded.md`).
+  installers sooner (the original is `07-01-PLAN_superseded.md`). Done 2026-11-26: 300 MB (74 MB zipped), first
+  run 1.5 s, 369/369 with nothing on `PATH`.
 - [ ] 07-02: preview installers you can share.
   - Windows: a setup program (tool chosen in the plan; it must build from WSL/Linux).
   - Linux: a `.deb` and a `.tar.gz` with an install script.

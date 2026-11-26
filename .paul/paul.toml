@@ -17,19 +17,17 @@ phases = 6
 [phase]
 number = 7
 name = "Bundled C compiler and preview installers"
-status = "not_started"
-plans_completed = 0
+status = "in_progress"
+plans_completed = 1
 
 [loop]
-position = "PLAN"
-plan = "07-01"
-plan_path = "phases/07-bundled-compiler/07-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 15
+total_plans = 16
 total_phases = 36
 phases_completed = 6
-last_activity = "2026-11-26T08:10:20Z"
+last_activity = "2026-11-26T08:42:37Z"
