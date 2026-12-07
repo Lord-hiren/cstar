@@ -4,30 +4,37 @@ cstar (formerly Pentest) is a Python-like programming language for cybersecurity
 scanners, parsers, network utilities and automation — that **compiles to
 native executables**. You write short, readable `.cst` scripts (indentation
 blocks, functions, collections, classes, exceptions, a `main:` block); the
-`cstar` toolchain translates them to C and builds a standalone Linux binary, so
-your tools run fast and ship as a single file with no interpreter to install.
+`cstar` toolchain translates them to C and builds a standalone Linux or Windows
+executable, so your tools run fast and ship as a single file with no
+interpreter to install.
 
-**Version `0.3.0`** · Linux x86_64 · toolchain in C++17, runtime in C11 · one
-third-party library (libcurl, for the HTTP builtins).
+**Version `0.4.0-preview.1`** · Linux x86_64 and Windows x64 · toolchain in
+C++17, runtime in C11 · one third-party library on Linux (libcurl, for the HTTP
+builtins; Windows uses its own WinHTTP).
 
 > **Status.** The language core is complete: control flow, collections,
 > text/bytes, functions and closures, classes, exceptions, garbage collection,
 > cross-scope variable access and 78 reserved builtins (43 Python-parity).
+> **New in `0.4.0-preview.1`:** native Windows support with its own C compiler,
+> and ready-made packages: a Windows setup program and zip, a Linux `.deb` and
+> `.tar.gz` ([Installing guide](Installing%20guide.md)).
 > **New in `0.3.0`:** the cstar name (`cstar`, `.cst`), multi-file programs —
 > `import`/`from` with selective loading ([guide](docs/guide/modules.md), SPEC
 > §14) — the HTTP client and SIMD vector builtins, and the `()` call-syntax
 > overhaul. Not yet: generators, inheritance, a standard library (networking
-> is limited to the HTTP client builtins) and non-Linux targets. No known
+> is limited to the HTTP client builtins) and targets other than Linux x86_64
+> and Windows x64. No known
 > issue is open — see [known issues](docs/reference/known-issues.md) for the
 > record.
 
 ## Quick start
 
-Requirements: Linux x86_64, `clang`/`clang++` (developed with clang 21; 14+ is the
-stated minimum), GNU `make` and the libcurl dev headers.
-Step-by-step installation for Linux and for Windows (through WSL) is in
-**[Installing guide.md](Installing%20guide.md)**; more detail is in
-[getting started](docs/guide/getting-started.md).
+**To install a ready-made build** (a Windows setup program or zip, a Linux
+`.deb` or `.tar.gz`), see **[Installing guide.md](Installing%20guide.md)**.
+
+To build from source: Linux x86_64, `clang`/`clang++` (developed with clang 21;
+14+ is the stated minimum), GNU `make` and the libcurl dev headers. More detail
+is in [getting started](docs/guide/getting-started.md).
 
 ```bash
 make                                    # builds build/cstar
@@ -178,7 +185,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 
 | | |
 |---|---|
-| [Install](Installing%20guide.md) | installing on Linux and on Windows (WSL), the editor extension, updating |
+| [Install](Installing%20guide.md) | the Windows and Linux packages, building from source, the editor extension, updating |
 | [Getting started](docs/guide/getting-started.md) | install, first program, where files go |
 | [Language tour](docs/guide/language-tour.md) | the language, with executed examples |
 | [Modules and imports](docs/guide/modules.md) | multi-file programs, selective loading, zero runtime cost |
@@ -199,7 +206,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 | `cstar <file>` / `cstar run <file> [args…]` | compile (content-hash cached) and execute |
 | `cstar build <file> [-o out]` | emit a native executable (default `./<basename>`: the source name without its extension, in the current directory) |
 | `cstar check <file>` | parse + semantic analysis only, including every imported declaration (strict); silent on success |
-| `cstar --help`, `--version` | usage; prints `cstar 0.3.0` |
+| `cstar --help`, `--version` | usage; prints `cstar 0.4.0-preview.1` |
 
 Source files end in `.cst` (the legacy `.pen`/`.pent` work until v0.4). Exit codes: `0` success, `1` compile/runtime
 error, `2` usage error. Full reference: [CLI](docs/guide/cli.md).

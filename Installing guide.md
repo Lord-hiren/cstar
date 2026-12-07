@@ -1,153 +1,194 @@
 # Installing cstar
 
-How to install the cstar toolchain (version `0.3.0`) on Linux and on Windows.
+How to install cstar `0.4.0-preview.1` on Windows and Linux.
 
-| Platform | How cstar runs today |
+| Platform | How |
 |---|---|
-| **Linux** (x86_64) | Natively: build from source, then run `cstar` from any terminal |
-| **Windows** 10/11 | Inside **WSL** (Windows Subsystem for Linux) with Ubuntu 24.04: the same Linux toolchain, started from Windows |
-| macOS | Not supported |
+| **Windows** 10/11 x64 | the [setup program](#windows-setup-program) (recommended) or the [zip](#windows-zip-no-install). Nothing else to install: cstar brings its own C compiler |
+| **Linux** x86_64, Ubuntu or Debian | the [`.deb` package](#linux-deb-package) |
+| **Linux** x86_64, other distributions | the [`.tar.gz`](#linux-targz) with its install script |
+| Any (for development) | [build from source](#building-from-source) |
+| macOS | not supported |
 
-> **No installer yet.** cstar is installed by building it from source, which
-> takes about a minute. A native Windows and Linux SDK, installed once with no
-> separate C compiler, is the next milestone (v0.4).
+> **This is a preview.** `0.4.0-preview.1` is the first version that runs
+> natively on Windows. The files are not signed yet, so Windows warns before
+> running the setup program (see below). Signed installers come with `0.4.0`.
+
+## The files
+
+| File | For |
+|---|---|
+| `cstar-0.4.0-preview.1-windows-x64-setup.exe` | Windows: installs cstar for your account |
+| `cstar-0.4.0-preview.1-windows-x64.zip` | Windows: the same files, without installing |
+| `cstar_0.4.0~preview.1_amd64.deb` | Ubuntu 22.04+, Debian 12+ |
+| `cstar-0.4.0-preview.1-linux-x86_64.tar.gz` | other x86-64 Linux with glibc 2.34 or newer |
+| `SHA256SUMS` | the checksums of the four files |
+
+Get them from the project's
+[Releases page](https://github.com/Lord-hiren/cstar/releases), or from whoever
+shared them with you. To check that a download is intact, compare its checksum
+with the line in `SHA256SUMS`:
+
+```powershell
+Get-FileHash cstar-0.4.0-preview.1-windows-x64-setup.exe   # Windows (PowerShell)
+```
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS                    # Linux
+```
 
 ---
 
-## Linux
+## Windows: setup program
 
-These steps were checked on Ubuntu 24.04. Other distributions work the same once
-the tools listed under [Other distributions](#other-distributions) are installed.
+1. **Run `cstar-0.4.0-preview.1-windows-x64-setup.exe`.**
+   - If Windows shows **"Windows protected your PC"**, click **More info**,
+     then **Run anyway**. The preview is not signed, so SmartScreen does not
+     know it yet.
+   - No administrator rights are needed. cstar is installed for your account
+     only, by default in `%LOCALAPPDATA%\Programs\cstar`.
+   - Keep **Add cstar to PATH** ticked, so you can type `cstar` in any terminal.
+2. **Open a new terminal** (Command Prompt or PowerShell). A terminal that was
+   already open does not see the new PATH. Check:
 
-### 1. Install the tools
+   ```bat
+   cstar --version
+   ```
 
-```bash
-sudo apt-get update
-sudo apt-get install -y build-essential clang make libcurl4-openssl-dev git
+   It prints `cstar 0.4.0-preview.1`.
+3. **Run your first program.** Create `hello.cst` in an editor (VS Code,
+   Notepad), or from the terminal:
+
+   ```bat
+   echo print("Hello, cstar!")> hello.cst
+   ```
+
+   (In PowerShell: `Set-Content hello.cst 'print("Hello, cstar!")'`.)
+
+   ```bat
+   cstar run hello.cst
+   cstar build hello.cst
+   hello.exe
+   ```
+
+   `run` compiles, caches and runs the program (`Hello, cstar!`); `build`
+   writes `hello.exe`, a standalone program.
+
+The first program takes a second or two, because cstar compiles its runtime for
+your CPU once. After that a new program takes a fraction of a second, and one
+you ran before starts at once. Compiled programs are cached in
+`%LOCALAPPDATA%\cstar`.
+
+> **Save `.cst` files as UTF-8.** Windows PowerShell 5.1's `>` and `Out-File`
+> write UTF-16, and `Out-File -Encoding utf8` adds a byte-order mark. cstar
+> does not read either yet: it stops with `error: unexpected character` at
+> line 1, column 1. Editors such as VS Code and Notepad save UTF-8 by default.
+
+**Uninstalling:** Settings → Apps → Installed apps → **cstar** → Uninstall. This
+removes the program folder, the PATH entry the setup added and the program
+cache. Your `.cst` files are not touched. For a silent install or uninstall:
+`setup.exe /S`, and `"%LOCALAPPDATA%\Programs\cstar\uninstall.exe" /S`.
+
+**Updating:** run the newer setup program. It replaces the old version in place.
+
+## Windows: zip (no install)
+
+Unzip `cstar-0.4.0-preview.1-windows-x64.zip` anywhere and run
+`bin\cstar.exe` from the unzipped folder:
+
+```bat
+cstar-0.4.0-preview.1-windows-x64\bin\cstar.exe run hello.cst
 ```
 
-| Tool | Why cstar needs it |
-|---|---|
-| `clang` | Compiles cstar itself, **and every cstar program you run or build**. Keep it on your `PATH` |
-| `make`, `build-essential` | Builds the toolchain |
-| `libcurl4-openssl-dev` | The HTTP builtins (`http_get`, `http_post`); every program links libcurl |
-| `git` | Gets the source |
+To type just `cstar`, add that `bin` folder to your PATH yourself. The folder
+needs nothing else: `bin\cstar.exe` uses the C compiler in `toolchain\` next to
+it. To remove it, delete the folder, and `%LOCALAPPDATA%\cstar` (the program
+cache).
 
-### 2. Get the source
+---
 
-```bash
-git clone --branch v0.3.0 https://github.com/Lord-hiren/cstar.git
-cd cstar
-```
+## Linux: .deb package
 
-Leave out `--branch v0.3.0` to get the latest development version instead of the
-release.
-
-### 3. Build
+For Ubuntu 22.04 or newer and Debian 12 or newer, on x86-64:
 
 ```bash
-make
-build/cstar --version     # cstar 0.3.0
+sudo apt install ./cstar_0.4.0~preview.1_amd64.deb
+cstar --version          # cstar 0.4.0-preview.1
 ```
 
-The result, `build/cstar`, is self-contained: the runtime is embedded in it.
-To run the test suite as well (384 checks, about a minute; it also needs `python3`, which Ubuntu includes), use `make test`.
-
-### 4. Put `cstar` on your PATH
-
-```bash
-mkdir -p ~/.local/bin
-ln -sf "$PWD/build/cstar" ~/.local/bin/cstar
-```
-
-Open a new terminal, then check:
-
-```bash
-cstar --version
-```
-
-If the command is not found, add `~/.local/bin` to your `PATH`:
-
-```bash
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-```
-
-Then open a new terminal again.
-
-### 5. Run your first program
+The `./` matters: it tells apt to install the file instead of looking for a
+package by that name. apt also installs what cstar needs to compile programs:
+`clang` and the libcurl headers (`libcurl4-openssl-dev`).
 
 ```bash
 echo 'print("Hello, cstar!")' > hello.cst
-cstar run hello.cst       # compiles, caches and runs: Hello, cstar!
-cstar build hello.cst     # writes a standalone executable ./hello
+cstar run hello.cst      # compiles, caches and runs: Hello, cstar!
+cstar build hello.cst    # writes ./hello
 ./hello
 ```
 
-### Other distributions
+**Uninstalling:** `sudo apt remove cstar`. The program cache stays in
+`~/.cache/cstar` until you delete it.
 
-Install the equivalent packages with your package manager:
-- `clang` (14 or newer);
-- GNU `make`;
-- the libcurl development headers (the package that provides `curl/curl.h`);
-- `git`.
+## Linux: .tar.gz
 
-Then follow steps 2–5 above.
+For any x86-64 Linux with glibc 2.34 or newer (check with `ldd --version`).
+First install cstar's two requirements: clang, and the libcurl headers.
+
+| Distribution | Command |
+|---|---|
+| Ubuntu, Debian | `sudo apt-get install clang libcurl4-openssl-dev` |
+| Fedora | `sudo dnf install clang libcurl-devel` |
+| Arch | `sudo pacman -S clang curl` |
+| openSUSE | `sudo zypper install clang libcurl-devel` |
+
+Then:
+
+```bash
+tar -xzf cstar-0.4.0-preview.1-linux-x86_64.tar.gz
+cd cstar-0.4.0-preview.1-linux-x86_64
+./install.sh                     # into ~/.local/bin (no sudo)
+```
+
+`sudo ./install.sh --prefix /usr/local` installs it for every user instead. If
+`~/.local/bin` is not on your PATH, `install.sh` says so and shows the line to
+add. You can also run `bin/cstar` from the unpacked folder without installing.
+
+**Uninstalling:** `./install.sh --uninstall`, with the same `--prefix` if you
+gave one. Delete `~/.cache/cstar` too if you like (the program cache).
 
 ---
 
-## Windows (WSL)
+## Building from source
 
-The cstar toolchain is a Linux program, so on Windows it runs inside WSL with
-Ubuntu 24.04. This was checked on Windows 11.
+This is for working on cstar itself. On Linux (checked on Ubuntu 24.04):
 
-### 1. Install WSL and Ubuntu
-
-In PowerShell:
-
-```powershell
-wsl --install -d Ubuntu-24.04
-```
-
-Accept the administrator prompt and **restart Windows** when asked. Then run the
-same command again. It finishes installing Ubuntu and asks you to create a Linux
-user name and password.
-
-### 2. Install the tools inside Ubuntu
-
-```powershell
-wsl -d Ubuntu-24.04 -u root -- bash -c "apt-get update && apt-get install -y build-essential clang make libcurl4-openssl-dev git"
-```
-
-### 3. Build cstar
-
-There are two ways to keep the source. Pick one.
-
-**A. Inside Ubuntu (recommended).** This is the same as on Linux, and fastest. Open
-Ubuntu from the Start menu, or run `wsl -d Ubuntu-24.04`. Then follow
-[Linux](#linux) steps 2–5 in that terminal.
-
-**B. On a Windows drive.** Use this if you want to edit the files with Windows tools.
-Clone with Git for Windows:
-
-```powershell
-git clone --branch v0.3.0 https://github.com/Lord-hiren/cstar.git
+```bash
+sudo apt-get install -y build-essential clang make libcurl4-openssl-dev git python3
+git clone https://github.com/Lord-hiren/cstar.git
 cd cstar
+make
+build/cstar --version
+make test                 # 384 checks, about a minute
 ```
 
-Then build and run through `wsl` from that folder (`wsl` starts in the current
-folder). First save a file `hello.cst` there containing `print("Hello, cstar!")`.
+| Tool | Why |
+|---|---|
+| `clang` (14 or newer) | compiles cstar itself, and every cstar program you run or build. Keep it on your `PATH` |
+| `make`, `build-essential` | builds the toolchain |
+| `libcurl4-openssl-dev` | the HTTP builtins (`http_get`, `http_post`); every program links libcurl |
+| `git`, `python3` | gets the source; `make test` uses python3 for its local HTTP server |
 
-```powershell
-wsl -d Ubuntu-24.04 -- make
-wsl -d Ubuntu-24.04 -- build/cstar --version
-wsl -d Ubuntu-24.04 -- build/cstar run hello.cst
-```
+`build/cstar` is self-contained: the runtime is embedded in it. To use it as
+`cstar`, link it into a folder on your PATH:
+`ln -sf "$PWD/build/cstar" ~/.local/bin/cstar`.
 
-> **Keep LF line endings.** The repository's `.gitattributes` keeps every file LF
-> on Windows too. Don't convert files to CRLF: it breaks the test suite.
+The Windows `cstar.exe`, its SDK folder and every package above are
+cross-built on Linux or in WSL:
+see [building and testing](docs/development/building-and-testing.md#building-cstarexe-for-windows).
 
-Programs built with `cstar build` are Linux executables. Run them inside WSL, for
-example `wsl -d Ubuntu-24.04 -- ./hello`.
+> **Keep LF line endings.** The repository's `.gitattributes` keeps every file
+> LF, on Windows too. Converting files to CRLF breaks the test suite.
 
 ---
 
@@ -166,46 +207,26 @@ Windows:
 
 Then, in VS Code, run **Developer: Reload Window** (Ctrl+Shift+P).
 
-- **Linux:** everything works once `cstar` is on your `PATH` (step 4). Otherwise,
-  set the `cstar.executable` setting to the full path of `build/cstar`.
-- **Windows:** highlighting, completion, hover and snippets work. The error
-  squiggles and the Run button need the `cstar` command, which runs only inside
-  WSL for now, so run your programs from a WSL terminal. Full native support
-  comes with the v0.4 SDK.
-
----
-
-## Updating
-
-```bash
-cd cstar
-git pull                  # or: git checkout <newer release tag>
-make
-```
-
-The `~/.local/bin/cstar` link keeps pointing at the new build. The compiled
-program cache refreshes itself when `cstar` changes.
-
-## Uninstalling
-
-```bash
-rm ~/.local/bin/cstar          # the PATH link
-rm -rf ~/.cache/cstar          # the compiled-program cache
-rm -rf cstar                   # the source folder
-```
-
-For the VS Code extension, delete the `cstar-lang.cstar-lang` link in your VS
-Code extensions folder.
+- **Linux:** everything works once `cstar` is on your `PATH`. Otherwise set the
+  `cstar.executable` setting to the full path of `cstar`.
+- **Windows:** with cstar installed by the setup program (and VS Code started
+  after it), highlighting, completion, hover, snippets and the error squiggles
+  work. The ▶ Run button works when VS Code's terminal is **Command Prompt**
+  (Ctrl+Shift+P → **Terminal: Select Default Profile** → Command Prompt). In
+  PowerShell, the default, it fails for now; a fix is planned.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `'clang' was not found on PATH` | Install `clang`. It is needed every time a program is compiled, not only to build cstar |
-| `curl/curl.h: No such file or directory` while building | Install the libcurl development headers (`libcurl4-openssl-dev` on Ubuntu) |
-| `cstar: command not found` | Redo [step 4](#4-put-cstar-on-your-path) and open a new terminal, or run `build/cstar` directly |
-| Every run recompiles | The cache folder (`~/.cache/cstar`, or `$XDG_CACHE_HOME/cstar`) cannot be created or is not writable |
-| Tests fail on Windows with odd differences | The files were converted to CRLF. Re-clone, and keep the repository's LF line endings |
+| "Windows protected your PC" when starting the setup | Click **More info** → **Run anyway**. The preview is not signed yet |
+| `'cstar' is not recognized` (Windows) | Open a **new** terminal after installing. Or run `%LOCALAPPDATA%\Programs\cstar\bin\cstar.exe` directly |
+| `error: unexpected character` at line 1, column 1 | The file is UTF-16 or has a byte-order mark. Save it as UTF-8 (see [above](#windows-setup-program)) |
+| `'clang' was not found on PATH` (Linux) | Install `clang`. It is needed every time a program is compiled, not only to build cstar |
+| `curl/curl.h: No such file or directory` (Linux) | Install the libcurl development headers (`libcurl4-openssl-dev` on Ubuntu) |
+| `version 'GLIBC_2.xx' not found` (Linux) | Your system is older than the packages support (glibc 2.34). [Build from source](#building-from-source) instead |
+| `cstar: command not found` (Linux) | Make sure the folder `cstar` went into is on your PATH, and open a new terminal |
+| Every run recompiles | The cache folder (`%LOCALAPPDATA%\cstar` on Windows, `~/.cache/cstar` on Linux, or `$XDG_CACHE_HOME/cstar`) cannot be created or is not writable |
 
 ## Next steps
 

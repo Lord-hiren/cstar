@@ -2,11 +2,16 @@
 
 From a fresh checkout to a compiled native executable in a few steps.
 
+> **Only want to use cstar?** Install a ready-made package instead: a Windows
+> setup program or zip, a Linux `.deb` or `.tar.gz`
+> ([Installing guide](../../Installing%20guide.md)). This page builds cstar from
+> source.
+
 ## Requirements
 
 | Need | Why | Verified with |
 |---|---|---|
-| Linux x86_64 | the only supported host *and* target | — |
+| Linux x86_64 | builds the toolchain (Windows builds are cross-built here too; programs also run on Windows x64) | — |
 | `clang` and `clang++` | `clang++` builds the toolchain (C++17); `clang` compiles every cstar program (C11, `-O3 -march=native`) at run/build time. **`clang` must be on `PATH` whenever you use `cstar`**, not just when building it | clang 21.1.8 (README states 14+ as the minimum; older versions were not tested here) |
 | GNU `make` | builds the toolchain | — |
 | libcurl dev headers (`libcurl4-openssl-dev` on Ubuntu) | the runtime's HTTP builtins; every program is linked with `-lcurl` | libcurl 8.5.0 |
@@ -20,9 +25,10 @@ libc, libm and libcurl, which backs the HTTP builtins
 
 ### Windows (WSL)
 
-The toolchain runs on Linux, so on Windows you build and run it inside WSL
-(Windows Subsystem for Linux). This was verified on Windows 11 with Ubuntu
-24.04 (clang 18.1.3).
+cstar is built on Linux, so on Windows you build it inside WSL (Windows
+Subsystem for Linux); the Windows `cstar.exe` is cross-built there too. This was
+verified on Windows 11 with Ubuntu 24.04 (clang 18.1.3). To use cstar on
+Windows without building it, install the setup program instead.
 
 1. In PowerShell, run `wsl --install -d Ubuntu-24.04` and accept the
    administrator prompt. **Restart Windows** when it asks, then run the same
@@ -63,7 +69,7 @@ recompiling the runtime (see [optimization §5](../performance/optimization.md#5
 Check it works:
 
 ```bash
-build/cstar --version     # cstar 0.3.0
+build/cstar --version     # cstar 0.4.0-preview.1
 ```
 
 Optionally put it on your `PATH` (the VSCode extension also looks in

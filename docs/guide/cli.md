@@ -6,7 +6,7 @@ cstar run   [<file.cst> [args...]]      # compile (cached) and execute
 cstar build [<file.cst>] [-o out]       # emit a native executable
 cstar check [<file.cst>]                # parse + analyse only
 cstar --help | -h
-cstar --version | -v                    # prints: cstar 0.3.0
+cstar --version | -v                    # prints: cstar 0.4.0-preview.1
 ```
 
 The normative statement of this contract is SPEC §10; this page adds the
@@ -37,7 +37,7 @@ becomes `cstar`'s** — except that an uncaught cstar runtime error exits
 `1` by definition.
 
 Extra arguments after the file are passed to the program as `argv[1..]`. Note
-that, as of `0.3.0`, **no builtin can read them** (there is no `argv`
+that, as of `0.4.0-preview.1`, **no builtin can read them** (there is no `argv`
 builtin), so they are currently inert.
 
 ```bash
@@ -150,8 +150,9 @@ Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
 
 ## On Windows
 
-A native `cstar.exe` is in progress (v0.4; see
-[building it](../development/building-and-testing.md#building-cstarexe-for-windows)).
+`cstar.exe` runs natively on Windows since `0.4.0-preview.1`: install it with
+the setup program or the zip ([Installing guide](../../Installing%20guide.md)),
+or [build it](../development/building-and-testing.md#building-cstarexe-for-windows).
 Every command works as on Linux, and every test program gives the same output.
 The Windows SDK folder carries its own compiler: llvm-mingw's clang in
 `toolchain\`. `run` and `build` from `bin\cstar.exe` therefore need nothing on

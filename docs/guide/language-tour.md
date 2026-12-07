@@ -2,7 +2,7 @@
 
 A practical walk through the whole cstar language, from `print` to classes,
 exceptions and cross-scope access. Every example on this page is a complete
-program followed by the exact output the `0.3.0` compiler produces for it —
+program followed by the exact output the `0.4.0-preview.1` compiler produces for it —
 these blocks are executed against the real toolchain whenever the docs are
 verified (see [documentation guide](../development/documentation-guide.md)).
 

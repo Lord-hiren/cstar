@@ -4,14 +4,17 @@
 
 ```bash
 make              # build/cstar
-make clean        # rm -rf build build-win   (both git-ignored; make recreates them)
+make clean        # rm -rf build build-win dist   (all git-ignored; make recreates them)
 make windows      # build-win/cstar.exe (see "Building cstar.exe for Windows")
 make sdk          # build-win/sdk: cstar.exe + its bundled compiler (see "Building the Windows SDK")
+make dist         # dist/: the Windows setup and zip, the Linux .deb and .tar.gz (see "Building the packages")
 make test         # runs tests/run_tests.sh
 ```
 
 Compiler flags are `clang++ -std=c++17 -Wall -Wextra -O2 -Isrc -Ibuild`, with
-`-MMD -MP` dependency files so header edits rebuild what they should. The only
+`-MMD -MP` dependency files so header edits rebuild what they should. The
+driver links libstdc++ and libgcc statically, so `build/cstar` needs only
+glibc; it does not link libcurl (the programs it builds do). The only
 generated source is `build/runtime_embed.h`, produced by `build/embed`
 (compiled from `tools/embed.cpp`). It embeds `runtime/cstar_rt.{c,h}`, the
 precompiled runtime object `build/cstar_rt.o` and the build host's CPU
@@ -197,6 +200,83 @@ private to the run, under `build-win/test-run/`.
   `clock()`, or after a warm-up run.
 - **Allocation-heavy code runs about 3× slower than on Linux.** Windows' C
   library allocator is slower than glibc's. Arithmetic runs at the same speed.
+
+## Building the packages
+
+`make dist` writes the files people install (the
+[Installing guide](../../Installing%20guide.md) says how) to `dist/`, which is
+git-ignored. Every name comes from the version string in `src/main.cpp`:
+
+| File | Made by | What it holds |
+|---|---|---|
+| `cstar-<v>-windows-x64-setup.exe` | `makensis` with `tools/dist/windows/cstar.nsi` | the SDK folder (`make sdk`), installed per user |
+| `cstar-<v>-windows-x64.zip` | `python3 -m zipfile` | the SDK folder under one top folder |
+| `cstar_<v with ~>_amd64.deb` | `tools/dist/linux/make-packages.sh` (`dpkg-deb`) | `/usr/bin/cstar`; depends on glibc, `clang` and the libcurl headers |
+| `cstar-<v>-linux-x86_64.tar.gz` | the same script | `bin/cstar`, `install.sh`, `README.txt`, `LICENSE.txt` |
+| `SHA256SUMS` | `sha256sum` | the checksums of the four |
+
+`make dist-windows` and `make dist-linux` build one side each. The tools come
+from apt, in WSL or on Linux:
+
+```bash
+sudo apt-get install nsis p7zip-full debootstrap
+```
+
+`p7zip-full` lists the setup program's contents (`7z l`); `debootstrap` builds
+the portable Linux driver (below).
+
+**The Windows setup program:**
+- It installs for the current user only (`RequestExecutionLevel user`; no
+  administrator prompt), by default into `%LOCALAPPDATA%\Programs\cstar`.
+- **PATH:** "Add cstar to PATH" (on by default) calls
+  `tools/dist/windows/pathedit.c`. It edits `HKCU\Environment\Path` keeping the
+  value type (`REG_EXPAND_SZ`) and every other entry byte for byte, with no
+  length limit. NSIS strings stop at 1024 characters, and PowerShell would
+  rewrite the value as `REG_SZ`.
+- **Its own uninstaller** (in Settings → Apps) removes exactly what was
+  installed: the files, the PATH entry if the setup added it, its registry keys
+  and the program cache.
+- **Folders it refuses:** one that already holds other files, or a path longer
+  than 150 characters. Installing over an earlier install upgrades it in place.
+  If the earlier install is in another folder, that one is uninstalled first.
+- **Silent use:** `setup.exe /S [/D=<folder>]` and `uninstall.exe /S`.
+- **Not signed yet,** so SmartScreen warns. Signing comes with Phase 10.
+
+**The Linux driver for the packages.** A driver needs the glibc of the system
+it was built on. Linking libstdc++ statically removes the libstdc++
+requirement, but on Ubuntu 24.04 that libstdc++ itself calls glibc 2.35–2.38
+functions, so `build/cstar` built there needs glibc 2.38. To make packages that
+also run on Ubuntu 22.04 and Debian 12, build the driver on Ubuntu
+22.04 with `tools/dist/linux/build-portable.sh`. It needs root, and the network
+the first time:
+
+```bash
+sudo tools/dist/linux/build-portable.sh /root/cstar-jammy build/jammy/cstar
+make dist LINUX_CSTAR=build/jammy/cstar
+```
+
+The script creates a minimal Ubuntu 22.04 with `debootstrap` (once), installs
+clang, make and the libcurl headers in it, and builds the working tree's
+sources there. `make-packages.sh` reads the glibc version the driver needs from
+the binary and writes it into the `.deb`'s `Depends` and the README, so a
+package never claims less than it needs: glibc 2.34 for the jammy-built
+driver.
+
+**How the packages were tested** (0.4.0-preview.1):
+- **The setup program** was tested on Windows 11, with a folder name holding a
+  space and an accented letter:
+  - silent install, then the files, the Apps entry and the PATH entry;
+  - a new terminal that finds `cstar` through PATH: `run`, `build`, and the
+    `.exe` run;
+  - installing again over it (no second PATH entry);
+  - uninstall: everything gone, and the user PATH byte-identical to the backup
+    taken before.
+- **`pathedit.exe`** was tested on its own, against a throwaway registry key.
+- **The `.tar.gz`:** `install.sh` into a prefix, then `run` and `build`, then
+  `--uninstall`.
+- **The `.deb`:** installed with apt on a clean Ubuntu 22.04 (a `debootstrap`
+  chroot). apt pulled in clang 14 and the libcurl headers, every
+  `tests/cases` program gave its expected output, and `apt purge` left nothing.
 
 ## The test suite
 

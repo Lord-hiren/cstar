@@ -63,6 +63,11 @@ Sizes are approximate lines as of `0.2.1`.
 | `runtime/cstar_rt_win.c` | ~210 | the runtime's Windows layer: the `cs_os_*` functions on Win32 (binary std streams, UTF-8 console, clocks, UTF-8 `open()` paths, 64-bit offsets); `cstar_rt.c` includes it last, only on Windows (v0.4) |
 | `tools/sdk/make-toolchain.sh` | ~70 | `make sdk` helper: copies the trimmed llvm-mingw compiler (C on x86-64 only) into `build-win/sdk/toolchain/` |
 | `tools/sdk/README.txt` | — | the README shipped at the top of the Windows SDK folder |
+| `tools/dist/windows/cstar.nsi` | ~200 | the Windows setup program (`make dist-windows`, NSIS): per-user install, PATH, uninstaller |
+| `tools/dist/windows/pathedit.c` | ~250 | the setup's PATH helper: adds/removes one folder in `HKCU\Environment\Path`, keeping everything else byte for byte |
+| `tools/dist/linux/make-packages.sh` | ~100 | `make dist-linux`: the `.deb` and the `.tar.gz` |
+| `tools/dist/linux/install.sh`, `README.txt` | — | shipped in the `.tar.gz` |
+| `tools/dist/linux/build-portable.sh` | ~75 | builds the packaged Linux driver on Ubuntu 22.04 (a `debootstrap` chroot), so the packages run on older glibc |
 | `tools/embed.cpp` | ~140 | build-time helper: turns the runtime sources, the precompiled object and the build host's CPU fingerprint into `build/runtime_embed.h` |
 | `Makefile` | — | `clang++ -std=c++17 -Wall -Wextra -O2`; dependency files; precompiles the runtime and embeds it |
 

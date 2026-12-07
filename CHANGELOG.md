@@ -9,7 +9,37 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+## [0.4.0-preview.1] — 2026-11-26
+
+The first preview of 0.4: cstar runs natively on Windows, with its own C
+compiler, and comes as files you can install on Windows and Linux. Highlights:
+
+- **Windows:** a setup program (per user, no administrator rights) and a zip.
+  Every test program behaves on Windows exactly as on Linux.
+- **Linux:** a `.deb` package and a `.tar.gz` with an install script.
+- **Not yet:** signed installers, winget and the removal of the legacy
+  `pentest` names come with 0.4.0. See the
+  [Installing guide](Installing%20guide.md) for what works in the preview.
+
 ### Added
+- **Packages you can install** (`make dist`). The setup program, the zip,
+  the `.deb`, the `.tar.gz` and a `SHA256SUMS` file:
+  - **Windows setup** (NSIS, `tools/dist/windows/cstar.nsi`):
+    - installs for the current user into `%LOCALAPPDATA%\Programs\cstar`;
+    - adds `bin` to the user PATH through a small helper,
+      `tools/dist/windows/pathedit.c`, which keeps the rest of PATH and its
+      type byte for byte;
+    - its uninstaller, under Settings → Apps, removes exactly what was installed.
+  - **Windows zip:** the SDK folder, run in place.
+  - **Linux `.deb`:** depends on `clang` and the libcurl headers. The Linux
+    driver is built on Ubuntu 22.04 (`tools/dist/linux/build-portable.sh`), so
+    the packages run on glibc 2.34 or newer.
+  - **Linux `.tar.gz`:** installs with `install.sh`, into `~/.local` by
+    default.
+
+  Each was tested by installing it, running programs and uninstalling it. See
+  [building the packages](docs/development/building-and-testing.md#building-the-packages)
+  and the [Installing guide](Installing%20guide.md).
 - **A self-contained Windows SDK folder with its own compiler.** `make sdk`
   builds `build-win/sdk/`, holding `bin\cstar.exe` and `toolchain\`. The
   toolchain is llvm-mingw's clang, trimmed to x86-64 C: 300 MB, or 74 MB zipped,
@@ -19,11 +49,10 @@ the Unreleased section use the names of their time. For the narrative see
   the runtime once. The whole Windows suite now runs on this real compiler, and
   the WSL-forwarding test `clang.exe` is gone. See
   [building the Windows SDK](docs/development/building-and-testing.md#building-the-windows-sdk).
-- **A native Windows driver, `cstar.exe` (in progress).** `make windows`
-  cross-builds `build-win/cstar.exe` from Linux or WSL with llvm-mingw
-  (`src/platform_win.cpp`; static, Windows 10 and later). `--version`,
-  `--help`, usage errors and `check` already behave exactly as on Linux;
-  `run`/`build` follow once the runtime is ported. The Windows rules are in
+- **A native Windows driver, `cstar.exe`.** `make windows` cross-builds
+  `build-win/cstar.exe` from Linux or WSL with llvm-mingw
+  (`src/platform_win.cpp`; static, Windows 10 and later). Every command
+  behaves exactly as on Linux. The Windows rules are in
   SPEC §10: `\` or `/` and drive letters, `<name>.exe` output, the cache in
   `%LOCALAPPDATA%\cstar`, scratch under `%TEMP%`, and `;`-separated
   `CSTAR_PATH`. See [building it](docs/development/building-and-testing.md#building-cstarexe-for-windows).
@@ -37,10 +66,9 @@ the Unreleased section use the names of their time. For the narrative see
   - an 8 MiB program stack.
 
   Every test program gives the same output, error text and exit code through
-  `cstar.exe run` as on Linux. A clang on `PATH` is still needed until the SDK
-  bundles one. `make test-windows` runs the whole suite on Windows from WSL,
-  using a test-only `clang.exe` that forwards to the WSL cross compiler.
-  Exceptions are fast on Windows too: `setjmp` skips MinGW's SEH unwinding,
+  `cstar.exe run` as on Linux. `make test-windows` runs the whole suite on
+  Windows from WSL, compiled by the SDK's own clang. Exceptions are fast on
+  Windows too: `setjmp` skips MinGW's SEH unwinding,
   which made 1 million raise/catch 5× faster.
 - **HTTP on Windows.** `http_get`/`http_post` use WinHTTP, which is part of
   Windows, so the SDK installs nothing extra for HTTP. Requests and responses
@@ -62,6 +90,11 @@ the Unreleased section use the names of their time. For the narrative see
   check pipes data into stdin to guard against this.
 
 ### Changed
+- **The version is `0.4.0-preview.1`** (`cstar --version`). The run cache
+  re-keys itself, as with every new version.
+- **The Linux driver links libstdc++ and libgcc statically, and no longer
+  links libcurl**, which it never called. `build/cstar` now needs only glibc.
+  The programs it builds still link libcurl for the HTTP builtins.
 - **`input()` strips a `\r\n` line ending as well as `\n`, on every OS**
   (SPEC §5.11.2, item 17 of §5.11.5). A Windows console line or a CRLF file
   reads the same as on Linux. Before, Linux kept the `\r`. New case
@@ -85,11 +118,18 @@ the Unreleased section use the names of their time. For the narrative see
   test programs give byte-identical output.
 
 ### Documentation
-- New [Installing guide.md](Installing%20guide.md): step-by-step installation
-  on Linux and on Windows (through WSL), the VS Code extension, updating,
-  uninstalling and troubleshooting. The docs checker now validates it too, and
-  decodes percent-encoded link paths (`%20`) the way GitHub does. Getting
-  started's suite count corrected (381).
+- New [Installing guide.md](Installing%20guide.md), rewritten for the preview
+  packages:
+  - each download, with its requirements, updating and uninstalling;
+  - the SmartScreen warning;
+  - building from source;
+  - the VS Code extension on Windows;
+  - troubleshooting.
+
+  The docs checker now validates the guide too, and decodes percent-encoded
+  link paths (`%20`) the way GitHub does.
+- **Every current-version statement says `0.4.0-preview.1`.** SPEC §12 lists
+  Windows x64 as supported.
 
 ## [0.3.0] — 2026-11-13
 
