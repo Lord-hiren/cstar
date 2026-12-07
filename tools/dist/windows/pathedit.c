@@ -21,8 +21,15 @@
  * Changing HKCU\Environment broadcasts WM_SETTINGCHANGE, so new terminals see
  * the new PATH.
  *
+ * The folder must be an absolute path (X:\... or \\server\...) without a
+ * character Windows forbids in paths, without ";" (PATH's separator) and
+ * without ":" after the drive. Anything else is refused before any key is
+ * opened, so a mangled command line (for example a quote swallowed by a
+ * trailing backslash, which also swallows "--key ...") can never reach the
+ * real PATH.
+ *
  * Exit codes: 0 changed, 3 nothing to do, 1 error (message on stderr),
- * 2 usage error.
+ * 2 usage error (including a refused folder).
  */
 #ifndef UNICODE
 #define UNICODE
@@ -67,6 +74,20 @@ static wchar_t *normalise(const wchar_t *s, size_t n) {
   memmove(out, out + b, (len - b) * sizeof *out);
   out[len - b] = L'\0';
   return out;
+}
+
+/* Whether s[0..n) is an absolute folder path this tool may write into PATH. */
+static int valid_folder(const wchar_t *s, size_t n) {
+  int drive = n >= 3 &&
+              ((s[0] >= L'A' && s[0] <= L'Z') || (s[0] >= L'a' && s[0] <= L'z')) &&
+              s[1] == L':' && (s[2] == L'\\' || s[2] == L'/');
+  int unc = n >= 3 && s[0] == L'\\' && s[1] == L'\\';
+  if (!drive && !unc) return 0;
+  for (size_t i = 0; i < n; i++) {
+    if (s[i] < 32 || wcschr(L"\"<>|?*;", s[i]) != NULL) return 0;
+    if (s[i] == L':' && !(drive && i == 1)) return 0;
+  }
+  return 1;
 }
 
 /* Whether the entry s[0..n) names the folder whose normalised form is want. */
@@ -126,8 +147,9 @@ int wmain(int argc, wchar_t **argv) {
   size_t dlen = wcslen(argv[2]);
   while (dlen > 0 && (argv[2][dlen - 1] == L'\\' || argv[2][dlen - 1] == L'/'))
     dlen--;
-  if (dlen == 0) {
-    fprintf(stderr, "pathedit: empty folder name\n");
+  if (!valid_folder(argv[2], dlen)) {
+    fprintf(stderr, "pathedit: not an absolute folder path, or it holds a"
+                    " character PATH cannot take\n");
     return EXIT_USAGE;
   }
   wchar_t *want = normalise(argv[2], dlen);
