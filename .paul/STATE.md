@@ -8,30 +8,30 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-11-24 — after Phase 6)
+See: .paul/PROJECT.md (updated 2026-12-07 — after Phase 7)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.4 Cross-platform SDK — a native Windows SDK anyone can install (Phase 7: bundled C compiler)
+**Current focus:** v0.4 Cross-platform SDK — next, Phase 8: program arguments and environment
 
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 7 of 10 — 3rd of 6 in v0.4 (Bundled C compiler and preview installers) — Planning 07-02
-Plan: 07-02 created (preview installers: Windows setup + zip, Linux .deb + .tar.gz, version 0.4.0-preview.1), awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-11-26 — Created .paul/phases/07-bundled-compiler/07-02-PLAN.md
+Phase: 8 of 10 — 4th of 6 in v0.4 (Program arguments and environment) — Not started
+Plan: Not started (candidate first plan: read BOM/UTF-16 source files, deferred from 07-02)
+Status: Ready to plan
+Last activity: 2026-12-07 — Phase 7 complete (07-02 unified): preview packages for Windows and Linux in dist/
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [███░░░░░░░] 33% (2 of 6 phases; 5 plans done)
-- Phase 7: [█████░░░░░] 50% (1 of 2 plans)
+- v0.4 Cross-platform SDK: [█████░░░░░] 50% (3 of 6 phases; 6 plans done)
+- Phase 8: [░░░░░░░░░░] 0% (not planned yet)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 07-02 created, awaiting approval]
+  ✓        ✓        ✓     [Loop complete - Phase 7 done, ready to PLAN Phase 8]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,10 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-07 (07-02 apply): the packaged Linux driver is built on Ubuntu 22.04 (`tools/dist/linux/build-portable.sh`, a `debootstrap` chroot, clang 14) → glibc 2.34; Ubuntu 24.04's static libstdc++ alone would need 2.38. `make-packages.sh` writes the measured glibc into `Depends` and the README | Phase 7 | Release builds: `sudo build-portable.sh …` then `make dist LINUX_CSTAR=build/jammy/cstar`; CI (Phase 9) should use an ubuntu:22.04 container |
+| 2026-12-07 (07-02 apply): `pathedit` takes only an absolute folder path and refuses anything else before opening a key — a mangled test command line had reached the real user PATH (restored at once from the snapshot) | Phase 7 | Installer helpers validate input first; Windows tests snapshot what they touch |
+| 2026-11-26 (07-02 plan): preview version `0.4.0-preview.1` (deb `0.4.0~preview.1`); Windows setup = NSIS per-user + a C PATH helper (NSIS strings stop at 1024, PowerShell writes REG_SZ); no personal details in packages ("cstar project") | Phase 7 | `make dist` → dist/; Phase 10 adds signing, winget, perhaps MSI |
+| 2026-11-26 (07-02 checkpoint, your choice): install the Windows setup on this PC to test it (per user, HKCU only, PATH backed up and compared byte for byte after uninstall), then uninstall | Phase 7 | The setup gets a real install/use/reinstall/uninstall test here; Windows Sandbox stays off |
 | 2026-11-26 (07-01 unify): the driver uses `<exe dir>/../toolchain/bin/clang[.exe]` when present, else `clang` on PATH (SPEC §10, every OS); the compiler's size+mtime keys only the runtime object (empty for PATH clang, so Linux keys are unchanged); `make sdk` → `build-win/sdk/` from `TOOLCHAIN_WIN` (default `~/toolchains/llvm-mingw-win`); the forwarding `tools/wsl-clang.c` is removed; no precompiled runtime object in the SDK | Phase 7 | 07-02 packs `build-win/sdk/` as is; cached programs run even with the toolchain gone |
 | 2026-11-26 (07-01 apply, your choice): you want real installers to share, for Windows and Linux — 07-01 is re-planned to bundle llvm-mingw without the zig/TinyCC comparison, and preview installers move from Phase 10 into 07-02 | Phase 7 | Shareable Windows setup + Linux .deb/.tar.gz after 07-02; Phase 10 keeps signing, winget, the release pipeline |
 | 2026-11-24 (06-02 apply, your approval): fix the Linux `http_post(url, None)` bug the http_local test found — libcurl sent the program's stdin as the body (and its own form Content-Type); now an empty body and no Content-Type unless the caller gives one, as on Windows (a deliberate exception to the plan's "don't change the Linux client" boundary) | Phase 6 | No stdin leak or terminal hang; Linux == Windows for every HTTP call in the test |
@@ -74,14 +78,20 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; memory-access scope; "freely code in app" meaning | Init | S | v0.8 / v0.5 / v0.4 planning |
-| Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01.) | 05-02 | S | 07-02 (an installer path can be long) or Phase 10 |
+| Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01; the setup refuses install folders over 150 characters since 07-02, the SDK's longest path being 80.) | 05-02 | S | Phase 10 |
+| VS Code ▶ Run on Windows fails in a PowerShell terminal (the default): `extension.js:718` sends `"cstar" run "…"`, which needs `& ` in PowerShell; Command Prompt works; diagnostics work. Documented in the Installing guide | 07-02 | S | Phase 10 (editor) |
+| Source files saved by Windows PowerShell 5.1 are refused with `unexpected character` at 1:1: `>`/`Out-File` write UTF-16, `-Encoding utf8` adds a BOM. Accept a UTF-8 BOM and give a clear UTF-16 message (SPEC first). Documented in the Installing guide | 07-02 | S | Phase 8 (candidate first plan) |
+| lintian on the `.deb`: `malformed-contact` (no e-mail by choice), `no-changelog`, `no-manual-page` | 07-02 | S | Phase 10 |
 | Windows speed: allocation-heavy code runs ~3× slower than Linux (UCRT malloc vs glibc; 1M small lists 81 ms vs 28 ms; 07-01 benchmark 125 vs 45 ms; arithmetic equal). Candidates: a bundled allocator (e.g. mimalloc) or a runtime arena | 06-01 | M | A later speed phase |
-| v0.4 open choices (`cstar.exe` built with llvm-mingw — 05-02; HTTP = WinHTTP — 06-02; bundled compiler = trimmed llvm-mingw, 74 MB zipped — 07-01): the installer tool (07-02); an embedded precompiled Windows runtime object (first run 1.5 s today); code signing | v0.4 create | M | 07-02, Phase 10 |
-| Phase 9 CI must fetch (and should cache) the 191 MB llvm-mingw Windows zip for `make sdk` / `make test-windows` | 07-01 | S | Phase 9 |
+| v0.4 open choices (`cstar.exe` built with llvm-mingw — 05-02; HTTP = WinHTTP — 06-02; bundled compiler = trimmed llvm-mingw, 74 MB zipped — 07-01; preview setup = NSIS — 07-02): an embedded precompiled Windows runtime object (first run 1.6 s today); MSI or NSIS for winget; code signing | v0.4 create | M | Phase 10 |
+| Phase 9 CI must fetch (and should cache) the 191 MB llvm-mingw Windows zip for `make sdk` / `make test-windows` / `make dist`, and build the Linux package driver on Ubuntu 22.04 | 07-01, 07-02 | S | Phase 9 |
 | Windows CI must provide `python3` (`make test` runs the `http_local` server) | 06-02 | S | Phase 9 |
 
 ### Blockers/Concerns
 
+- Publishing the preview is your decision: `dist/` (git-ignored) holds the setup, zip, `.deb`, `.tar.gz` and
+  `SHA256SUMS` built from `98302e4`. Publishing means pushing the branch(es), tagging `v0.4.0-preview.1`, and a
+  GitHub pre-release with the files. The Installing guide points to the Releases page.
 - The GitHub Release page for `v0.3.0` is yours to create (no `gh` here); notes in the scratchpad
   (`p0401/release-notes-v0.3.0.md`).
 - `backup/phase-1-dev-environment` and `backup/phase-2-rename` (pre-rewrite history with the removed co-author
@@ -89,8 +99,8 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 07-01 UNIFY commit (07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249); release commit d31f120
-Branch: phase-7-bundled-compiler (from phase-6-portable-runtime ff0c682; local only)
+Last commit: the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Branch: phase-7-bundled-compiler (from phase-6-portable-runtime ff0c682; Phase 7 complete, local only — not pushed)
 phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete, local only — not pushed
 phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete, local only — not pushed
 main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
@@ -100,10 +110,10 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-11-26
-Stopped at: Plan 07-02 created
-Next action: Review and approve 07-02, then /paul:apply .paul/phases/07-bundled-compiler/07-02-PLAN.md (a checkpoint asks before installing on this PC)
-Resume file: .paul/phases/07-bundled-compiler/07-02-PLAN.md
+Last session: 2026-12-07
+Stopped at: Phase 7 complete (07-02 unified); preview packages in dist/ (git-ignored)
+Next action: /paul:plan for Phase 8 (candidate first plan: BOM/UTF-16 source files); or decide on publishing the preview
+Resume file: .paul/ROADMAP.md
 
 ---
 *STATE.md — Updated after every significant action*

@@ -35,7 +35,7 @@ unlocks the next:
 
 **v0.4 Cross-platform SDK** (v0.4.0)
 Status: 🚧 In Progress
-Phases: 2 of 6 complete
+Phases: 3 of 6 complete
 
 **Goal:** Anyone can install cstar on Windows (or Linux) with one installer and run `cstar run hello.cst` — no
 WSL, no separately installed C compiler. Windows is the focus; Linux keeps working at every step.
@@ -51,7 +51,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 |-------|------|-------|--------|-----------|
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
-| 7 | Bundled C compiler and preview installers | 1/2 | In progress | - |
+| 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
 | 8 | Program arguments and environment | TBD | Not started | - |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
@@ -110,24 +110,35 @@ The choice must keep `-O3` speed for `build`, and SDK size matters for the insta
   Windows suite runs on that real compiler. Re-planned 2026-11-26: the zig/TinyCC comparison was dropped to reach
   installers sooner (the original is `07-01-PLAN_superseded.md`). Done 2026-11-26: 300 MB (74 MB zipped), first
   run 1.5 s, 369/369 with nothing on `PATH`.
-- [ ] 07-02: preview installers you can share.
-  - Windows: a setup program (tool chosen in the plan; it must build from WSL/Linux).
-  - Linux: a `.deb` and a `.tar.gz` with an install script.
-  - Also: a preview version name, and install/uninstall tests.
-- Later (Phase 10 or a 07-03): first-run speed — a precompiled runtime object without the build machine's
+- [x] 07-02: preview installers you can share (`make dist`, version `0.4.0-preview.1`) — 2026-12-07.
+  - Windows: an NSIS per-user setup (no admin; PATH through a C helper that keeps the rest byte for byte;
+    clean uninstall) and a zip.
+  - Linux: a `.deb` and a `.tar.gz` with `install.sh`; the driver is built on Ubuntu 22.04, so the packages
+    need only glibc 2.34.
+  - Each was tested by installing, running and uninstalling it: the setup on this PC (checkpoint), the `.deb`
+    on a clean Ubuntu 22.04 with clang 14 (369/369).
+- Later (Phase 10): first-run speed — a precompiled runtime object without the build machine's
   `-march=native`.
+
+**Result:** ✅ Complete 2026-12-07. cstar installs on Windows with nothing else needed, and on Linux from a
+package. Not yet published: tagging `v0.4.0-preview.1` and a GitHub pre-release are your decision. Two first-run
+traps are documented and deferred: VS Code's Run button in a PowerShell terminal (Phase 10), and source files
+saved as UTF-16 or with a BOM by Windows PowerShell 5.1 (a small lexer change, SPEC first; proposed for Phase 8).
 
 ### Phase 8: Program arguments and environment
 
 **Focus:** Builtins to read program arguments and environment variables on both platforms (the CLI already passes
 `argv`, but no builtin reads it). SPEC first, then code, the editor extension and tests.
 **Research:** Unlikely
-**Plans:** TBD
+**Plans:** TBD. A candidate first plan, deferred from 07-02: read source files the way Windows users save them
+(accept a UTF-8 BOM; a clear message for UTF-16), SPEC first.
 
 ### Phase 9: Cross-platform tests and CI
 
 **Focus:** The test harness runs natively on Windows as well as Linux (today it is bash), and CI runs a Windows +
-Linux matrix of the four gates. The byte-exact `.out` comparisons must hold on Windows.
+Linux matrix of the four gates. The byte-exact `.out` comparisons must hold on Windows. CI also builds the
+packages (`make dist`), with the Linux driver built on Ubuntu 22.04 (a container instead of 07-02's
+`debootstrap` chroot) and the 191 MB llvm-mingw cached.
 **Research:** Unlikely
 **Plans:** TBD
 
@@ -138,7 +149,8 @@ Linux matrix of the four gates. The byte-exact `.out` comparisons must hold on W
   optional.
 - **Release pipeline:** the installers are built in CI and attached to the GitHub Release.
 - **Code signing**, so SmartScreen does not warn.
-- **Editor:** the VS Code extension finds the SDK by itself.
+- **Editor:** the VS Code extension finds the SDK by itself, and its Run button works in a PowerShell terminal
+  (today it sends `"cstar" run …`, which PowerShell rejects; found in 07-02).
 - **Legacy names:** remove the `pentest` command, `.pen`/`.pent`, `$PENTEST_PATH` and the editor's `pentest.*`
   settings (promised "until v0.4"), together with D-11.
 - **Docs and release:** INSTALL.md rewritten for the installers; release v0.4.0.
@@ -249,4 +261,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-11-24 (Phase 6 complete)*
+*Last updated: 2026-12-07 (Phase 7 complete)*
