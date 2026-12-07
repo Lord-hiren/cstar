@@ -51,7 +51,9 @@ std::string cpu_fingerprint() {
 
   // Leaf 0x80000001: the AMD-defined extended flags (LZCNT, SSE4a, ...).
   unsigned int e1_ecx = 0, e1_edx = 0;
-  if (__get_cpuid_max(0x80000000u, nullptr) >= 0x80000001u) {
+  // clang 15 and older declare __get_cpuid_max as returning int, newer
+  // compilers unsigned int; the cast keeps -Wsign-compare quiet on both.
+  if (static_cast<unsigned int>(__get_cpuid_max(0x80000000u, nullptr)) >= 0x80000001u) {
     __cpuid(0x80000001u, a, b, c, d);
     e1_ecx = c;
     e1_edx = d;

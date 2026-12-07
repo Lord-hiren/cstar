@@ -29,8 +29,12 @@ DEP = $(OBJ:.o=.d)
 
 all: build/cstar build/pentest
 
+# libstdc++ and libgcc are linked in, so the driver needs only glibc (2.34+)
+# and runs on older distributions than the build machine (the Linux
+# packages, make dist-linux). The driver itself calls no libcurl function;
+# the programs it builds link -lcurl (platform::program_link_args()).
 build/cstar: $(OBJ)
-	$(CXX) $(CXXFLAGS) -o $@ $(OBJ) -lcurl
+	$(CXX) $(CXXFLAGS) -static-libstdc++ -static-libgcc -o $@ $(OBJ)
 
 # Legacy alias (until v0.4): `pentest` runs the same driver. Falls back to a
 # copy where symlinks are unavailable.
@@ -126,12 +130,33 @@ $(SDK)/LICENSE.txt: LICENSE
 # src/main.cpp; the .deb spells a pre-release with "~" so that Debian sorts
 # 0.4.0~preview.1 before 0.4.0. The Windows file properties need a numeric
 # X.X.X.X version. Needs makensis (apt: nsis) and python3.
+#
+# LINUX_CSTAR is the driver the Linux packages carry. build/cstar needs the
+# glibc of the machine that built it (2.38 on Ubuntu 24.04); for packages that
+# also run on Ubuntu 22.04 and Debian 12, build the driver on Ubuntu 22.04:
+#   sudo tools/dist/linux/build-portable.sh /root/cstar-jammy build/jammy/cstar
+#   make dist LINUX_CSTAR=build/jammy/cstar
+# make-packages.sh reads the glibc version the driver needs and writes it into
+# the .deb's Depends and the README.
+LINUX_CSTAR ?= build/cstar
 VERSION := $(shell sed -n 's/^constexpr const char kVersion\[\] = "\(.*\)";$$/\1/p' src/main.cpp)
 DEB_VERSION = $(subst -,~,$(VERSION))
 VI_VERSION = $(firstword $(subst -, ,$(VERSION))).0
 DIST = dist
 WIN_NAME = cstar-$(VERSION)-windows-x64
+LINUX_NAME = cstar-$(VERSION)-linux-x86_64
+DEB_NAME = cstar_$(DEB_VERSION)_amd64.deb
 WINCC ?= $(firstword $(wildcard $(HOME)/toolchains/llvm-mingw/bin/x86_64-w64-mingw32-clang) x86_64-w64-mingw32-clang)
+
+dist: dist-windows dist-linux
+	cd $(DIST) && sha256sum $(WIN_NAME)-setup.exe $(WIN_NAME).zip $(DEB_NAME) $(LINUX_NAME).tar.gz > SHA256SUMS
+	@cat $(DIST)/SHA256SUMS
+
+dist-linux: $(DIST)/$(LINUX_NAME).tar.gz $(DIST)/$(DEB_NAME)
+
+# One run writes both Linux packages (tools/dist/linux/make-packages.sh).
+$(DIST)/$(LINUX_NAME).tar.gz $(DIST)/$(DEB_NAME) &: $(LINUX_CSTAR) LICENSE tools/dist/linux/make-packages.sh tools/dist/linux/install.sh tools/dist/linux/README.txt
+	bash tools/dist/linux/make-packages.sh $(LINUX_CSTAR) $(VERSION) $(DIST)
 
 dist-windows: $(DIST)/$(WIN_NAME)-setup.exe $(DIST)/$(WIN_NAME).zip
 
@@ -139,20 +164,19 @@ dist-windows: $(DIST)/$(WIN_NAME)-setup.exe $(DIST)/$(WIN_NAME).zip
 build-win/pathedit.exe: tools/dist/windows/pathedit.c | build-win
 	$(WINCC) -std=c11 -Wall -Wextra -O2 -municode -static -o $@ $< -luser32
 
-$(DIST)/$(WIN_NAME)-setup.exe: tools/dist/windows/cstar.nsi build-win/pathedit.exe $(SDK_FILES) | $(DIST)
+$(DIST)/$(WIN_NAME)-setup.exe: tools/dist/windows/cstar.nsi build-win/pathedit.exe $(SDK_FILES)
+	mkdir -p $(DIST)
 	makensis -WX -V2 -DVERSION=$(VERSION) -DVI_VERSION=$(VI_VERSION) \
 	  -DSDK=$(CURDIR)/$(SDK) -DPATHEDIT=$(CURDIR)/build-win/pathedit.exe \
 	  -DOUTFILE=$(CURDIR)/$@ tools/dist/windows/cstar.nsi
 
 # The SDK folder as is, under one top folder named like the zip.
-$(DIST)/$(WIN_NAME).zip: $(SDK_FILES) | $(DIST)
+$(DIST)/$(WIN_NAME).zip: $(SDK_FILES)
+	mkdir -p $(DIST)
 	rm -rf build-win/$(WIN_NAME) $@
 	cp -a $(SDK) build-win/$(WIN_NAME)
 	cd build-win && python3 -m zipfile -c $(CURDIR)/$@ $(WIN_NAME)
 	rm -rf build-win/$(WIN_NAME)
-
-$(DIST):
-	mkdir -p $(DIST)
 
 test: build/cstar build/pentest
 	bash tests/run_tests.sh
@@ -166,6 +190,6 @@ test-windows: build/cstar sdk
 clean:
 	rm -rf build build-win $(DIST)
 
-.PHONY: all windows sdk dist-windows test test-windows clean
+.PHONY: all windows sdk dist dist-windows dist-linux test test-windows clean
 
 -include $(DEP) $(WIN_OBJ:.o=.d)
