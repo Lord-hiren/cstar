@@ -52,7 +52,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
 | 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
-| 8 | Program arguments and environment | TBD | Not started | - |
+| 8 | Program arguments and environment | 0/2 | Planning | - |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
 
@@ -130,8 +130,10 @@ saved as UTF-16 or with a BOM by Windows PowerShell 5.1 (a small lexer change, S
 **Focus:** Builtins to read program arguments and environment variables on both platforms (the CLI already passes
 `argv`, but no builtin reads it). SPEC first, then code, the editor extension and tests.
 **Research:** Unlikely
-**Plans:** TBD. A candidate first plan, deferred from 07-02: read source files the way Windows users save them
-(accept a UTF-8 BOM; a clear message for UTF-16), SPEC first.
+**Plans:**
+- [ ] 08-01: source files the way Windows tools save them: a leading UTF-8 BOM is ignored; UTF-16/UTF-32 files get
+  `source file is UTF-16; save it as UTF-8` (SPEC §3.1 first; deferred from 07-02).
+- [ ] 08-02: builtins for program arguments and environment variables (SPEC first; editor and tests).
 
 ### Phase 9: Cross-platform tests and CI
 

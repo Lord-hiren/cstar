@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-07 — after Phase 7)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 8 of 10 — 4th of 6 in v0.4 (Program arguments and environment) — Not started
-Plan: Not started (candidate first plan: read BOM/UTF-16 source files, deferred from 07-02)
-Status: Ready to plan
-Last activity: 2026-12-07 — Phase 7 complete (07-02 unified): preview packages for Windows and Linux in dist/
+Phase: 8 of 10 — 4th of 6 in v0.4 (Program arguments and environment) — Planning
+Plan: 08-01 created (source files with a UTF-8 BOM work; UTF-16/32 get a clear message), awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-07 — Created .paul/phases/08-program-arguments/08-01-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - Phase 7 done, ready to PLAN Phase 8]
+  ✓        ○        ○     [Plan 08-01 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -100,7 +100,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-7-bundled-compiler (from phase-6-portable-runtime ff0c682; Phase 7 complete, local only — not pushed)
+Branch: phase-8-program-arguments (from phase-7-bundled-compiler ff555fc; local only)
+phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete, local only — not pushed
 phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete, local only — not pushed
 phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete, local only — not pushed
 main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
@@ -111,9 +112,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-07
-Stopped at: Phase 7 complete (07-02 unified); preview packages in dist/ (git-ignored)
-Next action: /paul:plan for Phase 8 (candidate first plan: BOM/UTF-16 source files); or decide on publishing the preview
-Resume file: .paul/ROADMAP.md
+Stopped at: Plan 08-01 created (on the new branch phase-8-program-arguments)
+Next action: Review and approve 08-01, then /paul:apply .paul/phases/08-program-arguments/08-01-PLAN.md
+Resume file: .paul/phases/08-program-arguments/08-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
