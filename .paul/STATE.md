@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-08 (your request): push everything — phase-5 … phase-8 branches pushed to GitHub; `main` kept at 0.3.0 (your choice) until 0.4.0 or a published preview; `backup/*` stay local | Phase 8 | CI runs on the pushed phase-* branches; the GitHub front page still shows 0.3.0 |
 | 2026-12-08 (08-01): SPEC §3.1 — one leading UTF-8 BOM is ignored (positions count after it); a UTF-32/UTF-16 BOM → `<file>: error: source file is UTF-32/UTF-16; save it as UTF-8`; checked in `parse_source` (entry, modules, `check`), the lexer untouched | Phase 8 | PowerShell-written files run or explain themselves; the 0.4.0-preview.1 packages predate it |
 | 2026-12-07 (07-02 apply): the packaged Linux driver is built on Ubuntu 22.04 (`tools/dist/linux/build-portable.sh`, a `debootstrap` chroot, clang 14) → glibc 2.34; Ubuntu 24.04's static libstdc++ alone would need 2.38. `make-packages.sh` writes the measured glibc into `Depends` and the README | Phase 7 | Release builds: `sudo build-portable.sh …` then `make dist LINUX_CSTAR=build/jammy/cstar`; CI (Phase 9) should use an ubuntu:22.04 container |
 | 2026-12-07 (07-02 apply): `pathedit` takes only an absolute folder path and refuses anything else before opening a key — a mangled test command line had reached the real user PATH (restored at once from the snapshot) | Phase 7 | Installer helpers validate input first; Windows tests snapshot what they touch |
@@ -100,12 +101,12 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-8-program-arguments (from phase-7-bundled-compiler ff555fc; local only)
-phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete, local only — not pushed
-phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete, local only — not pushed
-phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete, local only — not pushed
-main: the same commit, local and GitHub (6c82d72 → d31f120 on 2026-11-13; metadata commits pushed 2026-11-17 at your request)
-Pushed branches: main, phase-1-dev-environment, phase-2-rename, phase-3-known-issues, phase-4-release (backup/* stay local)
+Branch: phase-8-program-arguments (from phase-7-bundled-compiler ff555fc; pushed 2026-12-08)
+phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete; pushed 2026-12-08 (ff555fc)
+phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete; pushed 2026-12-08 (ff0c682)
+phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete; pushed 2026-12-08 (e10a019)
+main: 869de6e, local and GitHub — kept at the 0.3.0 release + your install guide (your choice 2026-12-08); fast-forward at 0.4.0 or a published preview
+Pushed branches: main, phase-1-dev-environment … phase-8-program-arguments (backup/* stay local, never pushed)
 Tag: v0.3.0 (annotated) → d31f120, on GitHub; CI run 43374607457 on main: success
 Feature branches merged: phases 1–4 reach main by fast-forward (no merge commits)
 
