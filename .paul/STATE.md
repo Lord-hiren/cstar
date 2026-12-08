@@ -16,22 +16,22 @@ See: .paul/PROJECT.md (updated 2026-12-08 — after Phase 8)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 9 of 10 — 5th of 6 in v0.4 (Cross-platform tests and CI) — Not started
-Plan: Not started
-Status: Ready to plan Phase 9 (08-02 verified on Windows)
-Last activity: 2026-12-08 — 08-02 verified on Windows (WSL machine): make windows/sdk warning-free; make test-windows 387/387 + 8/8, argenv_utf8 after a harness fix (WSLENV drops empty variables)
+Phase: 9 of 10 — 5th of 6 in v0.4 (Cross-platform tests and CI) — Planning
+Plan: 09-01 created (Windows harness native in Git Bash + Windows jobs in CI), awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-08 — Created .paul/phases/09-cross-platform-ci/09-01-PLAN.md (branch phase-9-windows-ci)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [███████░░░] 67% (4 of 6 phases; 9 plans done)
-- Phase 9: [░░░░░░░░░░] 0%
+- Phase 9: [░░░░░░░░░░] 0% (0 of 2 plans)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — Phase 8 done, ready to PLAN Phase 9]
+  ✓        ○        ○     [Plan 09-01 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -107,7 +107,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: main — the development line since Phase 8. On GitHub 755837f (08-02 and the Phase 8 transition, pushed 2026-12-08); locally ahead by the Windows verification commit (not pushed)
+Branch: phase-9-windows-ci (from main d460532; local only until 09-01 pushes it for CI)
+main — the development line since Phase 8. On GitHub 755837f (08-02 and the Phase 8 transition, pushed 2026-12-08); locally ahead by the Windows verification commit (not pushed)
 phase-8-program-arguments: from phase-7-bundled-compiler ff555fc; on GitHub at a1c5bb4 (08-01); the 08-02 commits reached GitHub through main
 phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete; pushed 2026-12-08 (ff555fc)
 phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete; pushed 2026-12-08 (ff0c682)
@@ -119,9 +120,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-08
-Stopped at: Phase 8 complete and verified on Windows (main pulled from GitHub; the argenv_utf8 harness fix committed locally)
-Next action: /paul:plan for Phase 9 (cross-platform tests and CI); pushing the verification commit is your call
-Resume file: .paul/phases/08-program-arguments/08-02-SUMMARY.md
+Stopped at: Plan 09-01 created (on the new branch phase-9-windows-ci)
+Next action: Review and approve 09-01 (approval includes pushing phase-9-windows-ci to run CI), then /paul:apply .paul/phases/09-cross-platform-ci/09-01-PLAN.md
+Resume file: .paul/phases/09-cross-platform-ci/09-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
