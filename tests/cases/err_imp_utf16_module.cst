@@ -1,0 +1,5 @@
+// Importing a module saved as UTF-16 names the module in the error (SPEC §3.1, §14).
+from lib.utf16_helper import quad
+
+main:
+    print(quad(2))

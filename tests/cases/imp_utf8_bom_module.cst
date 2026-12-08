@@ -1,0 +1,5 @@
+// Importing a module whose file starts with a UTF-8 byte-order mark (SPEC §3.1, §14).
+from lib.bom_helper import triple
+
+main:
+    print(triple(14))

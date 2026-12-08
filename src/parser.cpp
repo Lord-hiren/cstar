@@ -1677,14 +1677,49 @@ bool parse_tokens(const std::vector<Token>& toks, const std::string& file_path,
   return p.parse_program();
 }
 
+namespace {
+
+// SPEC §3.1: the encoding a source file must not use, named by the
+// byte-order mark it starts with (UTF-32 is tested first: FF FE 00 00 begins
+// with the UTF-16 mark FF FE), or nullptr.
+const char* foreign_encoding(const std::string& s) {
+  auto starts_with = [&s](const char* bytes, size_t n) {
+    return s.size() >= n && s.compare(0, n, bytes, n) == 0;
+  };
+  if (starts_with("\xFF\xFE\x00\x00", 4) || starts_with("\x00\x00\xFE\xFF", 4)) {
+    return "UTF-32";
+  }
+  if (starts_with("\xFF\xFE", 2) || starts_with("\xFE\xFF", 2)) return "UTF-16";
+  return nullptr;
+}
+
+bool parse_text(const std::string& file_path, const std::string& text,
+                Program& out, Diagnostics& diags) {
+  diags.set_source(file_path, text);
+  std::vector<Token> toks;
+  if (!lex_tokens(file_path, text, toks, diags)) return false;
+  return parse_tokens(toks, file_path, out, diags);
+}
+
+}  // namespace
+
+// Every source file comes through here: the entry file, imported modules and
+// `check`. SPEC §3.1: one leading UTF-8 byte-order mark is skipped, so line
+// and column numbers count from the character after it; a UTF-32 or UTF-16
+// file is refused with one message naming the file.
 bool parse_source(const std::string& file_path, const std::string& source,
                   Program& out, Diagnostics& diags) {
-  diags.set_source(file_path, source);
   out = Program{};
   out.file_path = file_path;
-  std::vector<Token> toks;
-  if (!lex_tokens(file_path, source, toks, diags)) return false;
-  return parse_tokens(toks, file_path, out, diags);
+  if (const char* encoding = foreign_encoding(source)) {
+    diags.set_source(file_path, std::string());
+    diags.error(std::string("source file is ") + encoding + "; save it as UTF-8");
+    return false;
+  }
+  if (source.compare(0, 3, "\xEF\xBB\xBF") == 0) {
+    return parse_text(file_path, source.substr(3), out, diags);
+  }
+  return parse_text(file_path, source, out, diags);
 }
 
 }  // namespace cstar

@@ -1,0 +1,7 @@
+﻿// A leading UTF-8 byte-order mark is ignored (SPEC §3.1).
+total = 0
+for i in range(4):
+    total += i
+print("total", total)
+if total > 5:
+    print("block ran")

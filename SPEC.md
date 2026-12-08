@@ -130,6 +130,16 @@ see §13):
 ### 3.1 Encoding and identifiers
 
 - Source is **UTF-8**.
+- **Byte-order marks** (v0.4). This rule covers every source file: the entry file, imported modules (§14), and
+  `check`.
+  - One UTF-8 byte-order mark (`EF BB BF`) at the very start of a file is ignored. Line and column numbers count
+    from the character after it, and a file holding only the mark is an empty program.
+  - A file that starts with a UTF-32 mark (`FF FE 00 00` or `00 00 FE FF`) is refused with
+    `source file is UTF-32; save it as UTF-8`.
+  - A file that starts with a UTF-16 mark (`FF FE` or `FE FF`) is refused with
+    `source file is UTF-16; save it as UTF-8`.
+  - Both refusals are reported against the file, without a line number (`<path>: error: …`).
+  - A `U+FEFF` anywhere else in a file is an unexpected character.
 - Identifiers are ASCII: `[A-Za-z_][A-Za-z0-9_]*`.
 - Bytes that cannot begin any token produce the lex error
   `unexpected character 'x'` (the actual byte is shown).
@@ -2097,6 +2107,8 @@ The lexer and parser report only the **first** error and stop.
 | newline/EOF inside a `b"..."` bytes literal | `unterminated bytes literal` |
 | bad `\xHH` escape in a bytes literal | `invalid \x escape` |
 | byte that starts no token | `unexpected character 'x'` |
+| file starts with a UTF-32 byte-order mark (§3.1) | `source file is UTF-32; save it as UTF-8` |
+| file starts with a UTF-16 byte-order mark (§3.1) | `source file is UTF-16; save it as UTF-8` |
 | `try:` with no `except`/`finally` clause | `try block requires at least one 'except' or 'finally' clause` |
 | second `finally:` on one `try` | `duplicate 'finally' clause` |
 | slice used as an assignment target (`xs[1:2] = v`) | `cannot assign to slice` |

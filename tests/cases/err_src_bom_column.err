@@ -1,0 +1,2 @@
+err_src_bom_column.cst:1:45: error: unexpected character '?'
+  /* SPEC 3.1: a UTF-8 BOM is not a column */ ?

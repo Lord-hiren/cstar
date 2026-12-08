@@ -11,6 +11,9 @@
 tests/cases/*.out -text
 tests/cases/*.err -text
 tests/cases/*.in -text
+# Source files in UTF-16/UTF-32 on purpose (SPEC §3.1): bytes, never text.
+tests/cases/err_src_utf*.cst -text
+tests/cases/lib/utf16_helper.cst -text
 
 # Build products and frozen binaries are never text.
 *.o binary
