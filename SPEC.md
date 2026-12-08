@@ -80,7 +80,8 @@ language:
   `type`, `encode`, `decode`, `set`, `collect`, `input`, `time`, `clock`
   (§5.11, §6.9), plus the fifty-five Python-parity builtins — `abs`
   through `zip`, the nine always-failing stubs (`super`, `object`, …) and
-  the compile-time-rejected `eval`/`exec`/`compile` (§5.11.3–§5.11.6);
+  the compile-time-rejected `eval`/`exec`/`compile` (§5.11.3–§5.11.6),
+  and `args`/`env` for the program's arguments and environment (§5.11.10);
 - cross-scope variable access — `variable.global <name>`,
   `variable.parent <name>` and `variable.<function> <name>` read and
   write bindings in other scopes (§4.1, §8);
@@ -222,7 +223,7 @@ forms():
   `super`) and the compile-time-rejected trio `eval`, `exec`,
   `compile` — plus the three network builtins `http_get`, `http_post`,
   `url_encode` (§5.11.8) and the five vector builtins `fvec`, `ivec`,
-  `fvec_fill`, `ivec_fill`, `dot` (§5.11.9). None of the seventy-eight can
+  `fvec_fill`, `ivec_fill`, `dot` (§5.11.9). None of these seventy-eight can
   be assigned, used as a parameter,
   declared as a function, or used as a loop variable; each may only
   appear as a call target (`print(...)`, `abs(...)`). Violations are
@@ -230,6 +231,18 @@ forms():
   `undefined variable '<name>'`. `set`, `collect` and `range` (and every
   Python-parity name) are ordinary identifiers syntactically — not
   keywords — but share this reserved-name treatment (§8).
+- **Shadowable builtin names** (0.4.0): `args` and `env` (§5.11.10) are
+  builtins but **not reserved**. They bring the count of builtins to
+  **eighty**. `args` is the conventional name of a `*args` parameter, so
+  reserving it would break ordinary programs. Any user binding of the name
+  that is visible at a call wins over the builtin: a parameter (including
+  `*args`/`**kwargs`), a local or global variable, a loop variable, a
+  function or nested function, a class, or an imported name. Such a binding
+  is resolved exactly as it would be if the builtin did not exist. Only a
+  **call** `args(…)` / `env(…)` with no such binding reaches the builtin;
+  a bare read with no binding is `undefined variable '<name>'` (builtins
+  are call-target-only, §5.11.1). Assigning to, declaring or naming a
+  parameter `args` or `env` is never an error.
 
 ### 3.6 Literals
 
@@ -898,11 +911,14 @@ present); a non-`text` argument where `text` is required →
 
 #### 5.11.1 Scope, call-only rule and arity checks
 
-There are **seventy-eight** builtins (§3.5): the fifteen original
+There are **eighty** builtins (§3.5): the fifteen original
 builtins (§5.11.2), forty-three Python-parity builtins (§5.11.3), nine
 always-failing stubs (§5.11.6), the compile-time-rejected
-`eval`/`exec`/`compile` trio (§5.11.6), three network builtins (§5.11.8)
-and five vector builtins (§5.11.9). Every one is **call-target-only**:
+`eval`/`exec`/`compile` trio (§5.11.6), three network builtins (§5.11.8),
+five vector builtins (§5.11.9) and the two shadowable builtins `args` and
+`env` (§5.11.10). Seventy-eight of them are reserved names; `args` and `env`
+give way to any user binding of the same name (§3.5). Every one is
+**call-target-only**:
 it cannot be read as a value, assigned, used as a parameter or loop
 variable, or redeclared — so `callable(print)`, `type(abs)` or
 `f = sorted` are impossible by construction (§3.5, §8). Callbacks
@@ -925,7 +941,8 @@ variable, or redeclared — so `callable(print)`, `type(abs)` or
   <n>` — the count **excludes** the named arguments);
 - the original fifteen take **no** named arguments at all
   (`builtin '<n>' does not take named arguments`), and neither do the
-  network (§5.11.8) and vector (§5.11.9) builtins.
+  network (§5.11.8), vector (§5.11.9) and argument/environment (§5.11.10)
+  builtins.
 
 Unfilled optional slots arrive at the runtime as `cs_missing()` and are
 defaulted there, exactly like Python's `None`-sentinel conventions.
@@ -1393,6 +1410,42 @@ except ValueError as e:
 True False
 fvec length mismatch
 ```
+
+#### 5.11.10 Program arguments and environment: `args`, `env` (0.4.0)
+
+Two builtins read what the program was started with. They behave the same
+on Linux and Windows (§10). Like the network builtins (§5.11.8) they are
+call-target-only, take **no** named arguments
+(`builtin '<n>' does not take named arguments`) and have their arity checked
+at compile time. Unlike every other builtin they are **shadowable** (§3.5):
+a user binding named `args` or `env` wins, and the builtin is reached only
+by a call where no such binding is visible.
+
+- `args()` — **0 arguments** → a new `list` of `text`, one item per
+  argument given **after the program**: after the source file for
+  `cstar run` (`cstar run scan.cst 10.0.0.1 80` → `["10.0.0.1", "80"]`) and
+  after the executable for a program made by `cstar build`
+  (`./scan 10.0.0.1 80` → the same list). The program's own name is not
+  included (under `run` it would be a path in the cache). Arguments that
+  look like options (`-x`, `--help`) and empty arguments are passed through
+  as they are. With no arguments the list is empty. Every call returns a
+  new list, so changing it does not change what the next call returns. The
+  bytes of each argument are taken as `text` as they are, without UTF-8
+  validation (like `input()`, §5.11.2); on Windows they are the UTF-8 form
+  of the wide command line (§10).
+- `env(name[, default])` — **1 to 2 arguments** → the value of the
+  environment variable `name` as `text`, or `default` (`None` when omitted)
+  if the variable is not set. A variable that is set to the empty text
+  returns `""`, not the default. An empty `name`, or one that contains `=`
+  or a NUL character, is never a variable name: the call returns the
+  default. `default` may be any value and is returned as it is. The value's
+  bytes are taken as `text` as they are (like `args()`). The environment is
+  read-only: there is no builtin that sets or removes a variable. Runtime
+  type error: `env() expects text name, got <t>`.
+
+**Compile-time arity errors** (wording is exact, §9.2):
+`'args' expects 0 argument(s), got <n>`,
+`'env' expects 1 to 2 argument(s), got <n>`.
 
 ### 5.12 Classes, instances and attributes (2C)
 
@@ -1948,10 +2001,12 @@ Mutation of a collection during its own iteration remains undefined (2B).
   machinery (§3.5): `cannot assign to reserved name '<b>'`,
   `cannot use reserved name '<b>' as parameter`,
   `cannot declare function with reserved name '<b>'`, and a bare read is
-  `undefined variable '<b>'` — for all seventy-eight names of §5.11 (the
-  legacy fifteen, the forty-three parity builtins, the nine stubs, the
-  `eval`/`exec`/`compile` trio, the three network and the five vector
-  builtins).
+  `undefined variable '<b>'` — for all seventy-eight reserved names of
+  §5.11 (the legacy fifteen, the forty-three parity builtins, the nine
+  stubs, the `eval`/`exec`/`compile` trio, the three network and the five
+  vector builtins). The two shadowable builtins `args` and `env` are not
+  reserved (§3.5): binding them is allowed, and a call reaches the builtin
+  only when no binding of the name is visible.
 - **Cross-scope variable access (`0.2.1`, §4.1 `qual_ref`).** Outside
   ordinary name resolution, a `variable.<qualifier> <name>` atom names a
   binding in another scope directly:
@@ -2159,7 +2214,9 @@ The semantic pass **collects and reports every error**, then fails. Prefix:
 | `collect()` called with 1+ arguments | `'collect' expects 0 argument(s), got <n>` |
 | `input()` called with 2+ arguments | `'input' expects 0 to 1 argument(s), got <n>` |
 | `time()` / `clock()` called with 1+ arguments | `'time' expects 0 argument(s), got <n>` (message carries the actual builtin's name) |
-| named argument to one of the original fifteen builtins | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
+| `args()` called with 1+ arguments (no binding named `args` visible) | `'args' expects 0 argument(s), got <n>` (§5.11.10) |
+| `env()` called with 0 or 3+ arguments (no binding named `env` visible) | `'env' expects 1 to 2 argument(s), got <n>` (§5.11.10) |
+| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
 | Python-parity builtin called with too many positionals | `'round' expects at most 2 argument(s), got <n>` (§5.11.1) |
 | variadic Python-parity builtin (`map`/`zip`/`max`/`min`) with too few positionals | `'map' expects at least 2 argument(s), got <n>` (§5.11.1) |
 | fixed-slot Python-parity builtin missing a required slot | `slice() missing 1 required positional argument: 'start'` (comma-joined `'a', 'b'` above one; §5.11.1) |
@@ -2250,6 +2307,7 @@ name never appears in it.
 | `text.replace("", …)` | `empty pattern in replace()` |
 | non-`text` element passed to `text.join()` | `'text.join() expects text elements, got <t>'` |
 | `encode()` of a non-`text` value | `encode() expects text, got <t>` |
+| `env()` with a non-`text` name | `env() expects text name, got <t>` (TypeError, §5.11.10) |
 | `decode()` of a non-`bytes` value | `decode() expects bytes, got <t>` |
 | `decode()` of invalid UTF-8 | `invalid UTF-8 in decode()` |
 | `int()`/`float()` of unparseable text/bytes | `invalid literal for int(): '<s>'` / `invalid literal for float(): '<s>'` |
@@ -2347,9 +2405,12 @@ cstar --version | -v                    # prints: cstar 0.4.0-preview.1
   cached under a key that also covers that compiler (the size and mtime of
   its `clang` executable). The error for a missing compiler is unchanged.
 - **Arguments:** extra args after the file path are passed to the program as
-  `argv[1..]`. The generated program hands them to the runtime via
+  `argv[1..]`, unchanged — including ones that look like options. The
+  generated program hands them to the runtime via
   `cs_init(argc, argv, <source path as invoked>, cs_g_roots, N)` (§11.3);
-  no builtin reads them (none of the seventy-eight builtins takes `argv`).
+  the program reads them with `args()` (§5.11.10), which leaves out
+  `argv[0]`. A program made by `build` gets the arguments it is started
+  with in the same way.
 - Linux x86_64 and Windows x64 (Windows since the `0.4.0` previews).
 - **On Windows** (`cstar.exe`; since the `0.4.0` previews — everything above applies;
   the Windows SDK bundles its compiler — llvm-mingw's clang, trimmed to
@@ -2374,6 +2435,12 @@ cstar --version | -v                    # prints: cstar 0.4.0-preview.1
     and restored afterwards), `open()` takes UTF-8 paths, and files over
     2 GiB seek and tell correctly; programs are linked with an 8 MiB stack,
     like Linux's default;
+  - `args()` (§5.11.10) reads the wide (UTF-16) command line and returns
+    each argument in UTF-8, split by the same rules as the C runtime, so the
+    result does not depend on the console code page and matches Linux for
+    the same arguments. `env()` reads the wide environment and returns
+    UTF-8 too. Windows variable names are case-insensitive, so `env("path")`
+    finds `PATH`; on Linux the case matters;
   - the HTTP builtins (§5.11.8) use WinHTTP, which is part of Windows, so
     nothing extra is installed. Requests and responses are the same as on
     Linux:
@@ -2648,8 +2715,9 @@ cannot change results, and how it is validated. In brief:
   previews, §10). No other host/target is supported or tested.
 - **File I/O and HTTP only.** File I/O exists only through `open()` and
   the file methods (§5.11.3); network I/O is limited to the HTTP client
-  builtins (§5.11.8); there is no `argv` builtin,
-  and `print` is the only output outside files. Programs may span multiple
+  builtins (§5.11.8); the program's arguments and environment are
+  read-only (`args()`, `env()`, §5.11.10), and `print` is the only output
+  outside files. Programs may span multiple
   files (§14, since `0.3.0`), but the compiled result is still one
   standalone executable.
 - **Class system (2C scope, §13):** no inheritance or MRO, no user
