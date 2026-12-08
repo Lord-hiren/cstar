@@ -1,0 +1,9 @@
+# fixture for imp_args_builtin: a module that calls the args()/env() builtins, plus one whose parameter named env wins.
+home():
+    return env("CSTAR_SURELY_UNSET_08_02", "module default")
+
+argv():
+    return args()
+
+viaparam(env):
+    return env("p")

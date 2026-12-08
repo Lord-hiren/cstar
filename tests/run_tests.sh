@@ -9,7 +9,7 @@
 #   * <name>.err  (optional) — every line must appear as a substring of
 #     stderr; when absent, stderr must be empty;
 #   * <name>.exit (optional) — expected exit code, default 0.
-# Plus fifteen CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus sixteen CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the legacy `.pen`/`.pent`
 # extensions, caching with no `sha256sum` on PATH (no_sha256sum), strict and
@@ -17,8 +17,9 @@
 # default entry, CSTAR_PATH / legacy PENTEST_PATH, the in-place text append
 # in the generated C (text_build_grow), a run that cannot cache leaving
 # nothing in $TMPDIR (cacheless_cleanup), the built-in SHA-256 against
-# its test vectors and `sha256sum` (sha256_builtin), and the HTTP builtins
-# against a local echo server (http_local; needs python3).
+# its test vectors and `sha256sum` (sha256_builtin), the HTTP builtins
+# against a local echo server (http_local; needs python3), and args()/env()
+# with real arguments and variables through run and build (argenv).
 
 set -u
 
@@ -541,6 +542,38 @@ if [ -n "$detail" ]; then
   report_fail "$n" "http_local" "$detail"
 else
   report_pass "$n" "http_local"
+fi
+
+# Extra check (p): argenv — args() and env() with real program arguments and
+# environment variables (SPEC §5.11.10). tests/argenv/probe.cst must print
+# exactly tests/argenv/expected.out — the file tests/run_tests_windows.sh
+# holds cstar.exe to — through `run` and through a `build` executable. The
+# arguments include a space, an empty one, option-like ones and non-ASCII;
+# the variables a non-ASCII value and an empty value.
+n=$((n + 1))
+detail=""
+argenv_args=(a "b c" "" -x --help "héllo")
+CSTAR_T1="héllo wörld" CSTAR_T2="" \
+  "$cstar" run tests/argenv/probe.cst "${argenv_args[@]}" \
+  >"$work/argenv.run" 2>"$work/argenv.err"
+rc=$?
+[ "$rc" -eq 0 ] || detail+="  run: exit $rc: $(head -n 3 "$work/argenv.err")"$'\n'
+if ! cmp -s tests/argenv/expected.out "$work/argenv.run"; then
+  detail+="  run: output differs from tests/argenv/expected.out:"$'\n'
+  detail+="$(diff -u tests/argenv/expected.out "$work/argenv.run" | head -n 20 | sed 's/^/    /')"$'\n'
+fi
+if "$cstar" build tests/argenv/probe.cst -o "$work/argenv_probe" 2>"$work/argenv.berr"; then
+  CSTAR_T1="héllo wörld" CSTAR_T2="" \
+    "$work/argenv_probe" "${argenv_args[@]}" >"$work/argenv.built" 2>&1
+  cmp -s tests/argenv/expected.out "$work/argenv.built" ||
+    detail+="  build: the executable's output differs from tests/argenv/expected.out"$'\n'
+else
+  detail+="  build failed: $(head -n 3 "$work/argenv.berr")"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "argenv" "$detail"
+else
+  report_pass "$n" "argenv"
 fi
 
 echo "passed: $pass failed: $fail"

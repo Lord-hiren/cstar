@@ -107,6 +107,21 @@ inline bool py_builtin_unavailable(const std::string& n) {
   return n == "eval" || n == "exec" || n == "compile";
 }
 
+// The shadowable builtins (SPEC §3.5, §5.11.10): builtins that are NOT
+// reserved — any user binding of the name wins, and only a call with no
+// binding visible reaches the builtin. `args` is the conventional `*args`
+// parameter name, so reserving it would break ordinary programs. They are
+// hand-checked in semantic (like http_get), not part of the table above.
+inline bool is_shadowable_builtin_name(const std::string& n) {
+  return n == "args" || n == "env";
+}
+
+// The linker (modules.cpp) renames an imported module's builtin call
+// `env(…)` to `__csb_env(…)` so the entry's own `env`, which flattening puts
+// next to it unmangled, cannot capture it (SPEC §14.3). Semantic maps the
+// marker back to the builtin.
+inline constexpr const char* kBuiltinMarker = "__csb_";
+
 // Every reserved NEW name: table entries + stubs + the unavailable trio
 // (call-only, cannot be assigned — same treatment as `print`, SPEC §8).
 inline bool py_builtin_reserved(const std::string& n) {

@@ -12,7 +12,8 @@
 # run path: a cache hit with the compiler gone, a cache-less run that leaves
 # %TEMP% empty, `build` + the .exe run directly, an uncaught error's exit code,
 # a %TEMP% path with non-ASCII characters, the HTTP builtins (WinHTTP) against
-# the local echo server of run_tests.sh's http_local check, and the missing-
+# the local echo server of run_tests.sh's http_local check, args()/env() with
+# non-ASCII arguments and variables (the argenv check), and the missing-
 # compiler message; and, for information, a throw/catch timing next to Linux.
 #
 # The C compiler is the SDK's own (build-win/sdk/toolchain: llvm-mingw's clang,
@@ -268,6 +269,31 @@ else
   d+="  python3 not found"$'\n'
 fi
 e2e http_local_winhttp "$d"
+
+# args()/env() (SPEC §5.11.10, §10): the argenv check of run_tests.sh through
+# cstar.exe run and a built .exe — the arguments come from the wide command
+# line and the values from the wide environment, as UTF-8, so the output is
+# the same tests/argenv/expected.out as Linux. The variables reach Windows
+# through WSLENV.
+d=""
+argenv_args=(a "b c" "" -x --help "héllo")
+CSTAR_T1="héllo wörld" CSTAR_T2="" WSLENV="$WSLENV:CSTAR_T1:CSTAR_T2" \
+  win_cstar "$run_root/cache" "$run_root/tmp" run tests/argenv/probe.cst \
+  "${argenv_args[@]}" >"$w/argenv.run" 2>"$w/argenv.err"
+rc=$?
+[ "$rc" -eq 0 ] || d+="  run: exit $rc: $(head -n 3 "$w/argenv.err")"$'\n'
+cmp -s tests/argenv/expected.out "$w/argenv.run" ||
+  d+="$(diff -u tests/argenv/expected.out "$w/argenv.run" | head -n 20 | sed 's/^/    /')"$'\n'
+win_cstar "$run_root/cache" "$run_root/tmp" build tests/argenv/probe.cst \
+  -o "$rw/argenv.exe" >/dev/null 2>"$w/argenv.berr" ||
+  d+="  build failed: $(head -n 3 "$w/argenv.berr")"$'\n'
+if [ -f "$w/argenv.exe" ]; then
+  CSTAR_T1="héllo wörld" CSTAR_T2="" WSLENV="$WSLENV:CSTAR_T1:CSTAR_T2" \
+    "$w/argenv.exe" "${argenv_args[@]}" >"$w/argenv.built" 2>&1
+  cmp -s tests/argenv/expected.out "$w/argenv.built" ||
+    d+="  argenv.exe output differs from tests/argenv/expected.out"$'\n'
+fi
+e2e argenv_utf8 "$d"
 
 echo "end-to-end: $e2e_pass passed, $e2e_fail failed"
 

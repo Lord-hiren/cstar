@@ -833,6 +833,11 @@ cs_value cs_builtin_http(cs_value url, cs_value body, cs_value headers,
 cs_value cs_builtin_http_get(cs_value url, cs_value headers, int line);
 /* url_encode(text): percent-encode for query strings / form bodies. */
 cs_value cs_builtin_url_encode(cs_value text, int line);
+/* SPEC §5.11.10: args() → a new list of the arguments after the program;
+ * env(name, default) → the variable's text or `default` (CS_MISSING →
+ * None) when unset; a non-text name → TypeError. */
+cs_value cs_builtin_args(int line);
+cs_value cs_builtin_env(cs_value name, cs_value dflt, int line);
 cs_value cs_builtin_zip(const cs_value* pos, size_t npos, int line);
 
 /* Attribute deletion (SPEC §5.11.5 delattr): removes a dynamic instance

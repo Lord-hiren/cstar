@@ -1,0 +1,17 @@
+# imp: a module's args()/env() calls stay the builtins even when the entry declares its own env/args (SPEC §3.5, §14.3).
+import lib.envuse as eu
+
+env(x):
+    return "entry env " + x
+
+args():
+    return ["entry args"]
+
+shout(x):
+    return x + "!"
+
+print(eu.home())
+print(eu.argv())
+print(eu.viaparam(shout))
+print(env("q"))
+print(args())

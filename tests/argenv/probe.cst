@@ -1,0 +1,13 @@
+# argenv probe (SPEC §5.11.10): prints what args() and env() see. Both test
+# harnesses run it with the same arguments and variables and compare the
+# output with tests/argenv/expected.out byte for byte (run and build forms).
+a = args()
+print(a)
+print(len(a))
+for x in a:
+    print(repr(x), len(x))
+print(repr(env("CSTAR_T1")))
+print(repr(env("CSTAR_T2")))
+print(env("CSTAR_UNSET"))
+print(env("CSTAR_UNSET", "dflt"))
+print(env("CSTAR_T1", "dflt"))

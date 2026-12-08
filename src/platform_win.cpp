@@ -718,11 +718,12 @@ void delete_with_retry(const std::wstring& path) {
 }  // namespace
 
 // The runtime's Windows layer needs WinHTTP (a system DLL) for the HTTP
-// builtins, besides the libraries the MinGW driver links by default; no
-// libcurl (SPEC §10). An 8 MiB stack, like Linux's default.
+// builtins and shell32 for CommandLineToArgvW (args(), SPEC §5.11.10 — the
+// MinGW driver links it by default, named here so nothing depends on that);
+// no libcurl (SPEC §10). An 8 MiB stack, like Linux's default.
 const std::vector<std::string>& program_link_args() {
   static const std::vector<std::string> args = {"-Wl,--stack,8388608",
-                                                "-lwinhttp"};
+                                                "-lwinhttp", "-lshell32"};
   return args;
 }
 

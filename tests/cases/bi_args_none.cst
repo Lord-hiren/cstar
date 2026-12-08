@@ -1,0 +1,7 @@
+# bi: args() with no program arguments is [], and each call returns a new list (SPEC §5.11.10).
+a = args()
+print(a, len(a), type(a))
+a.append("x")
+print(a)
+print(args())
+print(args() is args())

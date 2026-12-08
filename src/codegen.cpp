@@ -1807,6 +1807,14 @@ std::string Emitter::builtin_call_text(const Expr& e,
     return "cs_builtin_http_get(" + a[0] + ", " + hdr + ", " + ln + ")";
   }
   if (n == "url_encode") return "cs_builtin_url_encode(" + a[0] + ", " + ln + ")";
+  /* SPEC §5.11.10: program arguments and environment (shadowable names). */
+  if (n == "args") return "cs_builtin_args(" + ln + ")";
+  if (n == "env") {
+    if (a.empty() || a.size() > 2)
+      fail("'env' expects 1 to 2 argument(s), got " + std::to_string(a.size()));
+    std::string dflt = (a.size() == 2) ? a[1] : "cs_missing()";
+    return "cs_builtin_env(" + a[0] + ", " + dflt + ", " + ln + ")";
+  }
   /* SIMD vector constructors and the inner product (fvec/ivec). */
   if (n == "fvec") return "cs_builtin_fvec(" + a[0] + ", " + ln + ")";
   if (n == "ivec") return "cs_builtin_ivec(" + a[0] + ", " + ln + ")";

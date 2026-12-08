@@ -1,0 +1,4 @@
+# rt: calling a shadowing non-function named args is the ordinary not-callable error, not the builtin (SPEC §3.5).
+args = [1, 2]
+print(len(args))
+print(args())

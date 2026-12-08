@@ -19,6 +19,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h> /* CommandLineToArgvW: args() (SPEC §5.11.10) */
 #include <winhttp.h>
 
 #include <fcntl.h>
@@ -34,12 +35,60 @@ static void cs_win_restore_cp(void) {
   if (cs_win_saved_cp != 0) SetConsoleOutputCP(cs_win_saved_cp);
 }
 
+/* UTF-16 -> UTF-8 (malloc'd, NUL-terminated, length in *len); NULL when
+ * out of memory. */
+static char* cs_win_narrow(const wchar_t* w, size_t wn, size_t* len) {
+  int n = 0;
+  char* s;
+  if (wn > 0u)
+    n = WideCharToMultiByte(CP_UTF8, 0, w, (int)wn, NULL, 0, NULL, NULL);
+  s = (char*)malloc((size_t)n + 1u);
+  if (s == NULL) return NULL;
+  if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w, (int)wn, s, n, NULL, NULL);
+  s[n] = '\0';
+  if (len != NULL) *len = (size_t)n;
+  return s;
+}
+
+/* args() (SPEC §5.11.10, §10): the narrow argv main() received is in the
+ * ANSI code page and loses characters, so the arguments are read again from
+ * the wide command line — split by CommandLineToArgvW, as the driver splits
+ * its own (platform_win.cpp init_process) and as its append_quoted expects —
+ * and stored as UTF-8 in place of argv. The strings live until exit. If any
+ * step fails, the narrow argv stays. */
+static void cs_win_utf8_argv(void) {
+  int n = 0, i;
+  LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &n);
+  char** out;
+  if (wargv == NULL) return;
+  out = (char**)malloc(((size_t)n + 1u) * sizeof(char*));
+  if (out == NULL) {
+    LocalFree(wargv);
+    return;
+  }
+  for (i = 0; i < n; i++) {
+    out[i] = cs_win_narrow(wargv[i], wcslen(wargv[i]), NULL);
+    if (out[i] == NULL) {
+      while (i > 0) free(out[--i]);
+      free(out);
+      LocalFree(wargv);
+      return;
+    }
+  }
+  out[n] = NULL;
+  LocalFree(wargv);
+  cs_state_argc = n;
+  cs_state_argv = out;
+}
+
 /* Binary std streams, so the program's bytes pass unchanged in both
  * directions; and a UTF-8 console code page while the program runs (print
  * writes UTF-8), restored at exit. cs_init calls this before it registers
- * the output flush, so at exit the flush runs first, then the restore. */
+ * the output flush, so at exit the flush runs first, then the restore. The
+ * stored arguments become UTF-8 (cs_win_utf8_argv). */
 static void cs_os_init(void) {
   UINT cp;
+  cs_win_utf8_argv();
   _setmode(0, _O_BINARY);
   _setmode(1, _O_BINARY);
   _setmode(2, _O_BINARY);
@@ -451,4 +500,43 @@ done:
   free(resp.p);
   cs_buf_end(&rb, line);
   return cs_text_from_buf(&rb, line);
+}
+
+/* ---- environment (env(), SPEC §5.11.10) -------------------------------- */
+
+/* The variable from the wide environment, as UTF-8 — names are matched the
+ * Windows way, without regard to case. GetEnvironmentVariableW returns 0
+ * both for an unset variable and for an empty value; GetLastError tells
+ * them apart. The value may change size between the two calls, so retry. */
+static char* cs_os_getenv(const char* name, size_t* len) {
+  wchar_t* wname = cs_win_widen(name);
+  wchar_t* buf = NULL;
+  DWORD cap = 0, got;
+  char* out;
+  if (wname == NULL) return NULL;
+  for (;;) {
+    SetLastError(ERROR_SUCCESS);
+    got = GetEnvironmentVariableW(wname, buf, cap);
+    if (got == 0) {
+      if (GetLastError() == ERROR_ENVVAR_NOT_FOUND) {
+        free(buf);
+        free(wname);
+        return NULL;
+      }
+      break; /* set, and empty */
+    }
+    if (got < cap) break; /* fitted: got is the length without the NUL */
+    free(buf);
+    cap = got; /* got is the size needed, NUL included */
+    buf = (wchar_t*)malloc((size_t)cap * sizeof(wchar_t));
+    if (buf == NULL) {
+      free(wname);
+      cs_runtime_error(0, "out of memory");
+    }
+  }
+  out = cs_win_narrow(buf != NULL ? buf : L"", got, len);
+  free(buf);
+  free(wname);
+  if (out == NULL) cs_runtime_error(0, "out of memory");
+  return out;
 }

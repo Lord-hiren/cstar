@@ -1,0 +1,2 @@
+# err: args() takes no arguments (SPEC §5.11.10, §9.2).
+print(args(1))

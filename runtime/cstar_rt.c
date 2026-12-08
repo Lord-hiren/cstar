@@ -58,6 +58,10 @@ static int cs_os_getc_unlocked(FILE* f); /* single-threaded getc */
 /* Lane buffers: 64-byte aligned, released only with cs_os_aligned_free. */
 static void* cs_os_aligned_alloc(size_t align, size_t sz);
 static void cs_os_aligned_free(void* p);
+/* env() (SPEC §5.11.10): the value of the variable `name` (UTF-8, NUL-free,
+ * no '=') as a malloc'd UTF-8 string with its length in *len, or NULL when
+ * the variable is not set. The caller frees it. */
+static char* cs_os_getenv(const char* name, size_t* len);
 
 #ifndef _WIN32
 static void cs_os_init(void) {}
@@ -115,6 +119,17 @@ static void* cs_os_aligned_alloc(size_t align, size_t sz) {
 }
 
 static void cs_os_aligned_free(void* p) { free(p); }
+
+static char* cs_os_getenv(const char* name, size_t* len) {
+  const char* v = getenv(name);
+  char* out;
+  if (v == NULL) return NULL;
+  *len = strlen(v);
+  out = (char*)malloc(*len + 1u);
+  if (out == NULL) cs_runtime_error(0, "out of memory");
+  memcpy(out, v, *len + 1u);
+  return out;
+}
 #endif
 
 /* ---- process state --------------------------------------------------- */
@@ -8702,6 +8717,55 @@ cs_value cs_builtin_http_get(cs_value url, cs_value headers, int line) {
 /* ---- url_encode(text): percent-encoding for query strings / form bodies --
  * Unreserved (kept literal): A-Z a-z 0-9 and '-' '_' '.' '~'. Every other
  * byte of the UTF-8 text becomes %XX (uppercase hex). */
+/* SPEC §5.11.10 args(): a new list of the arguments after the program
+ * (argv[1..]; argv[0] — under `run` a cache path — is left out). Each
+ * text is protected until the list holds it. */
+cs_value cs_builtin_args(int line) {
+  int n = cs_arg_count() > 1 ? cs_arg_count() - 1 : 0;
+  cs_value* items;
+  cs_value lst;
+  int i;
+  if (n == 0) return cs_list_new();
+  items = (cs_value*)malloc((size_t)n * sizeof(cs_value));
+  if (items == NULL) cs_runtime_error(line, "out of memory");
+  for (i = 0; i < n; i++) {
+    const char* a = cs_arg(i + 1);
+    items[i] = cs_text_copy(a, strlen(a), line);
+    cs_gc_protect(&items[i], 1u);
+  }
+  lst = cs_list_of(items, (size_t)n);
+  cs_gc_unprotect((size_t)n);
+  free(items);
+  return lst;
+}
+
+/* SPEC §5.11.10 env(name[, default]): the variable's value as text, or the
+ * default (None when omitted) when it is not set. A name that can't be a
+ * variable — empty, or with '=' or a NUL inside — gives the default. */
+cs_value cs_builtin_env(cs_value name, cs_value dflt, int line) {
+  char* nm;
+  char* v;
+  size_t len = 0;
+  cs_value out;
+  if (dflt.tag == CS_MISSING) dflt = cs_none();
+  if (name.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "env() expects text name, got %s",
+                        cs_type_name(name));
+  if (name.as.s.len == 0u || memchr(name.as.s.p, '=', name.as.s.len) != NULL ||
+      memchr(name.as.s.p, '\0', name.as.s.len) != NULL)
+    return dflt;
+  nm = (char*)malloc(name.as.s.len + 1u); /* a NUL-terminated copy */
+  if (nm == NULL) cs_runtime_error(line, "out of memory");
+  memcpy(nm, name.as.s.p, name.as.s.len);
+  nm[name.as.s.len] = '\0';
+  v = cs_os_getenv(nm, &len);
+  free(nm);
+  if (v == NULL) return dflt;
+  out = cs_text_copy(v, len, line);
+  free(v);
+  return out;
+}
+
 cs_value cs_builtin_url_encode(cs_value text, int line) {
   cs_buf b;
   size_t i;

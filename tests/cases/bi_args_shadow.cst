@@ -1,0 +1,44 @@
+# bi: a binding named args/env shadows the builtin; calls with no binding reach it (SPEC §3.5, §5.11.10).
+from lib.envlib import env
+
+count(*args):
+    return len(args)
+
+first(args):
+    return args[0]
+
+call_args(args):
+    return args()
+
+outer():
+    args = [7, 8]
+    inner():
+        return args
+    return inner()
+
+loop():
+    out = []
+    for args in [1, 2]:
+        out.append(args)
+    return out
+
+nested_env():
+    env(x):
+        return "nested " + x
+    return env("y")
+
+tag():
+    return "tag called"
+
+uses_builtin():
+    return args()
+
+print(count(1, 2, 3))
+print(first(["p", "q"]))
+print(call_args(tag))
+print(outer())
+print(loop())
+print(nested_env())
+print(env("imported"))
+print(uses_builtin())
+print(args())

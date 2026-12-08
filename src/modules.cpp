@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "builtins.h"  // shadowable builtins (SPEC §3.5)
 #include "frontend.h"
 #include "platform.h"
 
@@ -814,7 +815,8 @@ class Linker {
         for (ExprPtr& a : e.elems)
           if (a) rename_expr(*a, scope, maps);
         return;
-      case ExprKind::Call:
+      case ExprKind::Call: {
+        const std::string orig = e.callee;
         if (e.callee_expr) rename_expr(*e.callee_expr, scope, maps);
         if (e.callee_expr != nullptr &&
             e.callee_expr->kind == ExprKind::Var) {
@@ -822,9 +824,21 @@ class Linker {
         } else if (!e.callee.empty()) {
           e.callee = rename_read(e.callee, scope, maps);
         }
+        // SPEC §3.5/§14.3: in an imported module, a call to a shadowable
+        // builtin (args/env) that no binding of THIS module names is the
+        // builtin. Flattening puts the module next to the entry's names,
+        // which are not mangled, so an entry `env` would capture the call;
+        // the marker keeps it the builtin (semantic maps it back).
+        if (maps.own != nullptr && is_shadowable_builtin_name(orig) &&
+            e.callee == orig && !scope.has_local(orig)) {
+          e.callee = kBuiltinMarker + orig;
+          if (e.callee_expr != nullptr && e.callee_expr->kind == ExprKind::Var)
+            e.callee_expr->name = e.callee;
+        }
         for (ExprPtr& a : e.args)
           if (a) rename_expr(*a, scope, maps);
         return;
+      }
       default:
         break;
     }

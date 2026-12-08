@@ -1,0 +1,3 @@
+# fixture for bi_args_shadow: a module function named env (an import shadows the builtin).
+env(x):
+    return "lib env " + x

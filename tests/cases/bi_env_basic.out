@@ -1,0 +1,11 @@
+None
+dflt
+42
+[1, 2]
+empty name
+has =
+has = after a real name
+text
+True
+TypeError: env() expects text name, got int
+TypeError: env() expects text name, got None

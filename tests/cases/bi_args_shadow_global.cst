@@ -1,0 +1,18 @@
+# bi: a global variable or a top-level function named args/env wins over the builtin, even when declared later (SPEC §3.5).
+show():
+    return env("HOME")
+
+pick():
+    return env["HOME"]
+
+print(args())
+
+env = {"HOME": "/nowhere"}
+print(pick())
+try:
+    print(show())
+except TypeError as e:
+    print("TypeError:", e.message)
+
+args():
+    return ["mine"]

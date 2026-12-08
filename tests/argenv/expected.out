@@ -1,0 +1,13 @@
+[a, b c, , -x, --help, héllo]
+6
+'a' 1
+'b c' 3
+'' 0
+'-x' 2
+'--help' 6
+'héllo' 5
+'héllo wörld'
+''
+None
+dflt
+héllo wörld

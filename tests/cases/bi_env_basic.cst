@@ -1,0 +1,18 @@
+# bi: env(name[, default]) — unset → None or the default, names that can't be variables, the TypeError (SPEC §5.11.10).
+print(env("CSTAR_SURELY_UNSET_08_02"))
+print(env("CSTAR_SURELY_UNSET_08_02", "dflt"))
+print(env("CSTAR_SURELY_UNSET_08_02", 42))
+print(env("CSTAR_SURELY_UNSET_08_02", [1, 2]))
+print(env("", "empty name"))
+print(env("A=B", "has ="))
+print(env("PATH=x", "has = after a real name"))
+print(type(env("PATH")))
+print(len(env("PATH")) > 0)
+try:
+    env(5)
+except TypeError as e:
+    print("TypeError:", e.message)
+try:
+    env(None, "d")
+except TypeError as e:
+    print("TypeError:", e.message)

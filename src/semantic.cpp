@@ -1384,6 +1384,19 @@ class Checker {
       resolve_builtin_call(e, sc);
       return;
     }
+    if (n.rfind(kBuiltinMarker, 0) == 0) {
+      // An imported module's args/env call with no binding in that module
+      // (modules.cpp marks it, SPEC §3.5/§14.3): the builtin, whatever the
+      // entry binds. The original name returns for codegen and messages.
+      const std::string orig = n.substr(std::strlen(kBuiltinMarker));
+      if (is_shadowable_builtin_name(orig)) {
+        e.callee = orig;
+        if (e.callee_expr && e.callee_expr->kind == ExprKind::Var)
+          e.callee_expr->name = orig;
+        resolve_builtin_call(e, sc);
+        return;
+      }
+    }
     FuncDecl* target = nullptr;
     bool dynamic = false;  // callee is a variable holding a function value
     if (sc) {
@@ -1415,6 +1428,10 @@ class Checker {
         target = itf->second;
       } else if (globals_.count(n)) {
         dynamic = true;  // global variable (may hold a function value)
+      } else if (is_shadowable_builtin_name(n)) {
+        // SPEC §3.5: no binding of args/env is visible — the builtin.
+        resolve_builtin_call(e, sc);
+        return;
       } else {
         error(e.loc, "undefined function '" + n + "'");
         for (auto& arg : e.args)
@@ -1561,6 +1578,14 @@ class Checker {
     } else if (n == "http_get") {
       if (argc < 1 || argc > 2)
         error(e.loc, "'http_get' expects 1 to 2 argument(s), got " +
+                         std::to_string(argc));
+    } else if (n == "args") {
+      if (argc != 0)
+        error(e.loc, "'args' expects 0 argument(s), got " +
+                         std::to_string(argc));
+    } else if (n == "env") {
+      if (argc < 1 || argc > 2)
+        error(e.loc, "'env' expects 1 to 2 argument(s), got " +
                          std::to_string(argc));
     } else if (n == "url_encode") {
       if (argc != 1)
