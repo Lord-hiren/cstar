@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0-preview.1 on the development branch (`cstar --version`; packages built, not yet published). Last release: 0.3.0, 2026-11-13, tag `v0.3.0` on GitHub |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–8 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (Windows side not yet run). Next: cross-platform tests and CI (Phase 9) |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–8 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes). Next: cross-platform tests and CI (Phase 9) |
 | Last Updated | 2026-12-08 |
 
 ## Requirements
@@ -147,7 +147,7 @@ and Linux, with servers, packages and low-level memory access built in.
 
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
-| Test suite | 100% green on Linux and Windows | Linux 403/403 (387 cases + 16 checks), editor 1384/1384, docs 336 links + 55 samples (2026-12-08; earlier: 384/384 in a fresh clone, 2026-12-07). Windows: 377/377 at 08-01; the 08-02 cases and the `argenv_utf8` check not yet run (no Windows on the 08-02 machine). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. Windows CI is Phase 9 | On track |
+| Test suite | 100% green on Linux and Windows | Linux 403/403 (387 cases + 16 checks), editor 1384/1384, docs 336 links + 55 samples (2026-12-08; earlier: 384/384 in a fresh clone, 2026-12-07). Windows: 387/387 cases + 8/8 end-to-end incl. `argenv_utf8` and HTTP (`make test-windows`, 2026-12-08). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. Windows CI is Phase 9 | On track |
 | Open known issues | 0 | 0 (#7–#10 closed in Phase 3) | Met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |

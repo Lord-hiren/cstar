@@ -77,7 +77,8 @@ installed on Windows itself.
    such as `/mnt/c/...` means nothing to a Windows program. Environment
    variables reach it only when listed in `WSLENV`: a list such as `PATH`
    with `/l`, a single path with `/p`, which translate `/mnt/c/...` to
-   `C:\...`. A `.bat` file run with
+   `C:\...`. A variable whose value is empty is dropped: `X=""` does not
+   reach Windows at all. A `.bat` file run with
    `/mnt/c/Windows/System32/cmd.exe /c <its Windows path>` also works.
 
 What works so far:
@@ -189,6 +190,11 @@ the Windows run path:
 - the HTTP builtins, through WinHTTP, against the `http_local` check's echo
   server (running in WSL, reachable from Windows at `127.0.0.1`). The output
   must equal the same `tests/http/expected.out` as on Linux.
+- `args()` and `env()`, through `cstar.exe run` and a built `.exe` (the
+  `argenv_utf8` check). The output must equal `tests/argenv/expected.out`, as
+  on Linux. `tests/argenv/run_windows.ps1` sets the variables inside Windows,
+  one of them empty, and passes a raw command line, because WSL would drop the
+  empty variable.
 
 Finally it prints an in-program throw/catch timing next to Linux, for
 information. The run takes well under a minute. The cache and `%TEMP%` are

@@ -18,8 +18,8 @@ See: .paul/PROJECT.md (updated 2026-12-08 — after Phase 8)
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
 Phase: 9 of 10 — 5th of 6 in v0.4 (Cross-platform tests and CI) — Not started
 Plan: Not started
-Status: Ready to plan (first: verify 08-02 on Windows — see Blockers/Concerns)
-Last activity: 2026-12-08 — Phase 8 complete (08-02 UNIFY: args()/env(); Linux 403/0, Windows not yet run)
+Status: Ready to plan Phase 9 (08-02 verified on Windows)
+Last activity: 2026-12-08 — 08-02 verified on Windows (WSL machine): make windows/sdk warning-free; make test-windows 387/387 + 8/8, argenv_utf8 after a harness fix (WSLENV drops empty variables)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-08 (your request: pull main, test the Windows build): 08-02 verified on Windows — make windows/sdk warning-free, 387/387 cases; natively (raw command line, variables set in Windows) args()/env() output is byte-identical to tests/argenv/expected.out for `run`, a built .exe and cmd.exe. argenv_utf8 failed only because WSLENV drops empty variables; `tests/argenv/run_windows.ps1` now sets the probe's variables inside Windows → 8/8 | Phase 8 | AC-5 of 08-02 verified; the Windows argenv check tests the real Windows path |
 | 2026-12-08 (your request): push everything — phase-5 … phase-8 branches pushed to GitHub; `main` kept at 0.3.0 (your choice) until 0.4.0 or a published preview; `backup/*` stay local | Phase 8 | CI runs on the pushed phase-* branches; the GitHub front page still shows 0.3.0 |
 | 2026-12-08 (your request, after Phase 8): merge to main — local `main` fast-forwarded to the phase-8 branch (Phases 5–8, 45 commits), no merge commit; supersedes "keep main at 0.3.0"; pushing stays a separate decision | Phase 8 | `main` = 0.4.0-preview.1 development line incl. args/env (Windows half not yet run) |
 | 2026-12-08 (08-02 apply, your approval): this session runs on a plain Ubuntu 24.04 machine (no WSL, no Windows): clang 18 + libcurl dev installed with apt; the Windows code (UTF-16 argv/env in cstar_rt_win.c, -lshell32) and the Windows harness check are written but not compiled or run here — `make windows` / `make test-windows` stay open for the WSL machine | Phase 8 | AC-5 unverified until a Windows run |
@@ -94,10 +95,6 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Blockers/Concerns
 
-- **Phase 8 (08-02) Windows half unverified:** `runtime/cstar_rt_win.c` (UTF-8 argv via `CommandLineToArgvW`,
-  `cs_os_getenv` via `GetEnvironmentVariableW`), `-lshell32` and the `argenv_utf8` check were written on a machine
-  with no Windows and never compiled. On the WSL machine: `make windows && make test-windows`. If only the
-  empty `CSTAR_T2` line differs, WSLENV is dropping empty variables (a harness fix).
 - The `0.4.0-preview.1` packages in `dist/` predate Phase 8 (BOM/UTF-16 sources, args/env).
 - Publishing the preview is your decision: `dist/` (git-ignored) holds the setup, zip, `.deb`, `.tar.gz` and
   `SHA256SUMS` built from `98302e4`. Publishing means pushing the branch(es), tagging `v0.4.0-preview.1`, and a
@@ -110,12 +107,11 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-8-program-arguments (from phase-7-bundled-compiler ff555fc; pushed 2026-12-08 up to a1c5bb4 — the 08-02 commits are local only, not pushed); Phase 8 complete
-main (local): fast-forwarded to phase-8-program-arguments after Phase 8 (your request, 2026-12-08); GitHub main still 869de6e until pushed
+Branch: main — the development line since Phase 8. On GitHub 755837f (08-02 and the Phase 8 transition, pushed 2026-12-08); locally ahead by the Windows verification commit (not pushed)
+phase-8-program-arguments: from phase-7-bundled-compiler ff555fc; on GitHub at a1c5bb4 (08-01); the 08-02 commits reached GitHub through main
 phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete; pushed 2026-12-08 (ff555fc)
 phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete; pushed 2026-12-08 (ff0c682)
 phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete; pushed 2026-12-08 (e10a019)
-main: 869de6e, local and GitHub — kept at the 0.3.0 release + your install guide (your choice 2026-12-08); fast-forward at 0.4.0 or a published preview
 Pushed branches: main, phase-1-dev-environment … phase-8-program-arguments (backup/* stay local, never pushed)
 Tag: v0.3.0 (annotated) → d31f120, on GitHub; CI run 43374607457 on main: success
 Feature branches merged: phases 1–4 reach main by fast-forward (no merge commits)
@@ -123,8 +119,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-08
-Stopped at: Phase 8 complete (08-02 loop closed, SUMMARY written)
-Next action: verify 08-02 on the WSL machine (make windows && make test-windows), then /paul:plan for Phase 9
+Stopped at: Phase 8 complete and verified on Windows (main pulled from GitHub; the argenv_utf8 harness fix committed locally)
+Next action: /paul:plan for Phase 9 (cross-platform tests and CI); pushing the verification commit is your call
 Resume file: .paul/phases/08-program-arguments/08-02-SUMMARY.md
 
 ---

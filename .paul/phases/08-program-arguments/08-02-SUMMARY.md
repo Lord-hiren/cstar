@@ -63,7 +63,7 @@ about: "cstar"
 | AC-2: env() reads a variable or falls back to a default | Pass | `argenv`: a non-ASCII value, an empty value → `''`, unset → `None`/default. `bi_env_basic`: empty name, names with `=`, any default value, both TypeErrors |
 | AC-3: Compile-time shapes | Pass | `err_bi_args_arity`, `err_bi_env_arity` (0 and 3 arguments), `err_bi_env_named`, `err_bi_args_read` (undefined variable) |
 | AC-4: A user binding shadows the builtin | Pass | `bi_args_shadow` covers `*args`, a parameter, an enclosing local, a loop variable, a nested function, an import, and the builtin beside them. `bi_args_shadow_global` covers a global and a later top-level function. `rt_args_shadow_call` covers a non-function binding. `imp_args_builtin` covers a module's own calls. `fn_varargs` and `call_shapes_extra` pass unchanged |
-| AC-5: Windows gives the same bytes as Linux | **Not verified** | Code written: `cs_win_utf8_argv`, `cs_os_getenv` (Windows), `-lshell32`, and the `argenv_utf8` end-to-end check in `run_tests_windows.sh`. This machine has no Windows or WSL and no llvm-mingw, so neither `make windows` nor `make test-windows` ran. Open item for the WSL machine |
+| AC-5: Windows gives the same bytes as Linux | ✅ Pass (verified 2026-12-08 on the WSL machine, after a harness fix; see the addendum). At the time of writing: **Not verified** | Code written: `cs_win_utf8_argv`, `cs_os_getenv` (Windows), `-lshell32`, and the `argenv_utf8` end-to-end check in `run_tests_windows.sh`. This machine has no Windows or WSL and no llvm-mingw, so neither `make windows` nor `make test-windows` ran. Open item for the WSL machine |
 | AC-6: Every gate passes; the surfaces agree | Pass (Linux) | After a clean rebuild: warning-free `make`, `make test` 403/0, smoke 1384/0, `check_docs` 336 links + 55 samples. SPEC, guides, CHANGELOG and editor say 80 builtins. `make test-windows`: see AC-5 |
 
 ## Accomplishments
@@ -179,6 +179,22 @@ about: "cstar"
 **Blockers:**
 - None for planning Phase 9. A Windows run should come first, though: Phase 9 makes the Windows suite a CI gate.
 
+## Addendum: Windows verification (2026-12-08, WSL machine)
+
+AC-5 was checked after pulling `main` (`755837f`) on the WSL machine. It now **passes**.
+
+| Check | Result |
+|---|---|
+| `make windows`, `make sdk` | warning-free; `cstar.exe --version` = `cstar 0.4.0-preview.1` |
+| `make test-windows` | 387/387 cases. End-to-end 7/8 at first: `argenv_utf8` failed only on the empty `CSTAR_T2` line (`None` instead of `''`) |
+| WSL interop | `CSTAR_T2="" WSLENV=CSTAR_T2 cmd.exe /c set CSTAR` shows no `CSTAR_T2`: WSLENV drops empty values (`" "` gets through) |
+| Natively, outside WSL | Variables set inside Windows (`CSTAR_T2` present and empty, `CSTAR_UNSET` absent), raw command line `a "b c" "" -x --help héllo`. `cstar.exe run`, the built `.exe` and `cmd.exe /c cstar.exe run` all match `tests/argenv/expected.out` byte for byte |
+| Harness fix | `tests/argenv/run_windows.ps1` starts the probe with the variables set inside Windows and a raw command line; `run_tests_windows.sh` uses it. Result: 387/387 + **8/8**, both outputs byte-identical to `expected.out` |
+
+As this SUMMARY predicted, the runtime was right and the harness needed the fix. `cs_win_utf8_argv` and
+`cs_os_getenv` (Windows) compiled with no warnings and behave as SPEC §5.11.10 says: an empty variable is `''`, an
+unset one `None`.
+
 ---
 *Phase: 08-program-arguments, Plan: 02*
-*Completed: 2026-12-08*
+*Completed: 2026-12-08 (Windows verified the same day)*

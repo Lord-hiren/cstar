@@ -19,7 +19,9 @@
 # The C compiler is the SDK's own (build-win/sdk/toolchain: llvm-mingw's clang,
 # found by cstar.exe next to itself — SPEC §10). The Windows PATH holds only
 # Windows' own folders, so no other compiler can be picked up. Environment
-# reaches the Windows processes through WSLENV.
+# reaches the Windows processes through WSLENV, except in the argenv check:
+# WSLENV drops empty values, so tests/argenv/run_windows.ps1 sets its
+# variables inside Windows.
 #
 # Usage: bash tests/run_tests_windows.sh [-j N]   (default 4 parallel cases)
 
@@ -273,25 +275,32 @@ e2e http_local_winhttp "$d"
 # args()/env() (SPEC §5.11.10, §10): the argenv check of run_tests.sh through
 # cstar.exe run and a built .exe — the arguments come from the wide command
 # line and the values from the wide environment, as UTF-8, so the output is
-# the same tests/argenv/expected.out as Linux. The variables reach Windows
-# through WSLENV.
+# the same tests/argenv/expected.out as Linux. The probe is started by
+# tests/argenv/run_windows.ps1, which sets the variables inside Windows and
+# passes a raw command line: WSLENV drops a variable whose value is empty, so
+# CSTAR_T2="" would never reach Windows from here.
+argenv_ps() {  # argenv_ps ARGS... — the helper, run by Windows PowerShell
+  /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
+    -NonInteractive -ExecutionPolicy Bypass \
+    -File "$(wslpath -w tests/argenv/run_windows.ps1)" \
+    -WorkDir "$(wslpath -w "$repo_root")" \
+    -Cache "$(wslpath -w "$run_root/cache")" -Temp "$(wslpath -w "$run_root/tmp")" "$@"
+}
 d=""
-argenv_args=(a "b c" "" -x --help "héllo")
-CSTAR_T1="héllo wörld" CSTAR_T2="" WSLENV="$WSLENV:CSTAR_T1:CSTAR_T2" \
-  win_cstar "$run_root/cache" "$run_root/tmp" run tests/argenv/probe.cst \
-  "${argenv_args[@]}" >"$w/argenv.run" 2>"$w/argenv.err"
+argenv_ps -Exe "$(wslpath -w "$CSTAR_WIN_EXE")" -Mode run -Probe 'tests\argenv\probe.cst' \
+  -Out "$(wslpath -w "$w")\\argenv.run" -Err "$(wslpath -w "$w")\\argenv.err" >/dev/null 2>&1
 rc=$?
-[ "$rc" -eq 0 ] || d+="  run: exit $rc: $(head -n 3 "$w/argenv.err")"$'\n'
+[ "$rc" -eq 0 ] || d+="  run: exit $rc: $(head -n 3 "$w/argenv.err" 2>/dev/null)"$'\n'
 cmp -s tests/argenv/expected.out "$w/argenv.run" ||
   d+="$(diff -u tests/argenv/expected.out "$w/argenv.run" | head -n 20 | sed 's/^/    /')"$'\n'
 win_cstar "$run_root/cache" "$run_root/tmp" build tests/argenv/probe.cst \
   -o "$rw/argenv.exe" >/dev/null 2>"$w/argenv.berr" ||
   d+="  build failed: $(head -n 3 "$w/argenv.berr")"$'\n'
 if [ -f "$w/argenv.exe" ]; then
-  CSTAR_T1="héllo wörld" CSTAR_T2="" WSLENV="$WSLENV:CSTAR_T1:CSTAR_T2" \
-    "$w/argenv.exe" "${argenv_args[@]}" >"$w/argenv.built" 2>&1
+  argenv_ps -Exe "$(wslpath -w "$w/argenv.exe")" -Mode exe \
+    -Out "$(wslpath -w "$w")\\argenv.built" -Err "$(wslpath -w "$w")\\argenv.berr2" >/dev/null 2>&1
   cmp -s tests/argenv/expected.out "$w/argenv.built" ||
-    d+="  argenv.exe output differs from tests/argenv/expected.out"$'\n'
+    d+="  argenv.exe:"$'\n'"$(diff -u tests/argenv/expected.out "$w/argenv.built" | head -n 20 | sed 's/^/    /')"$'\n'
 fi
 e2e argenv_utf8 "$d"
 

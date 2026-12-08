@@ -136,12 +136,10 @@ saved as UTF-16 or with a BOM by Windows PowerShell 5.1 (a small lexer change, S
   377/377; 8 cases that fail on 0.4.0-preview.1).
 - [x] 08-02: `args()` and `env(name[, default])`, shadowable so `*args` keeps working (SPEC §5.11.10 first; editor and tests) — 2026-12-08
   (Linux 403/0, smoke 1384/0; the linker marks a module's own calls so the entry's `env` can't capture them).
-  The Windows code is written but not yet run: no Windows on that machine.
+  Verified on Windows the same day: 387/387 + 8/8, after a harness fix (WSLENV drops empty variables).
 
-**Result:** ✅ Complete 2026-12-08, with one open item. Programs read their arguments and environment the same way on
-both OSes, and source files saved by Windows tools work or explain themselves. **Open:** run `make windows` and
-`make test-windows` on the WSL machine to verify 08-02's Windows half (`argenv_utf8`) before Phase 9 makes it a CI
-gate.
+**Result:** ✅ Complete 2026-12-08, verified on both OSes. Programs read their arguments and environment the same way
+on Linux and Windows, and source files saved by Windows tools work or explain themselves.
 
 ### Phase 9: Cross-platform tests and CI
 
