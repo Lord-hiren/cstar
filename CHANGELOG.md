@@ -9,6 +9,19 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+### Fixed
+- **Source files written by Windows tools now work, or say what is wrong**
+  (SPEC §3.1). This applies to the entry file, imported modules and `check`:
+  - A UTF-8 byte-order mark at the start of a file is ignored. Line and column
+    numbers count from the character after it.
+  - A file saved as UTF-16 or UTF-32 is refused with one clear line,
+    `<file>: error: source file is UTF-16; save it as UTF-8` (or `UTF-32`).
+
+  Before, both failed with `unexpected character` at 1:1 and a garbled source
+  line. Windows PowerShell 5.1's `>` and `Out-File` write UTF-16, and
+  `Out-File -Encoding utf8` adds the mark. Eight new cases (the suite is now
+  392 = 377 cases + 15 checks).
+
 ## [0.4.0-preview.1] — 2026-11-26
 
 The first preview of 0.4: cstar runs natively on Windows, with its own C

@@ -21,7 +21,10 @@ observed behaviour. The command was called `pentest` before v0.3; `pentest`
   input.
 * Without a path, `run`, `build` and `check` use **`./index.cst`**; if it
   does not exist that is a usage error (exit `2`).
-* Source is UTF-8. An empty file is a valid, silent program.
+* Source is UTF-8. An empty file is a valid, silent program. A UTF-8
+  byte-order mark at the start of a file is ignored. A file saved as UTF-16
+  or UTF-32 (as Windows PowerShell 5.1's `>` and `Out-File` do) is refused
+  with `error: source file is UTF-16; save it as UTF-8` (SPEC §3.1).
 * Imports are resolved relative to the importing file, then the current
   working directory, then `$CSTAR_PATH`, then the legacy `$PENTEST_PATH` — see
   [modules](modules.md#resolution). Imported files are ordinary source files;

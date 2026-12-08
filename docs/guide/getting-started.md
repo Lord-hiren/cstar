@@ -56,7 +56,7 @@ expected-output comparison.
 
 ```bash
 make            # builds build/cstar
-make test       # optional: runs the 384-check suite (about a minute)
+make test       # optional: runs the 392-check suite (about a minute)
 ```
 
 `make` compiles `src/*.cpp`, precompiles the runtime once with the flags the

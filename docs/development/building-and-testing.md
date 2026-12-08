@@ -284,7 +284,7 @@ driver.
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **384 checks = 369 program cases + 15 extra checks**. A full run
+Current size: **392 checks = 377 program cases + 15 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 

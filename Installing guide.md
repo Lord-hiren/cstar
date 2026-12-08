@@ -79,10 +79,13 @@ your CPU once. After that a new program takes a fraction of a second, and one
 you ran before starts at once. Compiled programs are cached in
 `%LOCALAPPDATA%\cstar`.
 
-> **Save `.cst` files as UTF-8.** Windows PowerShell 5.1's `>` and `Out-File`
-> write UTF-16, and `Out-File -Encoding utf8` adds a byte-order mark. cstar
-> does not read either yet: it stops with `error: unexpected character` at
-> line 1, column 1. Editors such as VS Code and Notepad save UTF-8 by default.
+> **Save `.cst` files as UTF-8.** Editors such as VS Code and Notepad do this by
+> default, and so do `Set-Content` and Command Prompt's `echo`. Windows
+> PowerShell 5.1's `>` and `Out-File` write UTF-16 instead, which cstar refuses
+> with `error: source file is UTF-16; save it as UTF-8`. A UTF-8 byte-order mark
+> (`Out-File -Encoding utf8`) is fine. In `0.4.0-preview.1` the mark was not
+> accepted yet: both kinds of file stopped with `error: unexpected character`
+> at line 1, column 1.
 
 **Uninstalling:** Settings → Apps → Installed apps → **cstar** → Uninstall. This
 removes the program folder, the PATH entry the setup added and the program
@@ -169,7 +172,7 @@ git clone https://github.com/Lord-hiren/cstar.git
 cd cstar
 make
 build/cstar --version
-make test                 # 384 checks, about a minute
+make test                 # 392 checks, about a minute
 ```
 
 | Tool | Why |
@@ -221,7 +224,8 @@ Then, in VS Code, run **Developer: Reload Window** (Ctrl+Shift+P).
 |---|---|
 | "Windows protected your PC" when starting the setup | Click **More info** → **Run anyway**. The preview is not signed yet |
 | `'cstar' is not recognized` (Windows) | Open a **new** terminal after installing. Or run `%LOCALAPPDATA%\Programs\cstar\bin\cstar.exe` directly |
-| `error: unexpected character` at line 1, column 1 | The file is UTF-16 or has a byte-order mark. Save it as UTF-8 (see [above](#windows-setup-program)) |
+| `error: source file is UTF-16; save it as UTF-8` | The file was written by PowerShell's `>` or `Out-File`. Save it as UTF-8 (see [above](#windows-setup-program)) |
+| `error: unexpected character` at line 1, column 1, in `0.4.0-preview.1` | The file is UTF-16 or starts with a byte-order mark. Save it as UTF-8 without one |
 | `'clang' was not found on PATH` (Linux) | Install `clang`. It is needed every time a program is compiled, not only to build cstar |
 | `curl/curl.h: No such file or directory` (Linux) | Install the libcurl development headers (`libcurl4-openssl-dev` on Ubuntu) |
 | `version 'GLIBC_2.xx' not found` (Linux) | Your system is older than the packages support (glibc 2.34). [Build from source](#building-from-source) instead |
