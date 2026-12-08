@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-07 — after Phase 7)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 8 of 10 — 4th of 6 in v0.4 (Program arguments and environment) — Planning
-Plan: 08-02 created, awaiting approval (args() and env(name[, default]), shadowable names)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-08 — Created .paul/phases/08-program-arguments/08-02-PLAN.md
+Phase: 8 of 10 — 4th of 6 in v0.4 (Program arguments and environment) — Applying
+Plan: 08-02 applied (args() and env(name[, default]), shadowable names), ready for UNIFY
+Status: APPLY complete — Linux gates green (403/0, smoke 1384/0, docs 336+55); make test-windows NOT run (no Windows on this machine)
+Last activity: 2026-12-08 — APPLY 08-02: aef45fe SPEC, 51459de code+tests, docs commit
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 08-02 created, awaiting approval]
+  ✓        ✓        ○     [Applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -57,6 +57,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
 | 2026-12-08 (your request): push everything — phase-5 … phase-8 branches pushed to GitHub; `main` kept at 0.3.0 (your choice) until 0.4.0 or a published preview; `backup/*` stay local | Phase 8 | CI runs on the pushed phase-* branches; the GitHub front page still shows 0.3.0 |
+| 2026-12-08 (08-02 apply, your approval): this session runs on a plain Ubuntu 24.04 machine (no WSL, no Windows): clang 18 + libcurl dev installed with apt; the Windows code (UTF-16 argv/env in cstar_rt_win.c, -lshell32) and the Windows harness check are written but not compiled or run here — `make windows` / `make test-windows` stay open for the WSL machine | Phase 8 | AC-5 unverified until a Windows run |
+| 2026-12-08 (08-02 apply): an imported module's args()/env() call is marked `__csb_<name>` by the linker so the entry's own `env`/`args` can't capture it after flattening (found by testing; regression case imp_args_builtin) | Phase 8 | Shadowing is per module, as §14.3 requires |
 | 2026-12-08 (08-02 plan, your choice): `args()` → list of the arguments after the program (no argv[0]); `env(name[, default])` read-only; both are *shadowable* builtins (not reserved), so `*args`/`env = …` keep working | Phase 8 | Builtins 78 → 80; a new SPEC §3.5 name category; no setenv/environ() |
 | 2026-12-08 (08-01): SPEC §3.1 — one leading UTF-8 BOM is ignored (positions count after it); a UTF-32/UTF-16 BOM → `<file>: error: source file is UTF-32/UTF-16; save it as UTF-8`; checked in `parse_source` (entry, modules, `check`), the lexer untouched | Phase 8 | PowerShell-written files run or explain themselves; the 0.4.0-preview.1 packages predate it |
 | 2026-12-07 (07-02 apply): the packaged Linux driver is built on Ubuntu 22.04 (`tools/dist/linux/build-portable.sh`, a `debootstrap` chroot, clang 14) → glibc 2.34; Ubuntu 24.04's static libstdc++ alone would need 2.38. `make-packages.sh` writes the measured glibc into `Depends` and the README | Phase 7 | Release builds: `sudo build-portable.sh …` then `make dist LINUX_CSTAR=build/jammy/cstar`; CI (Phase 9) should use an ubuntu:22.04 container |
@@ -114,8 +116,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-08
-Stopped at: Plan 08-02 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/08-program-arguments/08-02-PLAN.md
+Stopped at: APPLY 08-02 complete
+Next action: /paul:unify .paul/phases/08-program-arguments/08-02-PLAN.md
 Resume file: .paul/phases/08-program-arguments/08-02-PLAN.md
 
 ---
