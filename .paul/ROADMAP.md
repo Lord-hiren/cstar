@@ -35,7 +35,7 @@ unlocks the next:
 
 **v0.4 Cross-platform SDK** (v0.4.0)
 Status: 🚧 In Progress
-Phases: 3 of 6 complete
+Phases: 4 of 6 complete
 
 **Goal:** Anyone can install cstar on Windows (or Linux) with one installer and run `cstar run hello.cst` — no
 WSL, no separately installed C compiler. Windows is the focus; Linux keeps working at every step.
@@ -52,7 +52,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | 5 | Platform layer in the driver | 2/2 | ✅ Complete | 2026-11-17 |
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
 | 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
-| 8 | Program arguments and environment | 1/2 | Planning 08-02 | - |
+| 8 | Program arguments and environment | 2/2 | ✅ Complete | 2026-12-08 |
 | 9 | Cross-platform tests and CI | TBD | Not started | - |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
 
@@ -134,7 +134,14 @@ saved as UTF-16 or with a BOM by Windows PowerShell 5.1 (a small lexer change, S
 - [x] 08-01: source files the way Windows tools save them: a leading UTF-8 BOM is ignored; UTF-16/UTF-32 files get
   `source file is UTF-16; save it as UTF-8` (SPEC §3.1 first; deferred from 07-02) — 2026-12-08 (392/0; Windows
   377/377; 8 cases that fail on 0.4.0-preview.1).
-- [ ] 08-02: `args()` and `env(name[, default])`, shadowable so `*args` keeps working (SPEC §5.11.10 first; editor and tests) — planned 2026-12-08.
+- [x] 08-02: `args()` and `env(name[, default])`, shadowable so `*args` keeps working (SPEC §5.11.10 first; editor and tests) — 2026-12-08
+  (Linux 403/0, smoke 1384/0; the linker marks a module's own calls so the entry's `env` can't capture them).
+  The Windows code is written but not yet run: no Windows on that machine.
+
+**Result:** ✅ Complete 2026-12-08, with one open item. Programs read their arguments and environment the same way on
+both OSes, and source files saved by Windows tools work or explain themselves. **Open:** run `make windows` and
+`make test-windows` on the WSL machine to verify 08-02's Windows half (`argenv_utf8`) before Phase 9 makes it a CI
+gate.
 
 ### Phase 9: Cross-platform tests and CI
 
@@ -264,4 +271,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-07 (Phase 7 complete)*
+*Last updated: 2026-12-08 (Phase 8 complete)*

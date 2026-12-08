@@ -15,21 +15,19 @@ status = "in_progress"
 phases = 6
 
 [phase]
-number = 8
-name = "Program arguments and environment"
-status = "in_progress"
-plans_completed = 1
+number = 9
+name = "Cross-platform tests and CI"
+status = "not_started"
+plans_completed = 0
 
 [loop]
-position = "APPLY"
-plan = "08-02"
-plan_path = "phases/08-program-arguments/08-02-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 18
+total_plans = 19
 total_phases = 36
-phases_completed = 7
-last_activity = "2026-12-08T14:30:00Z"
+phases_completed = 8
+last_activity = "2026-12-08T15:00:00Z"

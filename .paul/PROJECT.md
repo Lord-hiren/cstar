@@ -23,8 +23,8 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0-preview.1 on the development branch (`cstar --version`; packages built, not yet published). Last release: 0.3.0, 2026-11-13, tag `v0.3.0` on GitHub |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–7 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, and preview packages: a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling. Next: program arguments and environment (Phase 8) |
-| Last Updated | 2026-12-07 |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–8 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (Windows side not yet run). Next: cross-platform tests and CI (Phase 9) |
+| Last Updated | 2026-12-08 |
 
 ## Requirements
 
@@ -56,6 +56,8 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] The runtime runs on Windows: `runtime/cstar_rt_win.c` behind `cs_os_*` (binary std streams, UTF-8 console, clocks, UTF-8 `open()` paths, 64-bit offsets); every test program gives byte-identical output through `cstar.exe run` (`make test-windows`); cstar's own nan/inf spelling and CRLF-tolerant `input()` on every OS — Phase 6
 - [x] HTTP builtins on Windows via WinHTTP (nothing shipped), byte-identical requests and responses to libcurl on Linux, proven by the shared `http_local` check; a Linux `http_post(url, None)` stdin leak fixed — Phase 6
 - [x] A self-contained Windows SDK folder (`make sdk`): `cstar.exe` uses the llvm-mingw clang bundled next to it (trimmed: 300 MB, 74 MB zipped), so nothing is needed on `PATH`; first program 1.5 s, then 0.16 s; the whole Windows suite runs on it — Phase 7
+- [x] Source files the way Windows tools save them: a leading UTF-8 BOM is ignored, UTF-16/UTF-32 files get `source file is UTF-16; save it as UTF-8` (SPEC §3.1) — Phase 8
+- [x] Programs read their arguments with `args()` and environment variables with `env(name[, default])` (SPEC §5.11.10); both are *shadowable* builtins — a user binding named `args`/`env` wins, so `*args` keeps working (§3.5); 80 builtins, 78 reserved. Linux verified; the Windows UTF-16 argv/env code awaits its first `make test-windows` — Phase 8
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
 ### Active (In Progress)
@@ -138,13 +140,14 @@ and Linux, with servers, packages and low-level memory access built in.
 | Bundle llvm-mingw's clang (trimmed to x86-64 C) in the Windows SDK; the driver uses `<exe dir>/../toolchain/bin/clang` before `PATH` (SPEC §10); no zig/TinyCC comparison (your choice, for installers sooner) | The compiler `cstar.exe` is already built and tested with; keeps `-O3 -march=native`; redistributable | 2026-11-26 | Active |
 | Preview packages: version `0.4.0-preview.1`; an NSIS per-user setup with a C PATH helper; a zip; a `.deb` and a `.tar.gz` | Shareable files now; NSIS builds in WSL; PATH must keep its `REG_EXPAND_SZ` type and length (NSIS strings stop at 1024, PowerShell writes `REG_SZ`) | 2026-11-26 | Active |
 | Linux release drivers are built on the oldest supported base (Ubuntu 22.04) and the packages state the glibc read from the binary | Built on 24.04 even a static libstdc++ needs glibc 2.38; built on 22.04 it needs 2.34 | 2026-12-07 | Active |
+| `args()`/`env()` are shadowable builtins, not reserved; an imported module's own calls are marked by the linker so the entry's names can't capture them | `*args` is the documented idiom; §14.3 per-module names | 2026-12-08 | Active |
 | Tools that edit user state refuse malformed input before touching anything | A mangled test command line once reached the real PATH through `pathedit` (restored at once) | 2026-12-07 | Active |
 
 ## Success Metrics
 
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
-| Test suite | 100% green on Linux and Windows | Linux 384/384 (369 cases + 15 checks), editor 1363/1363, docs 336 links + 53 samples in a fresh clone (2026-12-07). Windows: 369/369 cases + 7/7 end-to-end incl. HTTP, through the SDK's own compiler (`make test-windows`, from WSL). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. Windows CI is Phase 9 | On track |
+| Test suite | 100% green on Linux and Windows | Linux 403/403 (387 cases + 16 checks), editor 1384/1384, docs 336 links + 55 samples (2026-12-08; earlier: 384/384 in a fresh clone, 2026-12-07). Windows: 377/377 at 08-01; the 08-02 cases and the `argenv_utf8` check not yet run (no Windows on the 08-02 machine). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. Windows CI is Phase 9 | On track |
 | Open known issues | 0 | 0 (#7–#10 closed in Phase 3) | Met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
@@ -171,4 +174,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-07 after Phase 7 (Bundled C compiler and preview installers)*
+*Last updated: 2026-12-08 after Phase 8 (Program arguments and environment)*

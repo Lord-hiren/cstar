@@ -8,30 +8,30 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-07 — after Phase 7)
+See: .paul/PROJECT.md (updated 2026-12-08 — after Phase 8)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.4 Cross-platform SDK — next, Phase 8: program arguments and environment
+**Current focus:** v0.4 Cross-platform SDK — next, Phase 9: cross-platform tests and CI
 
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 8 of 10 — 4th of 6 in v0.4 (Program arguments and environment) — Applying
-Plan: 08-02 applied (args() and env(name[, default]), shadowable names), ready for UNIFY
-Status: APPLY complete — Linux gates green (403/0, smoke 1384/0, docs 336+55); make test-windows NOT run (no Windows on this machine)
-Last activity: 2026-12-08 — APPLY 08-02: aef45fe SPEC, 51459de code+tests, docs commit
+Phase: 9 of 10 — 5th of 6 in v0.4 (Cross-platform tests and CI) — Not started
+Plan: Not started
+Status: Ready to plan (first: verify 08-02 on Windows — see Blockers/Concerns)
+Last activity: 2026-12-08 — Phase 8 complete (08-02 UNIFY: args()/env(); Linux 403/0, Windows not yet run)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [█████░░░░░] 50% (3 of 6 phases; 7 plans done)
-- Phase 8: [█████░░░░░] 50% (1 of 2 plans)
+- v0.4 Cross-platform SDK: [███████░░░] 67% (4 of 6 phases; 9 plans done)
+- Phase 9: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [Applied, ready for UNIFY]
+  ✓        ✓        ✓     [Loop complete — Phase 8 done, ready to PLAN Phase 9]
 ```
 
 ## Accumulated Context
@@ -93,6 +93,11 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Blockers/Concerns
 
+- **Phase 8 (08-02) Windows half unverified:** `runtime/cstar_rt_win.c` (UTF-8 argv via `CommandLineToArgvW`,
+  `cs_os_getenv` via `GetEnvironmentVariableW`), `-lshell32` and the `argenv_utf8` check were written on a machine
+  with no Windows and never compiled. On the WSL machine: `make windows && make test-windows`. If only the
+  empty `CSTAR_T2` line differs, WSLENV is dropping empty variables (a harness fix).
+- The `0.4.0-preview.1` packages in `dist/` predate Phase 8 (BOM/UTF-16 sources, args/env).
 - Publishing the preview is your decision: `dist/` (git-ignored) holds the setup, zip, `.deb`, `.tar.gz` and
   `SHA256SUMS` built from `98302e4`. Publishing means pushing the branch(es), tagging `v0.4.0-preview.1`, and a
   GitHub pre-release with the files. The Installing guide points to the Releases page.
@@ -103,8 +108,9 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-8-program-arguments (from phase-7-bundled-compiler ff555fc; pushed 2026-12-08)
+Last commit: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Branch: phase-8-program-arguments (from phase-7-bundled-compiler ff555fc; pushed 2026-12-08 up to a1c5bb4 — the 08-02 commits are local only, not pushed); Phase 8 complete
+main (local): reset to origin/main 869de6e on 2026-12-08 (it had been checked out at the phase-8 commits)
 phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete; pushed 2026-12-08 (ff555fc)
 phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete; pushed 2026-12-08 (ff0c682)
 phase-5-platform-layer: from main 869de6e (your install guide 93bee3d + its rename/link fix); Phase 5 complete; pushed 2026-12-08 (e10a019)
@@ -116,9 +122,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-08
-Stopped at: APPLY 08-02 complete
-Next action: /paul:unify .paul/phases/08-program-arguments/08-02-PLAN.md
-Resume file: .paul/phases/08-program-arguments/08-02-PLAN.md
+Stopped at: Phase 8 complete (08-02 loop closed, SUMMARY written)
+Next action: verify 08-02 on the WSL machine (make windows && make test-windows), then /paul:plan for Phase 9
+Resume file: .paul/phases/08-program-arguments/08-02-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
