@@ -39,9 +39,12 @@ Standard input, output and error are inherited. **The program's own exit code
 becomes `cstar`'s** — except that an uncaught cstar runtime error exits
 `1` by definition.
 
-Extra arguments after the file are passed to the program as `argv[1..]`. Note
-that, as of `0.4.0-preview.1`, **no builtin can read them** (there is no `argv`
-builtin), so they are currently inert.
+Extra arguments after the file are passed to the program unchanged, including
+ones that look like options (`cstar run scan.cst --help` gives the program
+`--help`; `cstar` reads only the options before the file). The program reads
+them with `args()`, which returns them as a list of text without the program
+name; a program made by `build` gets its own arguments the same way. Programs
+read environment variables with `env(name[, default])` (SPEC §5.11.10).
 
 ```bash
 echo bob | build/cstar run greet.cst
@@ -147,7 +150,8 @@ cstar toolchain requires clang to build programs` and exits `1`.
 | `PENTEST_PATH` | the legacy name, searched after `CSTAR_PATH` (until v0.4) |
 | `PATH` | must contain `clang`, unless the driver is in an SDK folder with its own compiler (a cached `run` calls no compiler) |
 
-No other environment variable or configuration file is read on Linux. On
+No other environment variable or configuration file is read by the driver on
+Linux. Programs read their own variables with `env()`. On
 Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
 `TMPDIR` (below).
 

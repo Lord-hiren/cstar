@@ -27,7 +27,7 @@ node editors/vscode/test/smoke.js      # runs natively on Windows
 
 ```bash
 make                                   # build/cstar + the build/pentest alias (also precompiles + embeds the runtime)
-make test                              # bash tests/run_tests.sh: every tests/cases/*.cst + 15 CLI checks (~30 s; needs python3)
+make test                              # bash tests/run_tests.sh: every tests/cases/*.cst + 16 CLI checks (~30 s; needs python3)
 make clean                             # rm -rf build build-win dist
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
 make sdk                               # build-win/sdk/: bin/cstar.exe + toolchain/ (the bundled clang), README.txt, LICENSE.txt

@@ -9,6 +9,25 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+### Added
+- **`args()` and `env(name[, default])`: programs can read their command-line
+  arguments and environment variables** (SPEC §5.11.10).
+  - `args()` returns a new list of text: the arguments after the program.
+    `cstar run scan.cst host 80` and a built `./scan host 80` both give
+    `["host", "80"]`. The program name is not included.
+  - `env(name)` returns a variable's value as text, or `None` (or the given
+    default) when it is not set.
+  - On Windows both are read as UTF-8 from the wide command line and
+    environment, so the program sees the same bytes as on Linux.
+- **Shadowable builtin names** (SPEC §3.5). `args` and `env` are builtins but
+  not reserved: a parameter, variable, function or import of that name wins,
+  so programs with `*args` parameters or an `env` variable compile and run
+  unchanged. The builtin is used only by a call where no such name exists. An
+  imported module's own `args()`/`env()` calls always mean the builtins, even
+  if the entry file declares an `env`. cstar now has 80 builtins, 78 of them
+  reserved. Ten new cases and the `argenv` check (the suite is now
+  403 = 387 cases + 16 checks).
+
 ### Fixed
 - **Source files written by Windows tools now work, or say what is wrong**
   (SPEC §3.1). This applies to the entry file, imported modules and `check`:

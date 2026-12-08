@@ -172,7 +172,7 @@ git clone https://github.com/Lord-hiren/cstar.git
 cd cstar
 make
 build/cstar --version
-make test                 # 392 checks, about a minute
+make test                 # 403 checks, about a minute
 ```
 
 | Tool | Why |

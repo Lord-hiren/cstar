@@ -40,6 +40,12 @@ changes, these are the places that must follow:
 
 `RESERVED` must contain every builtin name the compiler reserves (78: the names
 in `is_reserved()` in `src/semantic.cpp` plus the tables in `src/builtins.h`).
+The two shadowable builtins `args` and `env` (SPEC §3.5, §5.11.10;
+`is_shadowable_builtin_name()` in `src/builtins.h`) are builtins but not
+reserved: they have `BUILTIN_DOCS` entries and are listed in
+`SHADOWABLE_BUILTINS`, never in `RESERVED`, so a `*args` parameter or an
+`env = …` variable stays an ordinary name; their hover appears only in call
+position.
 
 ## Keeping it in sync with the language
 
@@ -49,7 +55,7 @@ For each language change, check the matching extension surface:
 |---|---|
 | new keyword | grammar keyword scopes, `KEYWORD_DOCS`, `RESERVED` if applicable, `language-configuration.json` indentation rules (if it opens a block), a snippet |
 | declaration or call syntax change | grammar scopes, `functionDeclarations()` (the line scanner behind hover and identifier/`variable.` completions), completion snippets and hover examples |
-| new builtin | `BUILTIN_DOCS` (signature + contract + SPEC pointer), `RESERVED`, the grammar's builtin-call scope, optionally a snippet |
+| new builtin | `BUILTIN_DOCS` (signature + contract + SPEC pointer), `RESERVED` (or `SHADOWABLE_BUILTINS` for a shadowable one), the grammar's builtin-call scope, optionally a snippet |
 | new method on a builtin type | `METHOD_DOCS` |
 | new exception class | `EXCEPTION_DOCS`, grammar |
 | renamed or moved documentation | the doc paths cited in hover text and snippet descriptions |

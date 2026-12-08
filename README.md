@@ -14,7 +14,8 @@ builtins; Windows uses its own WinHTTP).
 
 > **Status.** The language core is complete: control flow, collections,
 > text/bytes, functions and closures, classes, exceptions, garbage collection,
-> cross-scope variable access and 78 reserved builtins (43 Python-parity).
+> cross-scope variable access and 80 builtins (43 Python-parity), including `args()` and `env()` for the
+> program's arguments and environment.
 > **New in `0.4.0-preview.1`:** native Windows support with its own C compiler,
 > and ready-made packages: a Windows setup program and zip, a Linux `.deb` and
 > `.tar.gz` ([Installing guide](Installing%20guide.md)).
@@ -42,7 +43,7 @@ echo 'print("Hello, cstar!")' > hello.cst
 build/cstar run hello.cst               # compile (cached) and run
 build/cstar build hello.cst && ./hello  # writes ./hello, then runs it
 build/cstar check hello.cst             # parse + analyse only
-make test                               # 392 checks (about a minute; needs python3)
+make test                               # 403 checks (about a minute; needs python3)
 ```
 
 ## A taste of the language
@@ -192,7 +193,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 | [Gotchas](docs/guide/gotchas.md) | what surprises Python programmers |
 | [Errors and diagnostics](docs/guide/errors-and-diagnostics.md) | reading messages, exit codes |
 | [CLI reference](docs/guide/cli.md) | `run`, `build`, `check`, the cache |
-| [Builtins guide](docs/guide/builtins.md) | all 78 builtins, methods, files |
+| [Builtins guide](docs/guide/builtins.md) | all 80 builtins, methods, files |
 | [`SPEC.md`](SPEC.md) | the normative specification ([map by topic](docs/reference/spec-map.md)) |
 | [Known issues](docs/reference/known-issues.md) | reproduced bugs with workarounds |
 | [Architecture](docs/internals/architecture.md) | how the compiler and runtime fit together |
@@ -217,7 +218,7 @@ error, `2` usage error. Full reference: [CLI](docs/guide/cli.md).
 |---|---|
 | `src/` | the compiler: driver, lexer, parser, import linker (`modules.cpp`), semantic pass, C code generator, diagnostics |
 | `runtime/` | the C11 runtime (`cstar_rt.{h,c}`) linked into every program |
-| `tests/` | the harness (`run_tests.sh`), 377 cases in `tests/cases/`, and `check_docs.py` |
+| `tests/` | the harness (`run_tests.sh`), 387 cases in `tests/cases/`, and `check_docs.py` |
 | `editors/vscode/` | the VSCode extension |
 | `bench/` | benchmark runners, generated cases, C++ twins, recorded results |
 | `tools/` | `embed.cpp`, which embeds the runtime into the compiler |

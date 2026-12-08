@@ -947,14 +947,17 @@ Rules worth knowing (SPEC §6.10):
 
 ## 14. Builtins
 
-Seventy-eight names are reserved as builtins. All of them are **call-only**: they can
-be called but never read as values, assigned, redeclared, or used as parameter
-or loop names. Arity and named arguments are checked at compile time.
+cstar has eighty builtins. All of them are **call-only**: they can be called but
+never read as values. Seventy-eight of the names are reserved, so they can't be
+assigned, redeclared, or used as parameter or loop names. The other two, `args`
+and `env`, are shadowable: a name of your own called `args` (the usual `*args`
+parameter) or `env` wins in its scope. Arity and named arguments are checked at
+compile time.
 
 | Group | Names |
 |---|---|
 | Core | `print range len str int float bool type encode decode set collect` |
-| Environment | `input time clock` |
+| Environment | `input time clock`, and the shadowable `args env` (since 0.4.0) |
 | Network (since 0.3.0) | `http_get http_post url_encode` |
 | SIMD vectors (since 0.3.0) | `fvec ivec fvec_fill ivec_fill dot` |
 | Python-parity (43) | `abs all any ascii bin bytes callable chr delattr dict dir divmod enumerate filter format getattr globals hasattr hash hex id isinstance iter list locals map max min next oct open ord pow repr reversed round setattr slice sorted sum tuple vars zip` |

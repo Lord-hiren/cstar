@@ -1,6 +1,8 @@
 # Builtins guide
 
-cstar reserves **seventy-eight** builtin names. This page is a working reference:
+cstar has **eighty** builtins. Seventy-eight of the names are reserved; the
+other two, `args` and `env`, give way to your own names (below). This page is a
+working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
 from Python. The normative text is SPEC §5.11 (per-builtin error wording is
 there too); the method tables are SPEC §5.10.
@@ -21,8 +23,13 @@ there too); the method tables are SPEC §5.10.
    emitted for builtins a program does not use
    ([performance](../performance/optimization.md) §11).
 4. **The original fifteen take no named arguments** at all
-   (`builtin 'print' does not take named arguments`). The Python-parity ones
-   use their documented slot names (`round(number=2.5, ndigits=0)`).
+   (`builtin 'print' does not take named arguments`), and neither do the
+   network, vector, `args` and `env` builtins. The Python-parity ones use
+   their documented slot names (`round(number=2.5, ndigits=0)`).
+5. **`args` and `env` are shadowable** (0.4.0, SPEC §3.5). They are the only
+   builtins whose names you may use yourself: a parameter (`*args`), variable,
+   function or import called `args` or `env` simply wins in its scope, and
+   only a call with no such binding reaches the builtin.
 
 ## Quick reference
 
@@ -47,6 +54,8 @@ there too); the method tables are SPEC §5.10.
 | `http_get(url[, headers])` | HTTP GET `url`; returns `STATUS\nBODY` — the status code (`0` + curl error text when the connection itself fails), a newline, the raw body |
 | `http_post(url, body[, headers])` | POST `body` (`None` = empty body) to `url`; returns `STATUS\nBODY` like `http_get` |
 | `url_encode(text)` | percent-encoding for query strings / form bodies: `A-Za-z0-9-_.~` stay literal, every other byte → `%XX` (uppercase hex) |
+| `args()` | a new `list` of the program's arguments as `text`, without the program name: `cstar run scan.cst host 80` → `["host", "80"]`, the same for a built `./scan host 80` (0.4.0) |
+| `env(name[, default])` | the environment variable as `text`, or `default` (`None` when omitted) if it is not set; a variable set to `""` returns `""`; read-only (0.4.0) |
 
 The network builtins are libcurl-backed and share one persistent keep-alive
 handle per process (HTTP/3 preferred, HTTP/2 fallback via ALPN, TCP fast
@@ -58,6 +67,33 @@ raw header blocks). A POST with a body defaults to
 against a local lab on `http://127.0.0.1:8080`, and
 [modules](modules.md#a-library-module-built-on-http) for a library module
 built on `http_post`.
+
+### Program arguments and environment: `args`, `env` (0.4.0)
+
+`args()` returns the arguments that follow the program on the command line —
+after the source file for `cstar run`, after the executable for a built
+program — as a new list of text. Option-like (`-x`) and empty arguments pass
+through as they are. `env(name)` reads an environment variable;
+`env(name, default)` gives a fallback for an unset one:
+
+```python
+targets = args()                      # [] when the program gets no arguments
+if len(targets) == 0:
+    print("usage: scan HOST [PORT]")
+proxy = env("CSTAR_DOC_UNSET_PROXY", "direct")
+print(proxy)
+```
+
+```text
+usage: scan HOST [PORT]
+direct
+```
+
+Both names stay usable as your own: `count(*args):` and `env = load()` are
+ordinary bindings, and inside their scope `args`/`env` mean your value, not the
+builtin (SPEC §3.5). On Windows the arguments and values are read as UTF-8
+whatever the console code page, and variable names are case-insensitive
+(`env("path")` finds `PATH`).
 
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 

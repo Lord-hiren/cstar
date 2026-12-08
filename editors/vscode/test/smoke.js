@@ -1734,6 +1734,61 @@ check('extension source documents every HTTP builtin',
 }
 
 // ===========================================================================
+section('0.4.0: args / env (shadowable builtins, SPEC §3.5, §5.11.10)');
+
+// args() and env(name[, default]) are builtins but NOT reserved: a binding
+// named args/env wins, so `*args` and `env = …` stay ordinary names.
+const SHADOWABLE = ['args', 'env'];
+{
+  for (const name of SHADOWABLE) {
+    const t = tokenize(`${name}(x)`);
+    const tok = t.find((k) => k.t === name);
+    check(`grammar: ${name}(...) scoped as builtin`, !!tok
+      && hasScope(tok, 'support.function.cstar'));
+    check(`grammar: bare ${name} not builtin`, !ruleMatches('builtin', name));
+    check(`grammar: ${name}x() not builtin`, !ruleMatches('builtin', name + 'x()'));
+  }
+  const items = completions('x = 1', 5);
+  for (const name of SHADOWABLE) {
+    const it = findItem(items, name);
+    check(`completion: ${name} offered as builtin Function`, !!it
+      && it.kind === fakeVscode.CompletionItemKind.Function);
+    check(`completion: ${name} marked shadowable, not reserved`, !!it
+      && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+    check(`completion: ${name} doc cites SPEC §5.11.10`, !!it
+      && /§5\.11\.10/.test(docText(it)));
+  }
+  check('completion: args doc says the program name is left out', /program name/
+    .test(docText(findItem(items, 'args'))));
+  check('completion: env doc names the default and the TypeError',
+    /default/.test(docText(findItem(items, 'env')))
+      && /env\(\) expects text name/.test(docText(findItem(items, 'env'))));
+}
+{
+  // Not reserved: a file binding named args/env is offered as a variable.
+  const src = 'count(*args):\n    return len(args)\nenv = 1\n';
+  const items = completions(src, src.length);
+  for (const w of SHADOWABLE) {
+    const asVar = items.find((i) => labelOf(i) === w
+      && i.kind === fakeVscode.CompletionItemKind.Variable);
+    check(`completion: user binding ${w} offered as a variable`, !!asVar);
+  }
+  check('extension source keeps args/env out of RESERVED',
+    !/RESERVED = new Set\(\[[^\]]*'(args|env)'/.test(extSrc));
+}
+{
+  // Hover: the builtin only in call position.
+  const t = hoverText(hover('a = args()\n', 5));
+  check('hover args(): builtin contract', /list/.test(t) && /§5\.11\.10/.test(t));
+  const t2 = hoverText(hover('v = env("HOME")\n', 5));
+  check('hover env(...): builtin contract', /default/.test(t2));
+  check('hover *args parameter: not the builtin',
+    !/§5\.11\.10/.test(hoverText(hover('count(*args):\n', 8))));
+  check('hover env variable: not the builtin',
+    !/§5\.11\.10/.test(hoverText(hover('env = 1\n', 1))));
+}
+
+// ===========================================================================
 section('0.2.1: variable. cross-scope access');
 
 check('root patterns include #varqual', rootIncludeNames.indexOf('#varqual') !== -1);

@@ -125,7 +125,7 @@ example.cst:1:1: error: cannot assign to reserved name 'sum'
 | `undefined variable 'x'` | never assigned anywhere, a typo, or a builtin used as a value | check spelling; builtins are call-only |
 | `undefined function 'f'` | calling a name that is not a declared function | declare it |
 | `function 'f' expects N argument(s), got M` | wrong positional count for a known function | fix the call |
-| `cannot assign to reserved name 'print'` | assigning to one of the seventy-eight builtins | rename |
+| `cannot assign to reserved name 'print'` | assigning to one of the seventy-eight reserved builtins (`args` and `env` are not reserved) | rename |
 | `name 'f' is already declared as a function` | a `class` shares its name with a function, or a nested declaration/assignment collides with a parameter, local, or nested function | rename one (a plain variable may share a name with a function since 0.3 — reads take the variable, `()` takes the function) |
 | `'main' must be declared as the special block 'main:'` | wrote `function main:` or called `main()` | use the block form `main:` |
 | `'break' outside of a loop` | `break`/`continue` outside `while`/`for` (also inside a bare `switch`) | restructure |

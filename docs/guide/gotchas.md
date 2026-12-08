@@ -228,9 +228,10 @@ example.cst:1:5: error: undefined variable 'sorted'
 
 You cannot pass `str`, `len` or `abs` to `map`/`sorted(..., key=…)`; wrap
 them in a named function declaration (`name(…):`). You also cannot name your own function or variable `sum`,
-`len`, `max`, `list`, `id`, `hash`, `format`, `input`, `time`, … — all seventy-eight
+`len`, `max`, `list`, `id`, `hash`, `format`, `input`, `time`, … — seventy-eight
 builtin names are reserved
-([builtins guide](builtins.md)). Check the list before naming helpers;
+([builtins guide](builtins.md)). The two exceptions are `args` and `env`
+(0.4.0): you may use those names, and your binding wins over the builtin. Check the list before naming helpers;
 an early example program once broke when `sum` became reserved.
 
 ### Variables are not hoisted

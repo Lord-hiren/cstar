@@ -731,8 +731,19 @@ if name is None:                  # None means end of input
     print("no input")
 ```
 
-Command-line arguments (`cstar run prog.cst a b`) reach the program, but no
-builtin can read them yet.
+Command-line arguments (`cstar run prog.cst a b`, or `./prog a b` for a built
+program) come from `args()`, a list of text without the program name;
+environment variables come from `env(name)` or `env(name, default)`:
+
+```python
+print(args())                                 # → []  (no arguments given)
+print(env("CSTAR_DOC_UNSET_VAR", "fallback"))   # → fallback
+```
+
+```text
+[]
+fallback
+```
 
 ### Files
 
@@ -799,10 +810,12 @@ monotonic seconds, for measuring how long something takes.
 
 ## 16. All builtins
 
-**78 builtin names are reserved.** All of them are *call-only*: you can call
-them, but you can't assign them, pass them as values, or use their names for
-your own variables, functions or parameters. Their argument counts are checked
-at compile time.
+**cstar has 80 builtins; 78 of the names are reserved.** All of them are
+*call-only*: you can call them, but you can't pass them as values. You can't
+assign a reserved name or use it for your own variables, functions or
+parameters. The two exceptions are `args` and `env`: a name of yours called
+`args` (such as a `*args` parameter) or `env` wins, and the builtin is used only
+where no such name exists. Argument counts are checked at compile time.
 
 ### Core (12)
 
@@ -820,10 +833,11 @@ at compile time.
 | `set()` / `set(iterable)` | a new set |
 | `collect()` | runs the garbage collector now and returns how many blocks it freed |
 
-### Environment (3) and network (3)
+### Environment (5) and network (3)
 
-`input([prompt])`, `time()`, `clock()`, `http_get(...)`, `http_post(...)`,
-`url_encode(...)`, all described in [section 15](#15-input-output-files-and-http).
+`input([prompt])`, `time()`, `clock()`, `args()`, `env(name[, default])`,
+`http_get(...)`, `http_post(...)`, `url_encode(...)`, all described in
+[section 15](#15-input-output-files-and-http).
 
 ### SIMD vectors (5)
 

@@ -81,7 +81,14 @@ const RESERVED = new Set([
   'object', 'property', 'staticmethod', 'super',
   // 0.2.1 — the compile-time-rejected dynamic-code trio (SPEC §5.11.6)
   'eval', 'exec', 'compile',
+  // 0.4.0 — `args` and `env` are builtins but NOT reserved (SPEC §3.5,
+  // §5.11.10): a user binding of the name wins, so they stay out of this set
+  // (see SHADOWABLE_BUILTINS) and `*args` / `env = …` are ordinary names.
 ]);
+
+// 0.4.0 — the shadowable builtins (SPEC §3.5, §5.11.10): documented in
+// BUILTIN_DOCS, never reserved; hover shows the builtin only in call position.
+const SHADOWABLE_BUILTINS = new Set(['args', 'env']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -229,6 +236,14 @@ const BUILTIN_DOCS = {
   'http_get': {
     sig: 'http_get(${1:url})',
     doc: '`http_get(url)` / `http_get(url, headers)` — GET `url`; the optional 2nd argument `headers` is a **text** of one `Name: value` header per line (blank lines skipped; `None` = defaults). Returns the response as **text** of the form `STATUS\\nBODY` (STATUS = numeric HTTP status, BODY = raw response body). A connection/TLS failure before any bytes returns status `0` with BODY = the error message of the HTTP library (worded by libcurl on Linux, WinHTTP on Windows). Default headers: `Accept: application/json`, `User-Agent: jev-pipeline/1.0 (cstar)`. Call-only and reserved; backed by libcurl on Linux and WinHTTP on Windows (connection reuse, keep-alive, HTTP/2–3; redirects are not followed).',
+  },
+  'args': {
+    sig: 'args()',
+    doc: '`args()` (0.4.0) — a new **list** of **text**: the arguments given after the program (`cstar run scan.cst 10.0.0.1 80` and the built `./scan 10.0.0.1 80` both give `["10.0.0.1", "80"]`). The program name is not included; option-like (`-x`, `--help`) and empty arguments pass through as they are; no arguments → `[]`. On Windows the arguments are read from the wide command line as UTF-8. **Shadowable, not reserved**: a parameter, variable, function or import named `args` (e.g. `*args`) wins; only a call with no such binding is the builtin (SPEC §3.5, §5.11.10).',
+  },
+  'env': {
+    sig: 'env(${1:name})',
+    doc: '`env(name)` / `env(name, default)` (0.4.0) — the environment variable `name` as **text**, or `default` (`None` when omitted) if it is not set; a variable set to the empty text returns `""`. An empty name or one containing `=` returns the default. Read-only. Non-text name → `TypeError: env() expects text name, got <t>`. Names are case-insensitive on Windows (`env("path")` finds `PATH`). **Shadowable, not reserved**: a binding named `env` wins; only a call with no such binding is the builtin (SPEC §3.5, §5.11.10).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -1073,7 +1088,9 @@ function buildCompletions(document, position) {
   for (const name of Object.keys(BUILTIN_DOCS)) {
     const spec = BUILTIN_DOCS[name];
     const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Function);
-    item.detail = 'builtin function (call-only, reserved)';
+    item.detail = SHADOWABLE_BUILTINS.has(name)
+      ? 'builtin function (call-only, shadowable)'
+      : 'builtin function (call-only, reserved)';
     item.documentation = new vscode.MarkdownString(spec.doc);
     item.insertText = new vscode.SnippetString(spec.sig);
     item.sortText = '0_' + name;
@@ -1423,10 +1440,13 @@ function provideHover(document, position) {
   if (!word) return undefined;
   const lineText = document.lineAt(position.line).text;
 
-  // Builtins (all seventy: legacy + parity + stubs + the rejected trio) —
-  // signature (placeholders stripped) + the full contract doc.
+  // Builtins (all eighty: legacy + parity + stubs + the rejected trio +
+  // args/env) — signature (placeholders stripped) + the full contract doc.
+  // A shadowable builtin (args/env) is shown only in call position: `*args`
+  // or `env = …` is the user's own binding (SPEC §3.5).
   const b = BUILTIN_DOCS[word] || LEGACY_HOVER_DOCS[word];
-  if (b) {
+  const isCall = /^\s*\(/.test(lineText.slice(range.end.character));
+  if (b && (!SHADOWABLE_BUILTINS.has(word) || isCall)) {
     const md = new vscode.MarkdownString();
     md.appendCodeblock(hoverSig(b.sig), 'cstar');
     md.appendMarkdown(b.doc + '\n\n' + BUILTIN_HOVER_FOOTER);
