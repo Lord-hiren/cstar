@@ -140,4 +140,19 @@ jobs:
           python-version: "3.12"
 
       - name: Windows test suite (native, Git Bash; CI=true turns any skip into a failure)
-        run: bash tests/run_tests_windows.sh -j 4
+        run: |
+          set +e
+          bash tests/run_tests_windows.sh -j 4 2>&1 | tee windows-test.log
+          rc=${PIPESTATUS[0]}
+          # The counts as a notice, and every failure (with its detail lines)
+          # as an error annotation: annotations are shown on the run page and
+          # readable without signing in, unlike the raw log.
+          echo "::notice title=Windows suite::$(grep -E '^(cases|end-to-end):' windows-test.log | tr '\n' ' ')"
+          awk '
+            function flush() { if (msg != "") { print "::error title=" title "::" msg; n++ } msg = "" }
+            /^(FAIL|SKIP|error)/ { flush(); if (n < 20) { title = $0; msg = $0 } next }
+            /^ / && msg != "" { if (length(msg) < 3000) msg = msg "%0A" $0; next }
+            { flush() }
+            END { flush() }
+          ' windows-test.log
+          exit "$rc"
