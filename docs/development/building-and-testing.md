@@ -422,13 +422,38 @@ checker are described in the [documentation guide](documentation-guide.md).
 
 ### Continuous integration
 
-GitHub Actions (`.github/workflows/ci.yml`) runs four gates on Ubuntu 24.04 for
-every push to `main` or a `phase-*` branch and for every pull request to `main`:
+GitHub Actions (`.github/workflows/ci.yml`) runs three jobs for every push to
+`main` or a `phase-*` branch and for every pull request to `main`.
+
+**`linux`** (Ubuntu 24.04) runs the four gates:
 
 1. a build that fails on any compiler warning;
 2. `make test`;
 3. `node editors/vscode/test/smoke.js`;
 4. `python3 tests/check_docs.py` (code samples and links).
 
+**`windows-build`** (Ubuntu 24.04):
+
+- installs clang, make and the libcurl headers for the host tools;
+- unpacks the two llvm-mingw releases into `~/toolchains`:
+  - the Linux-hosted cross compiler, for `make windows`;
+  - the Windows-hosted zip, for `make sdk`.
+
+  The downloads are cached with `actions/cache`, keyed by the llvm-mingw
+  version.
+- runs `make windows sdk`, failing on any compiler warning;
+- uploads `build-win/sdk/` as the `cstar-windows-sdk` artifact (kept one day).
+
+**`windows-test`** (Windows Server 2022) runs after `windows-build`:
+
+- downloads that SDK;
+- sets up Python 3.12 for the HTTP check;
+- runs `bash tests/run_tests_windows.sh -j 4` natively in the runner's Git
+  Bash.
+
+`CI=true` turns any skipped check into a failure, so every case and every
+end-to-end check runs on real Windows.
+
 These are the same commands as above, so a change that passes locally passes in
-CI. Windows CI is planned for the cross-platform SDK milestone.
+CI. Building the packages in CI (`make dist`) is the next step (Phase 9, plan
+09-02).

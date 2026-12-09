@@ -1,5 +1,10 @@
-# CI — the four project gates on Linux (docs/development/building-and-testing.md):
-# a warning-free build, the test suite, the editor smoke test and the docs checker.
+# CI (docs/development/building-and-testing.md, "Continuous integration"):
+# - linux:         the four project gates on Linux — a warning-free build, the
+#                  test suite, the editor smoke test and the docs checker;
+# - windows-build: cstar.exe and the Windows SDK cross-built with llvm-mingw
+#                  (warning-free), uploaded as an artifact;
+# - windows-test:  the Windows suite (tests/run_tests_windows.sh) run natively
+#                  in Git Bash on a Windows runner against that SDK.
 name: CI
 
 on:
@@ -54,3 +59,85 @@ jobs:
 
       - name: Docs checker (code samples + links)
         run: python3 tests/check_docs.py
+
+  windows-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # llvm-mingw release used for cstar.exe and the SDK's bundled compiler
+      # (docs/development/building-and-testing.md, "Building cstar.exe for
+      # Windows" and "Building the Windows SDK").
+      LLVM_MINGW: "20261104"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host tools (clang, make, libcurl dev headers)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang make libcurl4-openssl-dev
+
+      - name: Cache the llvm-mingw downloads
+        id: llvm-mingw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/dl
+          key: llvm-mingw-dl-${{ env.LLVM_MINGW }}-ucrt-v1
+
+      - name: Download llvm-mingw (on a cache miss)
+        if: steps.llvm-mingw-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW"
+          mkdir -p ~/toolchains/dl
+          cd ~/toolchains/dl
+          curl -fL --retry 5 --retry-delay 5 -o cross.tar.xz \
+            "$base/llvm-mingw-$LLVM_MINGW-ucrt-ubuntu-22.04-x86_64.tar.xz"
+          curl -fL --retry 5 --retry-delay 5 -o win.zip \
+            "$base/llvm-mingw-$LLVM_MINGW-ucrt-x86_64.zip"
+          ls -l
+
+      - name: Unpack llvm-mingw (cross compiler and Windows-hosted compiler)
+        run: |
+          cd ~/toolchains
+          tar -xJf dl/cross.tar.xz
+          mv "llvm-mingw-$LLVM_MINGW-ucrt-ubuntu-22.04-x86_64" llvm-mingw
+          python3 -m zipfile -e dl/win.zip .
+          mv "llvm-mingw-$LLVM_MINGW-ucrt-x86_64" llvm-mingw-win
+          test -x llvm-mingw/bin/x86_64-w64-mingw32-clang++
+          test -f llvm-mingw-win/bin/clang.exe
+
+      - name: Build cstar.exe and the SDK (fails on any compiler warning)
+        run: |
+          make windows sdk 2>&1 | tee build.log
+          if grep -q "warning:" build.log; then
+            echo "::error::compiler warnings in the Windows build (it builds warning-free)"
+            exit 1
+          fi
+          ls build-win/sdk build-win/sdk/bin
+
+      - name: Upload the SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cstar-windows-sdk
+          path: build-win/sdk
+          retention-days: 1
+          if-no-files-found: error
+
+  windows-test:
+    needs: windows-build
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: cstar-windows-sdk
+          path: build-win/sdk
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Windows test suite (native, Git Bash; CI=true turns any skip into a failure)
+        run: bash tests/run_tests_windows.sh -j 4
