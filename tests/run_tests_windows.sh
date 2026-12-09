@@ -100,6 +100,23 @@ fi
 export CSTAR_WIN_PATH="$windir/System32:$windir"
 powershell="$windir/System32/WindowsPowerShell/v1.0/powershell.exe"
 
+# Some cases write scratch files under /tmp, as on Linux. For a Windows program
+# /tmp/x means \tmp\x on the current drive (SPEC §10: `/` is a separator), so
+# that folder must exist on the checkout's drive. It is made here when
+# missing, and removed at the end only if this run made it.
+drive_tmp="$(winpath "$repo_root")"
+drive_tmp="${drive_tmp:0:2}\\tmp"
+if [ "$mode" = native ]; then tmp_dir="$(cygpath -u "$drive_tmp")"; else tmp_dir="$(wslpath -u "$drive_tmp")"; fi
+made_tmp=""
+if [ ! -d "$tmp_dir" ]; then
+  mkdir -p "$tmp_dir" && made_tmp=1
+fi
+cleanup() {
+  [ -d "$sdk/toolchain.hidden" ] && mv "$sdk/toolchain.hidden" "$sdk/toolchain"
+  [ -n "$made_tmp" ] && rm -rf "$tmp_dir"
+}
+trap cleanup EXIT
+
 # win_cstar CACHE TEMP ARGS... — the SDK's cstar.exe with only Windows' own
 # folders on PATH (so its bundled compiler is the only one there is) and the
 # given cache and %TEMP%: from WSL as Linux paths (WSLENV translates them),
@@ -207,9 +224,8 @@ mkdir -p "$w"
 
 # With the SDK's compiler hidden (and none on PATH): a program the suite
 # cached still runs, and a new one gets the missing-compiler message, exit 1.
-# The trap puts the toolchain back whatever happens.
+# cleanup() (the EXIT trap) puts the toolchain back whatever happens.
 mv "$sdk/toolchain" "$sdk/toolchain.hidden"
-trap '[ -d "$sdk/toolchain.hidden" ] && mv "$sdk/toolchain.hidden" "$sdk/toolchain"' EXIT
 d=""
 win_cstar "$run_root/cache" "$run_root/tmp" run "$valid" >"$w/hit.out" 2>"$w/hit.err"
 rc=$?
