@@ -191,6 +191,11 @@ Windows PC, where nothing is installed. Under CI (`CI=true`) a skip fails the
 run. The throw/catch timing compares with Linux only from WSL, where a Linux
 `build/cstar` is at hand.
 
+A few cases write scratch files under `/tmp`, as they do on Linux. A Windows
+program reads `/tmp/x` as `\tmp\x` on the current drive, so the harness creates
+that folder on the checkout's drive when it is missing, and removes it at the
+end. GitHub's runner, for example, checks out to `D:` and has no `D:\tmp`.
+
 `make test-windows` builds the SDK. `tests/run_tests_windows.sh` then runs every
 `tests/cases/*.cst` through `build-win/sdk/bin/cstar.exe run` as a real Windows
 process, with the same sidecar rules as `make test`. Only Windows' own folders
