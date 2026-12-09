@@ -53,7 +53,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
 | 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
 | 8 | Program arguments and environment | 2/2 | ✅ Complete | 2026-12-08 |
-| 9 | Cross-platform tests and CI | 0/2 | Planning | - |
+| 9 | Cross-platform tests and CI | 1/2 | In progress | - |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
 
 ## Phase Details
@@ -149,8 +149,9 @@ packages (`make dist`), with the Linux driver built on Ubuntu 22.04 (a container
 `debootstrap` chroot) and the 191 MB llvm-mingw cached.
 **Research:** Unlikely
 **Plans:**
-- [ ] 09-01: the Windows harness runs natively in Git Bash as well as from WSL; CI cross-builds the SDK on Linux and
-  runs the Windows suite on a real Windows runner, next to the Linux gates.
+- [x] 09-01: the Windows harness runs natively in Git Bash as well as from WSL; CI cross-builds the SDK on Linux and
+  runs the Windows suite on a real Windows runner, next to the Linux gates — 2026-12-09 (run 48360877143: 387/387
+  + 8/8 on windows-2022).
 - [ ] 09-02: the packages in CI (`make dist`, the Linux driver built in an ubuntu:22.04 container) with install
   tests of the setup and the `.deb`.
 
