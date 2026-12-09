@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # tests/run_tests_windows.sh — the case suite through the native Windows driver.
 #
-# Runs from WSL, in a checkout under /mnt/<drive> so Windows sees the same
-# files (`make test-windows` builds the SDK and runs it). Every
+# Runs in either of two places, and finds out which by itself:
+#   * WSL, in a checkout under /mnt/<drive> so Windows sees the same files
+#     (`make test-windows` builds the SDK and runs this);
+#   * Git Bash on Windows itself (MINGW/MSYS, as on GitHub's Windows runners):
+#     `bash tests/run_tests_windows.sh` with a built build-win/sdk.
+# Every
 # tests/cases/<name>.cst goes through the SDK's `build-win/sdk/bin/cstar.exe
 # run` as a real Windows process, with the sidecar rules of tests/run_tests.sh:
 #   * <name>.out  — exact byte match of stdout;
@@ -14,14 +18,19 @@
 # a %TEMP% path with non-ASCII characters, the HTTP builtins (WinHTTP) against
 # the local echo server of run_tests.sh's http_local check, args()/env() with
 # non-ASCII arguments and variables (the argenv check), and the missing-
-# compiler message; and, for information, a throw/catch timing next to Linux.
+# compiler message; and, for information, a throw/catch timing (next to Linux
+# when a Linux build/cstar is there, i.e. from WSL).
 #
 # The C compiler is the SDK's own (build-win/sdk/toolchain: llvm-mingw's clang,
 # found by cstar.exe next to itself — SPEC §10). The Windows PATH holds only
-# Windows' own folders, so no other compiler can be picked up. Environment
-# reaches the Windows processes through WSLENV, except in the argenv check:
-# WSLENV drops empty values, so tests/argenv/run_windows.ps1 sets its
-# variables inside Windows.
+# Windows' own folders, so no other compiler can be picked up. From WSL the
+# environment reaches the Windows processes through WSLENV; in Git Bash it is
+# passed directly, with paths in Windows form. The argenv check sets its
+# variables inside Windows in both places (tests/argenv/run_windows.ps1),
+# because WSLENV drops empty values.
+#
+# A check that cannot run here (the HTTP check without Python) is reported as
+# SKIP. Under CI (CI=true) a skip fails the run, so CI never passes by skipping.
 #
 # Usage: bash tests/run_tests_windows.sh [-j N]   (default 4 parallel cases)
 
@@ -31,11 +40,27 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 cd "$repo_root" || exit 1
 
-case "$repo_root" in
-  /mnt/[a-z]/*) ;;
-  *) echo "error: run from a checkout under /mnt/<drive> (WSL), so Windows sees it" >&2
+# Where are we? wsl: Linux under WSL, Windows reached through interop;
+# native: Git Bash (MSYS2) on Windows itself.
+case "$(uname -s)" in
+  Linux)
+    if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+      mode=wsl
+    else
+      echo "error: this harness runs Windows programs: use WSL or Git Bash on Windows" >&2
+      exit 2
+    fi ;;
+  MINGW* | MSYS* | CYGWIN*) mode=native ;;
+  *) echo "error: unsupported system '$(uname -s)': use WSL or Git Bash on Windows" >&2
      exit 2 ;;
 esac
+if [ "$mode" = wsl ]; then
+  case "$repo_root" in
+    /mnt/[a-z]/*) ;;
+    *) echo "error: run from a checkout under /mnt/<drive> (WSL), so Windows sees it" >&2
+       exit 2 ;;
+  esac
+fi
 
 jobs=4
 while [ $# -gt 0 ]; do
@@ -47,28 +72,46 @@ while [ $# -gt 0 ]; do
 done
 
 sdk="$repo_root/build-win/sdk"
-for f in "$sdk/bin/cstar.exe" "$sdk/toolchain/bin/clang.exe" build/cstar; do
+for f in "$sdk/bin/cstar.exe" "$sdk/toolchain/bin/clang.exe"; do
   if [ ! -f "$f" ]; then
-    echo "error: $f not found (run: make test-windows)" >&2
+    echo "error: $f not found (from WSL: make test-windows; or make sdk first)" >&2
     exit 2
   fi
 done
+
+# winpath PATH — the Windows form of a path of this shell.
+winpath() {
+  if [ "$CSTAR_MODE" = native ]; then cygpath -w "$1"; else wslpath -w "$1"; fi
+}
 
 # Isolation: a private cache and %TEMP% for this run, on the Windows side.
 run_root="$repo_root/build-win/test-run"
 rm -rf "$run_root"
 mkdir -p "$run_root/cache" "$run_root/tmp" "$run_root/out"
+export CSTAR_MODE="$mode"
 export CSTAR_WIN_EXE="$sdk/bin/cstar.exe"
 export CSTAR_WIN_RUN="$run_root"
-export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p"
+if [ "$mode" = wsl ]; then
+  export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p"
+  windir="/mnt/c/Windows"
+else
+  windir="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")"
+fi
+export CSTAR_WIN_PATH="$windir/System32:$windir"
+powershell="$windir/System32/WindowsPowerShell/v1.0/powershell.exe"
 
 # win_cstar CACHE TEMP ARGS... — the SDK's cstar.exe with only Windows' own
 # folders on PATH (so its bundled compiler is the only one there is) and the
-# given cache and %TEMP% (Linux paths, translated by WSLENV).
+# given cache and %TEMP%: from WSL as Linux paths (WSLENV translates them),
+# in Git Bash as Windows paths.
 win_cstar() {
   local cache="$1" tmp="$2"
   shift 2
-  PATH="/mnt/c/Windows/System32:/mnt/c/Windows" \
+  if [ "$CSTAR_MODE" = native ]; then
+    cache="$(cygpath -w "$cache")"
+    tmp="$(cygpath -w "$tmp")"
+  fi
+  PATH="$CSTAR_WIN_PATH" \
     XDG_CACHE_HOME="$cache" TEMP="$tmp" TMP="$tmp" "$CSTAR_WIN_EXE" "$@"
 }
 export -f win_cstar
@@ -140,6 +183,7 @@ echo "cases: $pass passed, $fail failed ($((SECONDS - start)) s, -j $jobs)"
 # ---- end-to-end checks of the Windows run path ---------------------------
 e2e_pass=0
 e2e_fail=0
+e2e_skip=0
 e2e() {  # e2e NAME DETAIL
   if [ -z "$2" ]; then
     e2e_pass=$((e2e_pass + 1))
@@ -148,6 +192,10 @@ e2e() {  # e2e NAME DETAIL
     e2e_fail=$((e2e_fail + 1))
     printf 'FAIL %s\n%s' "$1" "$2"
   fi
+}
+e2e_skipped() {  # e2e_skipped NAME REASON — a check this machine cannot run
+  e2e_skip=$((e2e_skip + 1))
+  echo "SKIP $1 ($2)"
 }
 valid=tests/cases/arithmetic.cst
 expected_out="${valid%.cst}.out"
@@ -239,11 +287,22 @@ left="$(ls -A "$utmp")"
 e2e non_ascii_temp "$d"
 
 # HTTP (WinHTTP): the http_local check of run_tests.sh through cstar.exe —
-# the server in WSL on 127.0.0.1 (reachable from Windows), the client a
-# Windows program, the output the same tests/http/expected.out as Linux.
+# the server on 127.0.0.1 (in WSL, reachable from Windows, or on Windows
+# itself), the client a Windows program, the output the same
+# tests/http/expected.out as Linux. Python is python3 or python, whichever
+# really runs (Windows has a python3 alias that only opens the Store).
 d=""
-if command -v python3 >/dev/null 2>&1; then
-  python3 -u tests/http/echo_server.py >"$w/http.port" 2>"$w/http.srv" &
+py=""
+for c in python3 python; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys' >/dev/null 2>&1; then
+    py="$c"
+    break
+  fi
+done
+if [ -z "$py" ]; then
+  e2e_skipped http_local_winhttp "no Python on this machine"
+else
+  "$py" -u tests/http/echo_server.py >"$w/http.port" 2>"$w/http.srv" &
   http_pid=$!
   http_port=""
   for _ in $(seq 1 100); do
@@ -267,10 +326,8 @@ if command -v python3 >/dev/null 2>&1; then
   fi
   kill "$http_pid" 2>/dev/null
   wait "$http_pid" 2>/dev/null
-else
-  d+="  python3 not found"$'\n'
+  e2e http_local_winhttp "$d"
 fi
-e2e http_local_winhttp "$d"
 
 # args()/env() (SPEC §5.11.10, §10): the argenv check of run_tests.sh through
 # cstar.exe run and a built .exe — the arguments come from the wide command
@@ -278,17 +335,17 @@ e2e http_local_winhttp "$d"
 # the same tests/argenv/expected.out as Linux. The probe is started by
 # tests/argenv/run_windows.ps1, which sets the variables inside Windows and
 # passes a raw command line: WSLENV drops a variable whose value is empty, so
-# CSTAR_T2="" would never reach Windows from here.
+# CSTAR_T2="" would never reach Windows from WSL, and the same helper keeps
+# the check identical in Git Bash.
 argenv_ps() {  # argenv_ps ARGS... — the helper, run by Windows PowerShell
-  /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
-    -NonInteractive -ExecutionPolicy Bypass \
-    -File "$(wslpath -w tests/argenv/run_windows.ps1)" \
-    -WorkDir "$(wslpath -w "$repo_root")" \
-    -Cache "$(wslpath -w "$run_root/cache")" -Temp "$(wslpath -w "$run_root/tmp")" "$@"
+  "$powershell" -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+    -File "$(winpath tests/argenv/run_windows.ps1)" \
+    -WorkDir "$(winpath "$repo_root")" \
+    -Cache "$(winpath "$run_root/cache")" -Temp "$(winpath "$run_root/tmp")" "$@"
 }
 d=""
-argenv_ps -Exe "$(wslpath -w "$CSTAR_WIN_EXE")" -Mode run -Probe 'tests\argenv\probe.cst' \
-  -Out "$(wslpath -w "$w")\\argenv.run" -Err "$(wslpath -w "$w")\\argenv.err" >/dev/null 2>&1
+argenv_ps -Exe "$(winpath "$CSTAR_WIN_EXE")" -Mode run -Probe 'tests\argenv\probe.cst' \
+  -Out "$(winpath "$w")\\argenv.run" -Err "$(winpath "$w")\\argenv.err" >/dev/null 2>&1
 rc=$?
 [ "$rc" -eq 0 ] || d+="  run: exit $rc: $(head -n 3 "$w/argenv.err" 2>/dev/null)"$'\n'
 cmp -s tests/argenv/expected.out "$w/argenv.run" ||
@@ -297,14 +354,14 @@ win_cstar "$run_root/cache" "$run_root/tmp" build tests/argenv/probe.cst \
   -o "$rw/argenv.exe" >/dev/null 2>"$w/argenv.berr" ||
   d+="  build failed: $(head -n 3 "$w/argenv.berr")"$'\n'
 if [ -f "$w/argenv.exe" ]; then
-  argenv_ps -Exe "$(wslpath -w "$w/argenv.exe")" -Mode exe \
-    -Out "$(wslpath -w "$w")\\argenv.built" -Err "$(wslpath -w "$w")\\argenv.berr2" >/dev/null 2>&1
+  argenv_ps -Exe "$(winpath "$w/argenv.exe")" -Mode exe \
+    -Out "$(winpath "$w")\\argenv.built" -Err "$(winpath "$w")\\argenv.berr2" >/dev/null 2>&1
   cmp -s tests/argenv/expected.out "$w/argenv.built" ||
     d+="  argenv.exe:"$'\n'"$(diff -u tests/argenv/expected.out "$w/argenv.built" | head -n 20 | sed 's/^/    /')"$'\n'
 fi
 e2e argenv_utf8 "$d"
 
-echo "end-to-end: $e2e_pass passed, $e2e_fail failed"
+echo "end-to-end: $e2e_pass passed, $e2e_fail failed, $e2e_skip skipped"
 
 # ---- throw/catch timing (information) --------------------------------------
 # Timed inside the program (clock()), so process start and the virus scan of
@@ -323,10 +380,20 @@ while i < 1000000:
 print(int((clock() - t0) * 1000.0))
 EOF
 win_cstar "$run_root/cache" "$run_root/tmp" build "$rw/exc.cst" -o "$rw/exc.exe" >/dev/null 2>&1
-build/cstar build "$w/exc.cst" -o "$w/exc-linux" >/dev/null 2>&1
-if [ -f "$w/exc.exe" ] && [ -f "$w/exc-linux" ]; then
+if [ "$mode" = wsl ] && [ -x build/cstar ]; then
+  build/cstar build "$w/exc.cst" -o "$w/exc-linux" >/dev/null 2>&1
+fi
+if [ -f "$w/exc.exe" ]; then
   "$w/exc.exe" >/dev/null # first run: the virus scan
-  echo "throw/catch x1000000: Linux $("$w/exc-linux") ms, Windows $("$w/exc.exe") ms"
+  if [ -f "$w/exc-linux" ]; then
+    echo "throw/catch x1000000: Linux $("$w/exc-linux") ms, Windows $("$w/exc.exe") ms"
+  else
+    echo "throw/catch x1000000: Windows $("$w/exc.exe") ms"
+  fi
 fi
 
+if [ "$e2e_skip" -gt 0 ] && [ "${CI:-}" = true ]; then
+  echo "error: $e2e_skip end-to-end check(s) skipped; CI must run every check"
+  exit 1
+fi
 [ "$fail" -eq 0 ] && [ "$e2e_fail" -eq 0 ]

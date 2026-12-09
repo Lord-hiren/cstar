@@ -174,6 +174,23 @@ make test-windows               # from WSL, in a checkout under /mnt/<drive>
 make test-windows TEST_JOBS=8   # cases in parallel (default 4)
 ```
 
+The same harness also runs **natively in Git Bash** on Windows (Git for
+Windows' shell, which GitHub's Windows runners use too), with no WSL and no
+`make`. It needs a built `build-win/sdk/`, for example copied from a WSL build
+or downloaded from CI:
+
+```bash
+bash tests/run_tests_windows.sh -j 4
+```
+
+The harness finds out where it runs by itself. From WSL, the environment
+reaches Windows through `WSLENV`. In Git Bash, it is passed directly, with
+paths in Windows form. A check that cannot run reports `SKIP`. Today that is
+only the HTTP check, on a machine without Python, such as this project's
+Windows PC, where nothing is installed. Under CI (`CI=true`) a skip fails the
+run. The throw/catch timing compares with Linux only from WSL, where a Linux
+`build/cstar` is at hand.
+
 `make test-windows` builds the SDK. `tests/run_tests_windows.sh` then runs every
 `tests/cases/*.cst` through `build-win/sdk/bin/cstar.exe run` as a real Windows
 process, with the same sidecar rules as `make test`. Only Windows' own folders
