@@ -153,7 +153,8 @@ packages (`make dist`), with the Linux driver built on Ubuntu 22.04 (a container
   runs the Windows suite on a real Windows runner, next to the Linux gates — 2026-12-09 (run 48360877143: 387/387
   + 8/8 on windows-2022).
 - [ ] 09-02: the packages in CI (`make dist`, the Linux driver built in an ubuntu:22.04 container) with install
-  tests of the setup and the `.deb`.
+  tests of the setup (Windows Server 2022/2025) and of the `.deb` and `.tar.gz` (Ubuntu 22.04/24.04, Debian 12)
+  — planned 2026-12-11.
 
 ### Phase 10: Installers, legacy-name removal and the v0.4.0 release
 

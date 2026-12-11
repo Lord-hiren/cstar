@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-08 — after Phase 8)
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
 Phase: 9 of 10 — 5th of 6 in v0.4 (Cross-platform tests and CI) — In progress
-Plan: 09-01 complete (Windows in CI); 09-02 (packages built and install-tested in CI) not planned yet
-Status: Loop closed for 09-01, ready to PLAN 09-02
-Last activity: 2026-12-09 — UNIFY 09-01: CI green on GitHub (linux, windows-build, windows-test 387/387 + 8/8 on a Windows runner)
+Plan: 09-02 created (the packages built by one `make dist` in CI and install-tested on clean Windows and Linux systems), awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-11 — Created .paul/phases/09-cross-platform-ci/09-02-PLAN.md (CI run 48363363649 on 5d64228, the 09-01 tip: success)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN (09-02)]
+  ✓        ○        ○     [Plan 09-02 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -120,10 +120,10 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-12-09
-Stopped at: 09-01 loop closed (SUMMARY written; CI run 48360877143 green)
-Next action: /paul:plan 09-02 — the packages built in CI and install-tested; merging phase-9-windows-ci into main is your call
-Resume file: .paul/phases/09-cross-platform-ci/09-01-SUMMARY.md
+Last session: 2026-12-11
+Stopped at: Plan 09-02 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/09-cross-platform-ci/09-02-PLAN.md (approval includes pushing phase-9-windows-ci for CI); merging into main stays your call
+Resume file: .paul/phases/09-cross-platform-ci/09-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
