@@ -1,0 +1,95 @@
+cstar - Project Progress Report
+===============================
+
+Submitted by : ______________________________
+Project      : cstar, a new programming language and its compiler
+Repository   : github.com/Lord-hiren/cstar
+Status as of : 26 November 2026 (version 0.4.0-preview.1)
+
+
+1. INTRODUCTION
+
+cstar is a programming language built from scratch for writing security
+tools. Programs are written in a simple, Python-like style but run as fast
+native programs. The cstar compiler translates each program into C,
+compiles it with clang, and links it with the cstar runtime library.
+
+
+2. OBJECTIVES
+
+  - Design a simple, Python-like language and write its specification.
+  - Build a compiler that turns it into fast native programs.
+  - Run on both Linux and Windows with identical results.
+  - Make it easy to install, with no separate compiler setup.
+
+
+3. SYSTEM DESIGN
+
+  The compiler is written in C++17 and works in stages:
+
+    program.cst -> lexer -> parser -> module linker
+                -> semantic analysis -> C code generator -> clang -> program
+
+  - Lexer: splits the source into tokens, including indentation.
+  - Parser: builds a syntax tree (recursive descent).
+  - Module linker: joins programs split across several files (import).
+  - Semantic analysis: reports every error (names, scopes, argument
+    counts) before the program runs.
+  - Code generator: writes one C file and applies optimizations, such as
+    native integer arithmetic where it is safe.
+
+  The runtime library is written in C11. It provides values, text, lists,
+  maps, exceptions, files and HTTP, with a garbage collector that frees
+  memory automatically.
+
+
+4. WORK COMPLETED
+
+  - Language specification (about 3,200 lines) and 78 built-in functions,
+    including an HTTP client and SIMD vector maths.
+  - Compiler with three commands: run, build and check. Compiled programs
+    are cached, so running them again is almost instant.
+  - Runtime with a mark-and-sweep garbage collector; errors show the file
+    and line where they happened.
+  - VS Code extension: syntax highlighting, completion, hover help and live
+    error checking.
+  - Windows support: a native cstar.exe, a Windows layer for the runtime,
+    and HTTP through WinHTTP.
+  - A Windows SDK with its own bundled C compiler (trimmed from 738 MB to
+    300 MB), a Windows setup program (48.3 MB) and a zip package.
+  - Automated tests that run on every change through GitHub Actions.
+
+
+5. TESTING AND RESULTS
+
+  - 369 test programs plus 15 tool checks. All 384 pass on Linux, and all
+    369 programs pass on Windows with byte-for-byte identical output.
+  - Optimization example: building long text with 400,000 appends went
+    from 4.9 s to 0.011 s (about 450 times faster).
+  - On Windows, a new program compiles in 0.16 s and a cached program
+    starts in 0.04 s.
+  - Code size: about 19,200 lines of compiler (C++), 11,000 lines of
+    runtime (C) and 4,400 lines of editor extension.
+
+
+6. TECHNOLOGIES
+
+  C++17, C11, clang/LLVM, llvm-mingw (Windows cross-compiling), WSL
+  (Ubuntu 24.04), GNU make, NSIS (Windows installer), libcurl and WinHTTP,
+  GitHub Actions, JavaScript (VS Code extension), Python (test tools).
+
+
+7. FUTURE WORK
+
+  - Linux packages (.deb and .tar.gz).
+  - Functions to read program arguments and environment variables.
+  - Windows tests in CI, signed installers and the v0.4.0 release.
+  - Later: calling C libraries, a built-in web server and JSON, and a
+    package manager.
+
+
+8. CONCLUSION
+
+cstar is a working language with a compiler, a runtime, editor support and
+installers, and it gives the same results on Linux and Windows. The next
+steps are packaging and the first cross-platform release.
