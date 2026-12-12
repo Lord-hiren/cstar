@@ -136,8 +136,10 @@ $(SDK)/LICENSE.txt: LICENSE
 # also run on Ubuntu 22.04 and Debian 12, build the driver on Ubuntu 22.04:
 #   sudo tools/dist/linux/build-portable.sh /root/cstar-jammy build/jammy/cstar
 #   make dist LINUX_CSTAR=build/jammy/cstar
-# make-packages.sh reads the glibc version the driver needs and writes it into
-# the .deb's Depends and the README.
+# CI (.github/workflows/ci.yml, job dist) builds the same driver in an
+# ubuntu:22.04 container and runs the same make dist. make-packages.sh reads
+# the glibc version the driver needs and writes it into the .deb's Depends and
+# the README.
 LINUX_CSTAR ?= build/cstar
 VERSION := $(shell sed -n 's/^constexpr const char kVersion\[\] = "\(.*\)";$$/\1/p' src/main.cpp)
 DEB_VERSION = $(subst -,~,$(VERSION))

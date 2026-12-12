@@ -1,10 +1,13 @@
 # CI (docs/development/building-and-testing.md, "Continuous integration"):
-# - linux:         the four project gates on Linux — a warning-free build, the
-#                  test suite, the editor smoke test and the docs checker;
-# - windows-build: cstar.exe and the Windows SDK cross-built with llvm-mingw
-#                  (warning-free), uploaded as an artifact;
-# - windows-test:  the Windows suite (tests/run_tests_windows.sh) run natively
-#                  in Git Bash on a Windows runner against that SDK.
+# - linux:        the four project gates on Linux — a warning-free build, the
+#                 test suite, the editor smoke test and the docs checker;
+# - dist:         every package, built the way a release is built: the Linux
+#                 driver in an ubuntu:22.04 container (so the packages need
+#                 only glibc 2.34), then cstar.exe, the Windows SDK and
+#                 `make dist` (setup, zip, .deb, .tar.gz, SHA256SUMS), all
+#                 warning-free; uploads the SDK and the packages as artifacts;
+# - windows-test: the Windows suite (tests/run_tests_windows.sh) run natively
+#                 in Git Bash on a Windows runner against that SDK.
 name: CI
 
 on:
@@ -30,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install toolchain (clang, make, libcurl dev headers)
         run: |
@@ -50,9 +53,10 @@ jobs:
       - name: Test suite
         run: make test
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
+          package-manager-cache: false
 
       - name: Editor extension smoke test
         run: node editors/vscode/test/smoke.js
@@ -60,25 +64,27 @@ jobs:
       - name: Docs checker (code samples + links)
         run: python3 tests/check_docs.py
 
-  windows-build:
+  dist:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      # llvm-mingw release used for cstar.exe and the SDK's bundled compiler
-      # (docs/development/building-and-testing.md, "Building cstar.exe for
-      # Windows" and "Building the Windows SDK").
+      # llvm-mingw release used for cstar.exe, the SDK's bundled compiler and
+      # the setup's PATH helper (docs/development/building-and-testing.md,
+      # "Building cstar.exe for Windows" and "Building the Windows SDK").
       LLVM_MINGW: "20261104"
+    outputs:
+      version: ${{ steps.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Install host tools (clang, make, libcurl dev headers)
+      - name: Install host tools (clang, make, libcurl dev headers, NSIS)
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make libcurl4-openssl-dev
+          sudo apt-get install -y clang make libcurl4-openssl-dev nsis
 
       - name: Cache the llvm-mingw downloads
         id: llvm-mingw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/toolchains/dl
           key: llvm-mingw-dl-${{ env.LLVM_MINGW }}-ucrt-v1
@@ -105,37 +111,90 @@ jobs:
           test -x llvm-mingw/bin/x86_64-w64-mingw32-clang++
           test -f llvm-mingw-win/bin/clang.exe
 
-      - name: Build cstar.exe and the SDK (fails on any compiler warning)
+      # The same steps tools/dist/linux/build-portable.sh runs in a chroot:
+      # Ubuntu 22.04's clang 14 and libstdc++, so the driver needs only
+      # glibc 2.34. The checkout is mounted read-only and copied inside, so
+      # the container leaves no root-owned files in the workspace.
+      - name: Build the Linux driver on Ubuntu 22.04 (fails on any compiler warning)
         run: |
-          make windows sdk 2>&1 | tee build.log
+          mkdir -p build/jammy
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/build/jammy:/out" ubuntu:22.04 bash -c '
+            set -euo pipefail
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q > /dev/null
+            apt-get install -y -q clang make libcurl4-openssl-dev > /dev/null
+            cp -a /src /tmp/cstar
+            cd /tmp/cstar
+            rm -rf build build-win dist
+            make -j4 build/cstar 2>&1 | tee build.log
+            if grep -q "warning:" build.log; then
+              echo "::error::compiler warnings in the Ubuntu 22.04 build (it builds warning-free)"
+              exit 1
+            fi
+            cp build/cstar /out/cstar'
+          build/jammy/cstar --version
+
+      - name: Build cstar.exe, the SDK and every package (fails on any warning)
+        run: |
+          make windows sdk dist LINUX_CSTAR=build/jammy/cstar 2>&1 | tee build.log
           if grep -q "warning:" build.log; then
-            echo "::error::compiler warnings in the Windows build (it builds warning-free)"
+            echo "::error::warnings in the Windows build or the packages (they build warning-free)"
             exit 1
           fi
-          ls build-win/sdk build-win/sdk/bin
+
+      - name: Check the packages
+        id: check
+        run: |
+          version=$(build/jammy/cstar --version | sed 's/^cstar //')
+          debv=${version//-/\~}
+          expected=$(printf '%s\n' "cstar-$version-linux-x86_64.tar.gz" \
+            "cstar-$version-windows-x64-setup.exe" "cstar-$version-windows-x64.zip" \
+            "cstar_${debv}_amd64.deb" SHA256SUMS | sort)
+          actual=$(ls dist | sort)
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::dist/ holds $(echo $actual), expected $(echo $expected)"
+            exit 1
+          fi
+          (cd dist && sha256sum -c SHA256SUMS)
+          depends=$(dpkg-deb -f "dist/cstar_${debv}_amd64.deb" Depends)
+          echo "Depends: $depends"
+          case "$depends" in
+            *"libc6 (>= 2.34)"*) ;;
+            *) echo "::error::the .deb does not depend on exactly glibc 2.34: $depends"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Packages::$(cd dist && stat -c '%n %s' * | tr '\n' ' ')"
 
       - name: Upload the SDK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cstar-windows-sdk
           path: build-win/sdk
           retention-days: 1
           if-no-files-found: error
 
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: cstar-${{ steps.check.outputs.version }}-packages
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
+
   windows-test:
-    needs: windows-build
+    needs: dist
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the SDK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: cstar-windows-sdk
           path: build-win/sdk
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -144,15 +203,5 @@ jobs:
           set +e
           bash tests/run_tests_windows.sh -j 4 2>&1 | tee windows-test.log
           rc=${PIPESTATUS[0]}
-          # The counts as a notice, and every failure (with its detail lines)
-          # as an error annotation: annotations are shown on the run page and
-          # readable without signing in, unlike the raw log.
-          echo "::notice title=Windows suite::$(grep -E '^(cases|end-to-end):' windows-test.log | tr '\n' ' ')"
-          awk '
-            function flush() { if (msg != "") { print "::error title=" title "::" msg; n++ } msg = "" }
-            /^(FAIL|SKIP|error)/ { flush(); if (n < 20) { title = $0; msg = $0 } next }
-            /^ / && msg != "" { if (length(msg) < 3000) msg = msg "%0A" $0; next }
-            { flush() }
-            END { flush() }
-          ' windows-test.log
+          bash .github/ci-annotate.sh windows-test.log "Windows suite" '^(cases|end-to-end):'
           exit "$rc"
