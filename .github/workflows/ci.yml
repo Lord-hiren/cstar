@@ -7,7 +7,17 @@
 #                 `make dist` (setup, zip, .deb, .tar.gz, SHA256SUMS), all
 #                 warning-free; uploads the SDK and the packages as artifacts;
 # - windows-test: the Windows suite (tests/run_tests_windows.sh) run natively
-#                 in Git Bash on a Windows runner against that SDK.
+#                 in Git Bash on a Windows runner against that SDK;
+# - linux-install: the .deb and the .tar.gz installed, used (the whole suite
+#                 through the installed cstar) and removed in clean Ubuntu
+#                 22.04, Debian 12 and Ubuntu 24.04 containers
+#                 (tests/dist/test_linux_packages.sh);
+# - windows-install: the setup installed silently, used from a new terminal,
+#                 reinstalled and uninstalled on Windows Server 2022 and 2025,
+#                 and the zip checked against the SDK
+#                 (tests/dist/test_windows_setup.ps1).
+# Each job that runs a suite or an install test turns its FAIL lines into
+# annotations (.github/ci-annotate.sh), so a failure reads on the run's page.
 name: CI
 
 on:
@@ -204,4 +214,64 @@ jobs:
           bash tests/run_tests_windows.sh -j 4 2>&1 | tee windows-test.log
           rc=${PIPESTATUS[0]}
           bash .github/ci-annotate.sh windows-test.log "Windows suite" '^(cases|end-to-end):'
+          exit "$rc"
+
+  linux-install:
+    needs: dist
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "debian:12", "ubuntu:24.04"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-${{ needs.dist.outputs.version }}-packages
+          path: dist
+
+      - name: Install, use and remove the .deb and the .tar.gz
+        run: |
+          set +e
+          bash tests/dist/test_linux_packages.sh dist 2>&1 | tee install.log
+          rc=${PIPESTATUS[0]}
+          bash .github/ci-annotate.sh install.log "Linux packages (${{ matrix.image }})" '^(suite|install):'
+          exit "$rc"
+
+  windows-install:
+    needs: dist
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-${{ needs.dist.outputs.version }}-packages
+          path: dist
+
+      - name: Download the SDK
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-windows-sdk
+          path: build-win/sdk
+
+      - name: Install, use and uninstall the setup; check the zip
+        run: |
+          set +e
+          v="${{ needs.dist.outputs.version }}"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/dist/test_windows_setup.ps1 \
+            -Setup "dist/cstar-$v-windows-x64-setup.exe" -Sdk build-win/sdk \
+            -Zip "dist/cstar-$v-windows-x64.zip" 2>&1 | tr -d '\r' | tee install.log
+          rc=${PIPESTATUS[0]}
+          bash .github/ci-annotate.sh install.log "Windows setup (${{ matrix.os }})" '^install:'
           exit "$rc"
