@@ -50,12 +50,14 @@ python3 tests/check_docs.py --samples docs/guide/language-tour.md
 
 Before a change lands, `make && make test` and `node editors/vscode/test/smoke.js` should both pass. Exit codes: `0` ok, `1` compile or runtime error, `2` usage error.
 
-**CI:** `.github/workflows/ci.yml` runs on pushes to `main`/`phase-*` and on PRs to `main`, in three jobs:
+**CI:** `.github/workflows/ci.yml` runs on pushes to `main`/`phase-*` and on PRs to `main`, in five jobs:
 - `linux` (Ubuntu 24.04): four gates — a warning-free `make`, `make test`, the smoke test, `check_docs.py`;
-- `windows-build`: `make windows sdk` from cached llvm-mingw downloads, warning-free, with the SDK uploaded as an artifact;
-- `windows-test` (Windows runner): `bash tests/run_tests_windows.sh` natively in Git Bash against that SDK; under `CI=true` a skipped check fails.
+- `dist`: the Linux driver built in an `ubuntu:22.04` container, then `make windows sdk dist` from cached llvm-mingw downloads, all warning-free; checks the five files, their sums and the `.deb`'s glibc 2.34 dependency, and uploads the SDK (1 day) and the packages (7 days) as artifacts;
+- `windows-test` (Windows runner): `bash tests/run_tests_windows.sh` natively in Git Bash against that SDK; under `CI=true` a skipped check fails;
+- `linux-install`: `tests/dist/test_linux_packages.sh` in clean `ubuntu:22.04`, `debian:12` and `ubuntu:24.04` containers (the `.deb` with the whole suite through it, then the `.tar.gz`);
+- `windows-install`: `tests/dist/test_windows_setup.ps1` on Windows Server 2022 and 2025 (silent install, a new terminal, reinstall, uninstall, the user PATH restored, the zip).
 
-The Windows harness also runs from WSL (`make test-windows`) and natively in Git Bash on any Windows machine. Keep local commands and the workflow in sync.
+The three jobs after `dist` use its artifacts. The `tests/dist/` scripts install software and edit the user PATH, so run them only on throwaway systems (CI runners, containers, VMs), never on a development PC. `.github/ci-annotate.sh` turns `FAIL` blocks into annotations. The Windows harness also runs from WSL (`make test-windows`) and natively in Git Bash on any Windows machine. Keep local commands and the workflow in sync.
 
 **Seeing the generated C:** the driver deletes `gen.c` after linking. To keep it, put a `clang` shim first on `PATH` that copies `*/gen.c` before calling the real clang (recipe in `docs/internals/code-generation.md` § "Inspecting generated C"). Any clang warning from `gen.c` is a bug.
 

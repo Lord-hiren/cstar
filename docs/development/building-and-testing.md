@@ -290,6 +290,11 @@ the binary and writes it into the `.deb`'s `Depends` and the README, so a
 package never claims less than it needs: glibc 2.34 for the jammy-built
 driver.
 
+CI does the same in an `ubuntu:22.04` Docker container instead of a chroot
+(job `dist` in [Continuous integration](#continuous-integration)): it copies
+the checkout into the container, runs `make build/cstar` with clang 14 and
+gives `make dist` that driver.
+
 **How the packages were tested** (0.4.0-preview.1):
 - **The setup program** was tested on Windows 11, with a folder name holding a
   space and an accented letter:
@@ -305,6 +310,29 @@ driver.
 - **The `.deb`:** installed with apt on a clean Ubuntu 22.04 (a `debootstrap`
   chroot). apt pulled in clang 14 and the libcurl headers, every
   `tests/cases` program gave its expected output, and `apt purge` left nothing.
+
+### Install tests for the packages
+
+These checks are now scripted in `tests/dist/`, and CI runs them on every push
+(jobs `linux-install` and `windows-install`). Each check prints `PASS <name>`
+or `FAIL <name>` with indented details, then a summary line. Each script exits
+0 only when every check passed.
+
+| Script | Checks |
+|---|---|
+| `test_linux_packages.sh <dist>` | the `.deb`: apt install (pulls in clang and the libcurl headers), `--version`, the whole suite through `/usr/bin/cstar`, purge; the `.tar.gz`: `install.sh --prefix`, `run` and `build`, `--uninstall` |
+| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip>` | the setup: silent install into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
+
+Both scripts install software and change the system, so run them only on a
+throwaway system:
+- **The Linux script** must run as root, in a checkout with no `build/` of its
+  own, because it points `build/cstar` at the installed driver. Use a fresh
+  container (`docker run --rm -v "$PWD:/src" ubuntu:22.04`, then copy `/src`
+  elsewhere first) or a chroot like the one `build-portable.sh` makes.
+- **The Windows script** installs for the current user and edits the user PATH,
+  so run it in a VM or on a CI runner. It refuses to start if cstar is
+  installed. If the user PATH does not match its snapshot at the end, it writes
+  the snapshot back and fails.
 
 ## The test suite
 
@@ -427,8 +455,9 @@ checker are described in the [documentation guide](documentation-guide.md).
 
 ### Continuous integration
 
-GitHub Actions (`.github/workflows/ci.yml`) runs three jobs for every push to
-`main` or a `phase-*` branch and for every pull request to `main`.
+GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
+`main` or a `phase-*` branch and for every pull request to `main`. `linux` and
+`dist` start at once; the other three wait for `dist` and use what it uploads.
 
 **`linux`** (Ubuntu 24.04) runs the four gates:
 
@@ -437,21 +466,29 @@ GitHub Actions (`.github/workflows/ci.yml`) runs three jobs for every push to
 3. `node editors/vscode/test/smoke.js`;
 4. `python3 tests/check_docs.py` (code samples and links).
 
-**`windows-build`** (Ubuntu 24.04):
+**`dist`** (Ubuntu 24.04) builds every package the way a release is built:
 
-- installs clang, make and the libcurl headers for the host tools;
+- installs clang, make, the libcurl headers and `nsis`;
 - unpacks the two llvm-mingw releases into `~/toolchains`:
   - the Linux-hosted cross compiler, for `make windows`;
   - the Windows-hosted zip, for `make sdk`.
 
   The downloads are cached with `actions/cache`, keyed by the llvm-mingw
   version.
-- runs `make windows sdk`, failing on any compiler warning;
-- uploads `build-win/sdk/` as the `cstar-windows-sdk` artifact (kept one day).
+- builds the Linux driver in an `ubuntu:22.04` container (clang 14), so the
+  packages need only glibc 2.34 (see [Building the packages](#building-the-packages));
+- runs `make windows sdk dist LINUX_CSTAR=<that driver>`;
+- fails on any compiler warning in either build, on a missing or extra file in
+  `dist/`, on a checksum that does not match, and on a `.deb` that does not
+  depend on glibc 2.34;
+- uploads two artifacts:
+  - `cstar-windows-sdk`: `build-win/sdk/`, kept one day;
+  - `cstar-<version>-packages`: the five files in `dist/`, kept seven days.
+    It is the file set a release would attach.
 
-**`windows-test`** (Windows Server 2022) runs after `windows-build`:
+**`windows-test`** (Windows Server 2022):
 
-- downloads that SDK;
+- downloads the SDK;
 - sets up Python 3.12 for the HTTP check;
 - runs `bash tests/run_tests_windows.sh -j 4` natively in the runner's Git
   Bash.
@@ -459,6 +496,22 @@ GitHub Actions (`.github/workflows/ci.yml`) runs three jobs for every push to
 `CI=true` turns any skipped check into a failure, so every case and every
 end-to-end check runs on real Windows.
 
-These are the same commands as above, so a change that passes locally passes in
-CI. Building the packages in CI (`make dist`) is the next step (Phase 9, plan
-09-02).
+**`linux-install`** runs [`tests/dist/test_linux_packages.sh`](#install-tests-for-the-packages)
+on the packages in clean `ubuntu:22.04`, `debian:12` and `ubuntu:24.04`
+containers. Each container installs the `.deb` with apt and runs the whole
+suite through it, then purges it. It then installs and uninstalls the
+`.tar.gz`.
+
+**`windows-install`** runs [`tests/dist/test_windows_setup.ps1`](#install-tests-for-the-packages)
+on Windows Server 2022 and 2025. It installs the setup silently, uses cstar
+from a new terminal, reinstalls, uninstalls, and checks the zip against the
+SDK.
+
+The install jobs change the system they run on, so they run only on CI's
+throwaway runners and containers. The suites and install tests print `FAIL`
+blocks, which `.github/ci-annotate.sh` turns into annotations. Their summary
+lines become notices, so a failure and the counts read on the run's page
+without opening the logs.
+
+`linux`, `dist` and `windows-test` run the same commands as above, so a change
+that passes locally passes there too.
