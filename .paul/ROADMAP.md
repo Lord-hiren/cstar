@@ -35,7 +35,7 @@ unlocks the next:
 
 **v0.4 Cross-platform SDK** (v0.4.0)
 Status: 🚧 In Progress
-Phases: 4 of 6 complete
+Phases: 5 of 6 complete
 
 **Goal:** Anyone can install cstar on Windows (or Linux) with one installer and run `cstar run hello.cst` — no
 WSL, no separately installed C compiler. Windows is the focus; Linux keeps working at every step.
@@ -53,7 +53,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | 6 | Portable runtime | 2/2 | ✅ Complete | 2026-11-24 |
 | 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
 | 8 | Program arguments and environment | 2/2 | ✅ Complete | 2026-12-08 |
-| 9 | Cross-platform tests and CI | 1/2 | In progress | - |
+| 9 | Cross-platform tests and CI | 2/2 | ✅ Complete | 2026-12-13 |
 | 10 | Installers, legacy-name removal and the v0.4.0 release | TBD | Not started | - |
 
 ## Phase Details
@@ -152,9 +152,13 @@ packages (`make dist`), with the Linux driver built on Ubuntu 22.04 (a container
 - [x] 09-01: the Windows harness runs natively in Git Bash as well as from WSL; CI cross-builds the SDK on Linux and
   runs the Windows suite on a real Windows runner, next to the Linux gates — 2026-12-09 (run 48360877143: 387/387
   + 8/8 on windows-2022).
-- [ ] 09-02: the packages in CI (`make dist`, the Linux driver built in an ubuntu:22.04 container) with install
+- [x] 09-02: the packages in CI (`make dist`, the Linux driver built in an ubuntu:22.04 container) with install
   tests of the setup (Windows Server 2022/2025) and of the `.deb` and `.tar.gz` (Ubuntu 22.04/24.04, Debian 12)
-  — planned 2026-12-11.
+  — 2026-12-12 (run 48931696352 on `1ddefc5`: all 8 jobs green; the `.deb` runs the suite 403/403 on each
+  distribution, the setup passes 9/9 install checks on each Windows Server).
+
+**Result:** ✅ Complete 2026-12-13 (unified). Every push is tested on Linux and real Windows, and builds and
+install-tests the release packages on clean systems.
 
 ### Phase 10: Installers, legacy-name removal and the v0.4.0 release
 

@@ -15,21 +15,19 @@ status = "in_progress"
 phases = 6
 
 [phase]
-number = 9
-name = "Cross-platform tests and CI"
-status = "in_progress"
-plans_completed = 1
+number = 10
+name = "Installers, legacy-name removal and the v0.4.0 release"
+status = "not_started"
+plans_completed = 0
 
 [loop]
-position = "PLAN"
-plan = "09-02"
-plan_path = "phases/09-cross-platform-ci/09-02-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 20
+total_plans = 21
 total_phases = 36
-phases_completed = 8
-last_activity = "2026-12-11T17:01:03Z"
+phases_completed = 9
+last_activity = "2026-12-13T08:52:07Z"

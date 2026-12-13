@@ -8,30 +8,30 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-08 — after Phase 8)
+See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.4 Cross-platform SDK — next, Phase 9: cross-platform tests and CI
+**Current focus:** v0.4 Cross-platform SDK — next, Phase 10: installers, legacy-name removal and the v0.4.0 release
 
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 9 of 10 — 5th of 6 in v0.4 (Cross-platform tests and CI) — In progress
-Plan: 09-02 created (the packages built by one `make dist` in CI and install-tested on clean Windows and Linux systems), awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-11 — Created .paul/phases/09-cross-platform-ci/09-02-PLAN.md (CI run 48363363649 on 5d64228, the 09-01 tip: success)
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Not started
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-13 — 09-02 unified, Phase 9 complete (CI run 48931696352 on 1ddefc5: all 8 jobs green)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [███████░░░] 67% (4 of 6 phases; 10 plans done)
-- Phase 9: [█████░░░░░] 50% (1 of 2 plans)
+- v0.4 Cross-platform SDK: [████████░░] 83% (5 of 6 phases; 10 plans done)
+- Phase 9: [██████████] 100% ✓ (2 of 2 plans)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 09-02 created, awaiting approval]
+  ○        ○        ○     [Phase 9 complete — ready to plan Phase 10]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-12 (09-02): CI job `dist` builds the Linux driver with clang 14 in an ubuntu:22.04 container, then one `make windows sdk dist`; `linux-install` (ubuntu:22.04, debian:12, ubuntu:24.04: the installed `.deb` runs the whole suite) and `windows-install` (Server 2022/2025) test those exact files; `.github/ci-annotate.sh` shared; actions on their Node 24 majors. UNIFY ran 2026-12-13 on the Linux machine (STATE wasn't updated after APPLY on your PC) | Phase 9 | Run 48931696352: all 8 jobs green; Phase 10 only attaches files CI already tested |
 | 2026-12-09 (09-01): the Windows harness runs from WSL or natively in Git Bash (uname; wslpath/cygpath); a check that cannot run is SKIP and CI=true fails on any skip; the harness provides `<drive>:\tmp` for the /tmp cases; CI = linux + windows-build (cached llvm-mingw downloads, SDK artifact) + windows-test (windows-2022, Python 3.12); results as public annotations | Phase 9 | Every push is tested on real Windows (run 48360877143: 387/387 + 8/8) |
 | 2026-12-08 (your request: pull main, test the Windows build): 08-02 verified on Windows — make windows/sdk warning-free, 387/387 cases; natively (raw command line, variables set in Windows) args()/env() output is byte-identical to tests/argenv/expected.out for `run`, a built .exe and cmd.exe. argenv_utf8 failed only because WSLENV drops empty variables; `tests/argenv/run_windows.ps1` now sets the probe's variables inside Windows → 8/8 | Phase 8 | AC-5 of 08-02 verified; the Windows argenv check tests the real Windows path |
 | 2026-12-08 (your request): push everything — phase-5 … phase-8 branches pushed to GitHub; `main` kept at 0.3.0 (your choice) until 0.4.0 or a published preview; `backup/*` stay local | Phase 8 | CI runs on the pushed phase-* branches; the GitHub front page still shows 0.3.0 |
@@ -91,8 +92,6 @@ Full decision log: PROJECT.md → Key Decisions.
 | lintian on the `.deb`: `malformed-contact` (no e-mail by choice), `no-changelog`, `no-manual-page` | 07-02 | S | Phase 10 |
 | Windows speed: allocation-heavy code runs ~3× slower than Linux (UCRT malloc vs glibc; 1M small lists 81 ms vs 28 ms; 07-01 benchmark 125 vs 45 ms; arithmetic equal). Candidates: a bundled allocator (e.g. mimalloc) or a runtime arena | 06-01 | M | A later speed phase |
 | v0.4 open choices (`cstar.exe` built with llvm-mingw — 05-02; HTTP = WinHTTP — 06-02; bundled compiler = trimmed llvm-mingw, 74 MB zipped — 07-01; preview setup = NSIS — 07-02): an embedded precompiled Windows runtime object (first run 1.6 s today); MSI or NSIS for winget; code signing | v0.4 create | M | Phase 10 |
-| CI must build the packages (`make dist`) and the Linux package driver on Ubuntu 22.04. (The llvm-mingw downloads are already cached and the SDK built in CI since 09-01; Python is set up on the Windows runner) | 07-01, 07-02 | S | 09-02 |
-| GitHub warns that `actions/checkout@v4`, `download-artifact@v4` and `setup-python@v5` target Node 20 (forced to Node 24, working); move to their Node 24 majors once confirmed | 09-01 | S | Phase 10 or any CI touch |
 
 ### Blockers/Concerns
 
@@ -108,7 +107,7 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-9-windows-ci (from main d460532; pushed 2026-12-09 for CI, approved with 09-01)
+Branch: phase-9-windows-ci (from main d460532); Phase 9 complete. On GitHub at 1ddefc5 (09-02 + a progress report); the Phase 9 transition commit is local until you approve a push. main is not yet fast-forwarded to it (your call)
 main — the development line since Phase 8. On GitHub 755837f (08-02 and the Phase 8 transition, pushed 2026-12-08); locally ahead by the Windows verification commit (not pushed)
 phase-8-program-arguments: from phase-7-bundled-compiler ff555fc; on GitHub at a1c5bb4 (08-01); the 08-02 commits reached GitHub through main
 phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete; pushed 2026-12-08 (ff555fc)
@@ -120,10 +119,10 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-12-11
-Stopped at: Plan 09-02 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/09-cross-platform-ci/09-02-PLAN.md (approval includes pushing phase-9-windows-ci for CI); merging into main stays your call
-Resume file: .paul/phases/09-cross-platform-ci/09-02-PLAN.md
+Last session: 2026-12-13
+Stopped at: Phase 9 complete (09-02 unified), ready to plan Phase 10
+Next action: /paul:plan for Phase 10 (installers, legacy-name removal, v0.4.0 release); pushing the branch and merging into main stay your call
+Resume file: .paul/ROADMAP.md
 
 ---
 *STATE.md — Updated after every significant action*

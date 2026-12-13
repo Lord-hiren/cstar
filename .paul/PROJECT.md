@@ -23,8 +23,8 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0-preview.1 on the development branch (`cstar --version`; packages built, not yet published). Last release: 0.3.0, 2026-11-13, tag `v0.3.0` on GitHub |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–8 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes). Next: cross-platform tests and CI (Phase 9) |
-| Last Updated | 2026-12-08 |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Next: installers, legacy-name removal and the v0.4.0 release (Phase 10) |
+| Last Updated | 2026-12-13 |
 
 ## Requirements
 
@@ -58,6 +58,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] A self-contained Windows SDK folder (`make sdk`): `cstar.exe` uses the llvm-mingw clang bundled next to it (trimmed: 300 MB, 74 MB zipped), so nothing is needed on `PATH`; first program 1.5 s, then 0.16 s; the whole Windows suite runs on it — Phase 7
 - [x] Source files the way Windows tools save them: a leading UTF-8 BOM is ignored, UTF-16/UTF-32 files get `source file is UTF-16; save it as UTF-8` (SPEC §3.1) — Phase 8
 - [x] Programs read their arguments with `args()` and environment variables with `env(name[, default])` (SPEC §5.11.10); both are *shadowable* builtins — a user binding named `args`/`env` wins, so `*args` keeps working (§3.5); 80 builtins, 78 reserved. Linux verified; the Windows UTF-16 argv/env code awaits its first `make test-windows` — Phase 8
+- [x] CI on every push: the Linux gates; the Windows suite on a Windows runner (the harness also runs natively in Git Bash); one `make dist` building all five packages (Linux driver from an `ubuntu:22.04` container, glibc 2.34); install tests of the `.deb`/`.tar.gz` on Ubuntu 22.04/24.04 and Debian 12 (the whole suite through the installed driver) and of the setup on Windows Server 2022/2025 — Phase 9
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
 ### Active (In Progress)
@@ -142,12 +143,13 @@ and Linux, with servers, packages and low-level memory access built in.
 | Linux release drivers are built on the oldest supported base (Ubuntu 22.04) and the packages state the glibc read from the binary | Built on 24.04 even a static libstdc++ needs glibc 2.38; built on 22.04 it needs 2.34 | 2026-12-07 | Active |
 | `args()`/`env()` are shadowable builtins, not reserved; an imported module's own calls are marked by the linker so the entry's names can't capture them | `*args` is the documented idiom; §14.3 per-module names | 2026-12-08 | Active |
 | Tools that edit user state refuse malformed input before touching anything | A mangled test command line once reached the real PATH through `pathedit` (restored at once) | 2026-12-07 | Active |
+| CI builds the release packages once (`dist`) and every test job uses those same bytes; install tests run only on throwaway systems (runners, containers) | What ships is what was tested; the tests edit PATH and install software | 2026-12-12 | Active |
 
 ## Success Metrics
 
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
-| Test suite | 100% green on Linux and Windows | Linux 403/403 (387 cases + 16 checks), editor 1384/1384, docs 336 links + 55 samples (2026-12-08; earlier: 384/384 in a fresh clone, 2026-12-07). Windows: 387/387 cases + 8/8 end-to-end incl. `argenv_utf8` and HTTP (`make test-windows`, 2026-12-08). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. Windows CI is Phase 9 | On track |
+| Test suite | 100% green on Linux and Windows | Linux 403/403 (387 cases + 16 checks), editor 1384/1384, docs 336 links + 55 samples (2026-12-08; earlier: 384/384 in a fresh clone, 2026-12-07). Windows: 387/387 cases + 8/8 end-to-end incl. `argenv_utf8` and HTTP (`make test-windows`, 2026-12-08). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. CI (run 48931696352, 2026-12-12): Windows 387/387 + 8/8; the installed `.deb` 403/403 on Ubuntu 22.04, Debian 12 and Ubuntu 24.04; the setup 9/9 on Windows Server 2022 and 2025 | On track |
 | Open known issues | 0 | 0 (#7–#10 closed in Phase 3) | Met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
@@ -174,4 +176,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-08 after Phase 8 (Program arguments and environment)*
+*Last updated: 2026-12-13 after Phase 9 (Cross-platform tests and CI)*
