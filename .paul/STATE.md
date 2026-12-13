@@ -16,22 +16,22 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Not started
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-13 — 09-02 unified, Phase 9 complete (CI run 48931696352 on 1ddefc5: all 8 jobs green)
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Planning
+Plan: 10-01 created (remove the legacy Pentest names and move the bench tooling to .cst / build/cstar, D-11), awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-13 — Created .paul/phases/10-installers-release/10-01-PLAN.md (Phase 10 split into 5 plans; 10-01 first, your choice)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [████████░░] 83% (5 of 6 phases; 10 plans done)
-- Phase 9: [██████████] 100% ✓ (2 of 2 plans)
+- Phase 10: [░░░░░░░░░░] 0% (0 of ~5 plans: 10-01 legacy names, 10-02 editor on Windows, 10-03 installers/winget, 10-04 signing, 10-05 release pipeline + v0.4.0)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ○        ○        ○     [Phase 9 complete — ready to plan Phase 10]
+  ✓        ○        ○     [Plan 10-01 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -107,8 +107,9 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-9-windows-ci (from main d460532); Phase 9 complete. On GitHub at 1ddefc5 (09-02 + a progress report); the Phase 9 transition commit is local until you approve a push. main is not yet fast-forwarded to it (your call)
-main — the development line since Phase 8. On GitHub 755837f (08-02 and the Phase 8 transition, pushed 2026-12-08); locally ahead by the Windows verification commit (not pushed)
+Branch: phase-10-v04-release (from main 7100b83)
+main — fast-forwarded locally to phase-9-windows-ci 7100b83 on 2026-12-13 (your request); NOT pushed: this Linux machine has no GitHub credentials. On GitHub main is still 755837f and phase-9-windows-ci 1ddefc5. Push with `git push origin phase-9-windows-ci main` once credentials are set up
+phase-9-windows-ci: Phase 9 complete at 7100b83 (transition commit local only)
 phase-8-program-arguments: from phase-7-bundled-compiler ff555fc; on GitHub at a1c5bb4 (08-01); the 08-02 commits reached GitHub through main
 phase-7-bundled-compiler: from phase-6-portable-runtime ff0c682; Phase 7 complete; pushed 2026-12-08 (ff555fc)
 phase-6-portable-runtime: from phase-5-platform-layer e10a019; Phase 6 complete; pushed 2026-12-08 (ff0c682)
@@ -120,9 +121,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: Phase 9 complete (09-02 unified), ready to plan Phase 10
-Next action: /paul:plan for Phase 10 (installers, legacy-name removal, v0.4.0 release); pushing the branch and merging into main stay your call
-Resume file: .paul/ROADMAP.md
+Stopped at: Plan 10-01 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/10-installers-release/10-01-PLAN.md; pushing (main, phase-9, phase-10 for CI) needs GitHub credentials on this machine
+Resume file: .paul/phases/10-installers-release/10-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
