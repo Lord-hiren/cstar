@@ -176,7 +176,7 @@ install-tests the release packages on clean systems.
 **Research:** Likely. WiX vs Inno Setup, the signing route (e.g. SignPath Foundation for open source), and the
 winget submission.
 **Plans:** (split 2026-12-13)
-- [ ] 10-01: remove the legacy Pentest names (`pentest` command, `.pen`/`.pent`, `$PENTEST_PATH`, editor `pentest.*`)
+- [x] 10-01 (2026-12-14; CI pending push): remove the legacy Pentest names (`pentest` command, `.pen`/`.pent`, `$PENTEST_PATH`, editor `pentest.*`)
   and move the bench tooling to `.cst` / `build/cstar` (D-11) — planned 2026-12-13.
 - [ ] 10-02: the editor on Windows — Run in a PowerShell terminal, the extension finds the SDK by itself.
 - [ ] 10-03: release-grade installers — upgrade over an older version, a winget manifest (NSIS vs MSI).
@@ -285,4 +285,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-13 (Phase 9 complete; Phase 10 split, 10-01 planned)*
+*Last updated: 2026-12-14 (10-01 complete; 10-02 next)*
