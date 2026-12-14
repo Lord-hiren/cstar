@@ -1,5 +1,6 @@
 # tests/dist/test_windows_setup.ps1 -Setup <setup.exe> -Sdk <folder> -Zip <zip>
 #                                   [-OldSetup <older setup.exe>]
+#                                   [-ExpectSigner <subject>]
 #
 # Install-tests the cstar setup program for Windows (tools/dist/windows/cstar.nsi).
 # It really installs cstar for the current user, edits the user PATH and
@@ -31,6 +32,12 @@
 #                  the uninstaller leaves no folder and the user PATH as before
 #   install        the setup runs silently into a new folder whose name has a
 #                  space and an e-acute, and exits with 0
+#   signatures     (with -ExpectSigner) the setup, the installed bin\cstar.exe
+#                  and the zip's bin\cstar.exe carry an Authenticode signature
+#                  whose signer's subject contains <subject>; '*' accepts any
+#                  signer. Unless the signer is the test certificate ("cstar
+#                  test signing") or '*', the status must also be Valid.
+#                  Without -ExpectSigner: SKIP (a failure when CI=true)
 #   files          the installed files are byte-identical to the SDK, plus
 #                  uninstall.exe
 #   apps_entry     the Apps entry names the version and the folder
@@ -57,7 +64,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Setup,
     [Parameter(Mandatory = $true)][string]$Sdk,
     [Parameter(Mandatory = $true)][string]$Zip,
-    [string]$OldSetup = ''
+    [string]$OldSetup = '',
+    [string]$ExpectSigner = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -339,6 +347,38 @@ Check 'install' {
     $code = Run-Setup
     if ($code -ne 0) { $p.Add("the setup exited with $code") }
     if (-not (Test-Path -LiteralPath (Join-Path $bin 'cstar.exe'))) { $p.Add("no $bin\cstar.exe") }
+}
+
+if (-not $ExpectSigner) {
+    Skip 'signatures' 'no -ExpectSigner'
+} else {
+    Check 'signatures' {
+        param($p)
+        $zipExe = Join-Path $work 'zip-cstar.exe'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+        try {
+            $entry = $archive.Entries | Where-Object { $_.FullName -match '^[^/]+/bin/cstar\.exe$' } | Select-Object -First 1
+            if ($entry) { [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $zipExe, $true) }
+            else { $p.Add('the zip has no <top>/bin/cstar.exe') }
+        } finally { $archive.Dispose() }
+        $strict = ($ExpectSigner -ne '*') -and -not $ExpectSigner.StartsWith('cstar test signing')
+        foreach ($f in @($Setup, (Join-Path $bin 'cstar.exe'), $zipExe)) {
+            if (-not (Test-Path -LiteralPath $f)) { continue }
+            $sig = Get-AuthenticodeSignature -LiteralPath $f
+            $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
+            $label = Split-Path -Leaf $f
+            if (-not $sig.SignerCertificate) {
+                $p.Add("$label is not signed (status $($sig.Status))")
+            } elseif ($ExpectSigner -ne '*' -and $subject -notlike ('*' + $ExpectSigner + '*')) {
+                $p.Add("$label is signed by '$subject', expected '$ExpectSigner'")
+            } elseif ($strict -and $sig.Status -ne 'Valid') {
+                $p.Add("$label signature status is $($sig.Status): $($sig.StatusMessage)")
+            } else {
+                Write-Host "  $label signed by '$subject' ($($sig.Status))"
+            }
+        }
+    }
 }
 
 Check 'files' {

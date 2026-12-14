@@ -5,7 +5,9 @@
 #                 driver in an ubuntu:22.04 container (so the packages need
 #                 only glibc 2.34), then cstar.exe, the Windows SDK and
 #                 `make dist` (setup, zip, .deb, .tar.gz, SHA256SUMS), all
-#                 warning-free; also the same packages under an older version
+#                 warning-free, with cstar.exe, pathedit.exe and the setup
+#                 signed (SignPath Foundation when the repository has its
+#                 secret, else a throwaway test certificate); also the same packages under an older version
 #                 ($UPGRADE_FROM, dist-old/) for the upgrade checks, and the
 #                 winget manifests (make winget, checked); uploads the SDK,
 #                 both package sets and the manifests as artifacts;
@@ -20,7 +22,8 @@
 #                 folder, refused while cstar runs), then the setup installed
 #                 silently, used from a new terminal, reinstalled and
 #                 uninstalled on Windows Server 2022 and 2025, and the zip
-#                 checked against the SDK (tests/dist/test_windows_setup.ps1);
+#                 checked against the SDK, and the signatures
+#                 (tests/dist/test_windows_setup.ps1);
 #                 on 2025 also `winget validate` on the manifests.
 # Each job that runs a suite or an install test turns its FAIL lines into
 # annotations (.github/ci-annotate.sh), so a failure reads on the run's page.
@@ -95,13 +98,17 @@ jobs:
       LLVM_MINGW: "20261104"
     outputs:
       version: ${{ steps.check.outputs.version }}
+      # The signer the install test expects (test-signing-ca subject, any
+      # signer for SignPath's test-signing policy, SignPath Foundation for
+      # its release-signing policy).
+      signer: ${{ steps.signer.outputs.expect }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install host tools (clang, make, libcurl dev headers, NSIS, PyYAML)
+      - name: Install host tools (clang, make, libcurl dev headers, NSIS, PyYAML, osslsigncode)
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make libcurl4-openssl-dev nsis python3-yaml
+          sudo apt-get install -y clang make libcurl4-openssl-dev nsis python3-yaml osslsigncode
 
       - name: Cache the llvm-mingw downloads
         id: llvm-mingw-cache
@@ -155,17 +162,149 @@ jobs:
             cp build/cstar /out/cstar'
           build/jammy/cstar --version
 
-      - name: Build cstar.exe, the SDK and every package (fails on any warning)
+      - name: Build cstar.exe, the SDK and the PATH helper (fails on any warning)
         run: |
-          make windows sdk dist LINUX_CSTAR=build/jammy/cstar 2>&1 | tee build.log
+          make windows sdk build-win/pathedit.exe 2>&1 | tee build.log
+          if grep -q "warning:" build.log; then
+            echo "::error::warnings in the Windows build (it builds warning-free)"
+            exit 1
+          fi
+
+      # Signing (docs/development/code-signing.md): round 1 signs cstar.exe and
+      # pathedit.exe before they are packed, round 2 the setup. Through
+      # SignPath Foundation when the repository has the SIGNPATH_API_TOKEN
+      # secret (release-signing on v* tags, test-signing otherwise), else with
+      # a throwaway test certificate (tools/dist/windows/sign-test.sh). A
+      # SignPath failure fails the job: there is no unsigned fallback.
+      - name: Choose the signer
+        id: signer
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if [ -n "$SIGNPATH_API_TOKEN" ]; then
+            case "$GITHUB_REF" in
+              refs/tags/v*) policy=release-signing expect="SignPath Foundation" ;;
+              *) policy=test-signing expect="*" ;;
+            esac
+            echo "mode=signpath" >> "$GITHUB_OUTPUT"
+            echo "policy=$policy" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Signing::SignPath ($policy policy)"
+          else
+            expect=$(tools/dist/windows/sign-test.sh subject)
+            echo "mode=test" >> "$GITHUB_OUTPUT"
+            tools/dist/windows/sign-test.sh key "$RUNNER_TEMP/signkey"
+            echo "::notice title=Signing::test certificate ($expect): the repository has no SIGNPATH_API_TOKEN secret"
+          fi
+          echo "expect=$expect" >> "$GITHUB_OUTPUT"
+
+      - name: "Sign round 1: cstar.exe and pathedit.exe (test certificate)"
+        if: steps.signer.outputs.mode == 'test'
+        run: |
+          tools/dist/windows/sign-test.sh sign "$RUNNER_TEMP/signkey" build-win/sdk/bin/cstar.exe build-win/pathedit.exe
+          tools/dist/windows/sign-test.sh verify "$RUNNER_TEMP/signkey" build-win/sdk/bin/cstar.exe build-win/pathedit.exe
+
+      - name: "Sign round 1: stage cstar.exe and pathedit.exe for SignPath"
+        if: steps.signer.outputs.mode == 'signpath'
+        run: |
+          mkdir -p build-win/sign1
+          cp build-win/sdk/bin/cstar.exe build-win/pathedit.exe build-win/sign1/
+
+      - name: "Sign round 1: upload (SignPath artifact configuration 'exes')"
+        if: steps.signer.outputs.mode == 'signpath'
+        id: sign1-upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-exes
+          path: build-win/sign1
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: "Sign round 1: SignPath"
+        if: steps.signer.outputs.mode == 'signpath'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ steps.signer.outputs.policy }}
+          artifact-configuration-slug: exes
+          github-artifact-id: ${{ steps.sign1-upload.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: build-win/signed1
+
+      - name: "Sign round 1: put the signed files in place"
+        if: steps.signer.outputs.mode == 'signpath'
+        run: |
+          # touch -r keeps each file's time, so make rebuilds nothing.
+          for pair in "cstar.exe build-win/sdk/bin/cstar.exe" "pathedit.exe build-win/pathedit.exe"; do
+            set -- $pair
+            test -f "build-win/signed1/$1"
+            touch -r "$2" "build-win/signed1/$1"
+            cp -p "build-win/signed1/$1" "$2"
+          done
+
+      - name: Build every package (fails on any warning)
+        run: |
+          make dist LINUX_CSTAR=build/jammy/cstar 2>&1 | tee build.log
           # An "older" set to upgrade from: the same files under a lower version
-          # (the install tests upgrade it to the real packages).
+          # (the install tests upgrade it to the real packages); its setup is
+          # not signed.
           make dist-windows dist-linux VERSION=$UPGRADE_FROM DIST=dist-old \
             LINUX_CSTAR=build/jammy/cstar 2>&1 | tee -a build.log
           if grep -q "warning:" build.log; then
-            echo "::error::warnings in the Windows build or the packages (they build warning-free)"
+            echo "::error::warnings in the packages (they build warning-free)"
             exit 1
           fi
+
+      - name: "Sign round 2: the setup (test certificate)"
+        if: steps.signer.outputs.mode == 'test'
+        run: |
+          v=$(build/jammy/cstar --version | sed 's/^cstar //')
+          tools/dist/windows/sign-test.sh sign "$RUNNER_TEMP/signkey" "dist/cstar-$v-windows-x64-setup.exe"
+          tools/dist/windows/sign-test.sh verify "$RUNNER_TEMP/signkey" "dist/cstar-$v-windows-x64-setup.exe"
+          rm -rf "$RUNNER_TEMP/signkey"
+
+      - name: "Sign round 2: stage the setup for SignPath"
+        if: steps.signer.outputs.mode == 'signpath'
+        run: |
+          v=$(build/jammy/cstar --version | sed 's/^cstar //')
+          mkdir -p build-win/sign2
+          cp "dist/cstar-$v-windows-x64-setup.exe" build-win/sign2/
+
+      - name: "Sign round 2: upload (SignPath artifact configuration 'setup')"
+        if: steps.signer.outputs.mode == 'signpath'
+        id: sign2-upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-setup
+          path: build-win/sign2
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: "Sign round 2: SignPath"
+        if: steps.signer.outputs.mode == 'signpath'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ steps.signer.outputs.policy }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.sign2-upload.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: build-win/signed2
+
+      - name: "Sign round 2: put the signed setup in place"
+        if: steps.signer.outputs.mode == 'signpath'
+        run: |
+          v=$(build/jammy/cstar --version | sed 's/^cstar //')
+          f="cstar-$v-windows-x64-setup.exe"
+          test -f "build-win/signed2/$f"
+          touch -r "dist/$f" "build-win/signed2/$f"
+          cp -p "build-win/signed2/$f" "dist/$f"
+
+      - name: Checksums of the signed packages
+        run: make sums
 
       - name: Check the packages
         id: check
@@ -333,7 +472,8 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/dist/test_windows_setup.ps1 \
             -Setup "dist/cstar-$v-windows-x64-setup.exe" -Sdk build-win/sdk \
             -Zip "dist/cstar-$v-windows-x64.zip" \
-            -OldSetup "dist-old/cstar-$UPGRADE_FROM-windows-x64-setup.exe" 2>&1 | tr -d '\r' | tee install.log
+            -OldSetup "dist-old/cstar-$UPGRADE_FROM-windows-x64-setup.exe" \
+            -ExpectSigner "${{ needs.dist.outputs.signer }}" 2>&1 | tr -d '\r' | tee install.log
           rc=${PIPESTATUS[0]}
           bash .github/ci-annotate.sh install.log "Windows setup (${{ matrix.os }})" '^install:'
           exit "$rc"
