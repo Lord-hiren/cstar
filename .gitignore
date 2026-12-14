@@ -16,3 +16,6 @@ build-win/
 /dist/
 # Written by the file example in docs/guide/builtins.md when run in the repo root
 /scan.log
+
+# Python bytecode
+__pycache__/

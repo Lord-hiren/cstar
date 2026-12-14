@@ -1,4 +1,4 @@
-// int_loop.cpp — C++ twin of bench/cases/int_loop.pen
+// int_loop.cpp — C++ twin of bench/cases/int_loop.cst
 // Same algorithm: a = a * 1664525 + 1013904223, wrapping two's-complement,
 // 12967936 steps (chain K=2048 x N=6336 on the cstar side), same seed,
 // same printed output.

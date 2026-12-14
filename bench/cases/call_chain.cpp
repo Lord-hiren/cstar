@@ -1,4 +1,4 @@
-// call_chain.cpp — C++ twin of bench/cases/call_chain.pen
+// call_chain.cpp — C++ twin of bench/cases/call_chain.cst
 // Same per-frame algorithm, 2400256 frames (chain K=1024 x N=2344 on the
 // cstar side):
 //   b = a*3+17; c = b % 1000003; d = c < 1000000007; e = d == True;

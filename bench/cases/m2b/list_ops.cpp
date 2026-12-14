@@ -1,4 +1,4 @@
-// list_ops.cpp — C++ twin of bench/cases/m2b/list_ops.pen
+// list_ops.cpp — C++ twin of bench/cases/m2b/list_ops.cst
 // Stage-2B-only workload (M1 has no lists): 200,000 appends of i*3+1,
 // one full sum pass (for-over-list), then len/index reads. The cstar
 // list holds tagged cs_value cells (16-byte value + cell overhead); the

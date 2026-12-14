@@ -1,4 +1,4 @@
-// while_float.cpp — C++ twin of bench/cases/m2b/while_float.pen
+// while_float.cpp — C++ twin of bench/cases/m2b/while_float.cst
 // Same algorithm as the M1 float_loop twin: x = x * 1.0000001 + 0.5 in
 // double precision, 12,976,128 steps, seed 1.0, identical IEEE-754 op
 // sequence, identical output bytes. The cstar side is a real while loop.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bench/run_http_speed.sh — run bench/http_speed.pen N>=30 times against the
+# bench/run_http_speed.sh — run bench/http_speed.cst N>=30 times against the
 # local lab, CPU-pinned, and report min/mean per key. Methodology per
 # docs/performance/optimization.md §9 (interleaved min-of-N A/B, taskset -c 0,
 # byte-compat key set across runs).
@@ -15,7 +15,7 @@ BIN="$BIN_DIR/http_speed.bin"
 mkdir -p "$BIN_DIR"
 
 # build once
-build/pentest build bench/http_speed.pen -o "$BIN" || exit 1
+build/cstar build bench/http_speed.cst -o "$BIN" || exit 1
 
 # start the lab
 python3 "$LAB" >/tmp/sqli_lab_bench.log 2>&1 &

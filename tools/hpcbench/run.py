@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Interleaved scoreboard runner for tools/hpcbench (method in README.md).
 
-Builds every .pen with build/pentest and every .c with clang under the
+Builds every .cst with build/cstar and every .c with clang under the
 driver's own flags (-std=c11 -O3 -march=native, no fast-math), asserts
 that all variants of a workload print the SAME checksum, then runs
 HPCBENCH_ROUNDS (default 5) interleaved rounds — start order rotated each
 round to defeat thermal/scheduler drift — and reports:
 
   * min kernel time (the program's own CLOCK_MONOTONIC section; the same
-    clock Pentest's clock() reads) — the primary metric;
+    clock cstar's clock() reads) — the primary metric;
   * min whole-process CPU time (getrusage children) — secondary;
-  * ratios: Pentest-fused vs C baselines, and vs the dynamic Pentest
+  * ratios: cstar-fused vs C baselines, and vs the dynamic cstar
     route where one exists.
 
 Usage:  python3 tools/hpcbench/run.py [--write]   (--write: also save
@@ -31,45 +31,45 @@ import time
 ROUNDS = int(os.environ.get("HPCBENCH_ROUNDS", "5"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-PENTEST = os.path.join(ROOT, "build", "pentest")
+CSTAR = os.path.join(ROOT, "build", "cstar")
 CFLAGS = ["-std=c11", "-O3", "-march=native"]
 
 # workload -> [(label, kind, path, extra-argv)]
-#   kind "pen" builds with `pentest build`; kind "c" with clang.
+#   kind "pen" builds with `cstar build`; kind "c" with clang.
 WORKLOADS = [
     ("saxpy", [
-        ("pen-fused", "pen", "saxpy.pen", []),
+        ("pen-fused", "pen", "saxpy.cst", []),
         ("c-multi",   "c",   "saxpy.c",   ["multi"]),
         ("c-fused",   "c",   "saxpy.c",   ["fused"]),
     ]),
     ("chain3", [
-        ("pen-fused", "pen", "chain3.pen",     []),
-        ("pen-dyn",   "pen", "chain3_dyn.pen", []),
+        ("pen-fused", "pen", "chain3.cst",     []),
+        ("pen-dyn",   "pen", "chain3_dyn.cst", []),
         ("c-multi",   "c",   "chain3.c",       ["multi"]),
         ("c-fused",   "c",   "chain3.c",       ["fused"]),
     ]),
     ("dot", [
-        ("pen-fused", "pen", "dot.pen", []),
+        ("pen-fused", "pen", "dot.cst", []),
         ("c-fused",   "c",   "dot.c",   []),
     ]),
     ("collatz", [
-        ("pen", "pen", "collatz.pen", []),
+        ("pen", "pen", "collatz.cst", []),
         ("c",   "c",   "collatz.c",   []),
     ]),
     ("ptrlist", [
-        ("pen", "pen", "ptrlist.pen", []),
+        ("pen", "pen", "ptrlist.cst", []),
         ("c",   "c",   "ptrlist.c",   []),
     ]),
     ("io", [
-        ("pen",      "pen", "io.pen",      []),
-        ("pen-join", "pen", "io_join.pen", []),
+        ("pen",      "pen", "io.cst",      []),
+        ("pen-join", "pen", "io_join.cst", []),
         ("c-stdio",  "c",   "io.c",        ["stdio"]),
         ("c-raw",    "c",   "io.c",        ["raw"]),
     ]),
 ]
 
 # The io workload writes its data file into the cwd (the shared temp
-# dir); Pentest has no file-delete builtin, so the runner removes it.
+# dir); cstar has no file-delete builtin, so the runner removes it.
 IO_ARTIFACT = os.path.join(tempfile.gettempdir(), "hpcbench_io.dat")
 
 
@@ -83,18 +83,18 @@ def build_all(tmp):
     clang = shutil.which("clang")
     if not clang:
         die("clang not found on PATH")
-    if not os.access(PENTEST, os.X_OK):
-        die("build/pentest missing — run `make` first")
+    if not os.access(CSTAR, os.X_OK):
+        die("build/cstar missing — run `make` first")
     cmds = {}
     for wname, variants in WORKLOADS:
         for label, kind, path, extra in variants:
             src = os.path.join(HERE, path)
             out = os.path.join(tmp, "%s_%s" % (wname, label))
             if kind == "pen":
-                b = subprocess.run([PENTEST, "build", src, "-o", out],
+                b = subprocess.run([CSTAR, "build", src, "-o", out],
                                    capture_output=True, text=True)
                 if b.returncode != 0:
-                    die("pentest build %s:\n%s%s" % (path, b.stdout, b.stderr))
+                    die("cstar build %s:\n%s%s" % (path, b.stdout, b.stderr))
             else:
                 b = subprocess.run([clang] + CFLAGS + ["-o", out, src, "-lm"],
                                    capture_output=True, text=True)
@@ -190,7 +190,7 @@ def main():
         lines.append("* clang: %s" % v)
     except Exception:
         pass
-    lines.append("* flags: `%s` for C, the driver's own line for `.pen` "
+    lines.append("* flags: `%s` for C, the driver's own line for `.cst` "
                  "(no fast-math either side)" % " ".join(CFLAGS))
     lines.append("* method: %d interleaved rounds, rotated start order; "
                  "min-of-%d; checksums asserted identical across variants "
@@ -202,8 +202,8 @@ def main():
         lines.append("| %s | %s | %.3f | %.3f |"
                      % (wname, label, min(ks), min(cs)))
     lines.append("")
-    lines.append("Ratios (kernel time; the Pentest baseline is the workload's "
-                 "first `pen*` variant; >1 means Pentest is faster):")
+    lines.append("Ratios (kernel time; the cstar baseline is the workload's "
+                 "first `pen*` variant; >1 means cstar is faster):")
     lines.append("")
     lines.append("| workload | vs c-multi | vs c-fused | vs fastest C | "
                  "vs pen-dyn |")

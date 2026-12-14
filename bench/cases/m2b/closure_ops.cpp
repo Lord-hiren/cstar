@@ -1,4 +1,4 @@
-// closure_ops.cpp — C++ twin of bench/cases/m2b/closure_ops.pen
+// closure_ops.cpp — C++ twin of bench/cases/m2b/closure_ops.cst
 // Stage-2B-only workload (M1 has no function values/closures): 300,000
 // iterations of (closure creation + two calls through the function value,
 // one with a default arg and one with a named arg). On the cstar side

@@ -1,8 +1,8 @@
-/* scoreboard: ptrlist C baseline — identical workload to ptrlist.pen
+/* scoreboard: ptrlist C baseline — identical workload to ptrlist.cst
  * (1M-node linked list, same Fisher-Yates/Lehmer-LCG shuffled chain,
  * same warm-up pass, 6 timed passes summing node values).
  *
- * Same flags as the Pentest driver: -std=c11 -O3 -march=native, no
+ * Same flags as the cstar driver: -std=c11 -O3 -march=native, no
  * fast-math. Output contract: line 1 = checksum (sum of node values x
  * reps), line 2 = kernel seconds on CLOCK_MONOTONIC.
  */

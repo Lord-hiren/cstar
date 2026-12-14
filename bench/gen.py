@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic generator for the cstar M1 benchmark .pen cases.
+"""Deterministic generator for the cstar M1 benchmark .cst cases.
 
 M1 has no loops and no conditionals (docs/contracts/m1-semantics.md §1), so iteration is
 emulated with FINITE ACYCLIC CALL CHAINS: K distinct functions
@@ -25,7 +25,7 @@ Parameters were tuned from measured M1 compile/run characteristics
 superlinear in the number of top-level statements (N), so N <= ~12000, while
 K (chain depth) is comparatively cheap up to ~2048.
 
-Run:  python3 bench/gen.py        (writes bench/cases/<name>.pen)
+Run:  python3 bench/gen.py        (writes bench/cases/<name>.cst)
 """
 
 import os
@@ -63,7 +63,7 @@ STR_PERIOD = 5                # chain positions i%5==0 restart the accumulator
 
 
 def chain(name, k, sig, frame0, framei, init_lines, step, tail_lines):
-    """Write a .pen file: f0..f{k-1} chain + N straight-line invocations."""
+    """Write a .cst file: f0..f{k-1} chain + N straight-line invocations."""
     lines = [
         "# %s: finite acyclic call chain K=%d, N=%d (M1 has no loops;" % (name, k, PARAMS[name][1]),
         "# iteration = chain repetition in straight-line top-level code).",
@@ -80,7 +80,7 @@ def chain(name, k, sig, frame0, framei, init_lines, step, tail_lines):
     for _ in range(n):
         lines.append(step.replace("__K__", str(k - 1)))
     lines += tail_lines
-    with open(os.path.join(CASES, name + ".pen"), "w") as f:
+    with open(os.path.join(CASES, name + ".cst"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
 
@@ -156,7 +156,7 @@ def gen_string_ops():
         lines.append('s = "%s"' % STR_SEED)
         lines.append("s = f" + str(k - 1) + "(s)")
     lines.append("print(s)")
-    with open(os.path.join(CASES, "string_ops.pen"), "w") as f:
+    with open(os.path.join(CASES, "string_ops.cst"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
 
@@ -191,12 +191,12 @@ def gen_mixed():
         lines.append('s = "%s"' % STR_SEED)
         lines.append("s = g" + str(k - 1) + "(s)")
     lines.append("print(a, s)")
-    with open(os.path.join(CASES, "mixed.pen"), "w") as f:
+    with open(os.path.join(CASES, "mixed.cst"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
 
 def gen_startup():
-    with open(os.path.join(CASES, "startup.pen"), "w") as f:
+    with open(os.path.join(CASES, "startup.cst"), "w") as f:
         f.write("# startup: process start + runtime init + one print + teardown.\n"
                 "main():\n"
                 "    print(0)\n")
@@ -218,7 +218,7 @@ def main():
     for name in ["startup", "int_loop", "float_loop", "call_chain",
                  "call_overhead", "string_ops", "mixed"]:
         GENERATORS[name]()
-        path = os.path.join(CASES, name + ".pen")
+        path = os.path.join(CASES, name + ".cst")
         with open(path) as f:
             nlines = sum(1 for _ in f)
         k, n = PARAMS.get(name, (0, 0))

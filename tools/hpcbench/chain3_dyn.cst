@@ -1,8 +1,8 @@
-# scoreboard: chain3 DYNAMIC — the same arithmetic as chain3.pen, but the
+# scoreboard: chain3 DYNAMIC — the same arithmetic as chain3.cst, but the
 # coefficient is a float VARIABLE, which v1's shape lattice deliberately
 # does not prove (scalars must be int-lane or literals). The statement
 # therefore lowers to the dynamic route: one heap temporary per operator,
-# exactly what fusion removes. Identical checksum to chain3.pen/chain3.c —
+# exactly what fusion removes. Identical checksum to chain3.cst/chain3.c —
 # this variant exists to price the fusion itself.
 # Output contract: line 1 = checksum (sum(z)), line 2 = kernel seconds.
 

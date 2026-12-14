@@ -1,4 +1,4 @@
-// coll_mixed.cpp — C++ twin of bench/cases/m2b/coll_mixed.pen
+// coll_mixed.cpp — C++ twin of bench/cases/m2b/coll_mixed.cst
 // Stage-2B-only workload (M1's mixed twin had no collections): 202,752
 // reps of (LCG step + list append + map write + text append with a
 // period-80 reset). All four value types stay live through the dynamic

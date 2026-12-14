@@ -368,13 +368,13 @@ Fifteen extra CLI-level checks follow the cases:
 | `check_error` | `check` on a bad file exits non-zero |
 | `build_roundtrip` | `build`, then run the binary directly |
 | `cst_extension` | `.cst` works with `run`, the bare form, and `build script.cst` → `./script` |
-| `legacy_extensions` | `.pen` / `.pent` still work (until v0.4) |
+| `legacy_extensions_rejected` | `.pen` / `.pent` (removed in 0.4) are a usage error with a rename hint for `run`, the bare form, `build` and `check`; `.pentest` is rejected without the hint |
 | `no_sha256sum` | caching works with no `sha256sum` on `PATH`: the second run, with not even `clang` on `PATH`, is served from the cache (built-in SHA-256) |
 | `check_imports_valid` | a multi-file program checks clean |
 | `check_imports_strict` | `check` rejects a broken declaration that `run` would prune |
-| `cli_alias` | the legacy `pentest` command is the same driver |
+| `no_legacy_alias` | make has no `build/pentest` rule any more, and `cstar --version` names cstar |
 | `index_entry` | `run` / `check` / `build` without a file use `./index.cst` |
-| `module_path` | `$CSTAR_PATH`, then the legacy `$PENTEST_PATH` |
+| `module_path` | `$CSTAR_PATH` is searched; `$PENTEST_PATH` and `.pen`/`.pent`/`__init__.pen` modules are not |
 | `text_build_grow` | a function that builds text and returns it gets the in-place append in the generated C; an alias kept between appends does not (known issue #9) |
 | `cacheless_cleanup` | a `run` that cannot cache (an unusable cache dir) gives a cached run's output and exit code and leaves `$TMPDIR` empty (known issue #8) |
 | `sha256_builtin` | the built-in SHA-256 (`src/sha256.cpp`) passes the FIPS 180-4 vectors and matches `sha256sum` on random buffers of every length 0–300 and around 64 KiB and 1 MiB |

@@ -1,4 +1,4 @@
-// cross_scope.cpp — C twin of bench/cases/varq/cross_scope.pen
+// cross_scope.cpp — C twin of bench/cases/varq/cross_scope.cst
 //
 // Same storage classes the cstar side lowers `variable.` access to
 // (docs/reference/cross-scope-access.md §5): a plain module global, two program-lifetime

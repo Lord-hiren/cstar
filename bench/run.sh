@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # bench/run.sh — Pentest M1 performance baseline runner.
 #
-# For every case in bench/cases/ (<name>.pen + <name>.cpp twin):
-#   1. regenerates the .pen from bench/gen.py (deterministic),
+# For every case in bench/cases/ (<name>.cst + <name>.cpp twin):
+#   1. regenerates the .cst from bench/gen.py (deterministic),
 #   2. builds the C++ twin:  clang++ -std=c++17 -O2  -> bench/bin/<name>.cpp.bin
-#   3. builds the .pen with the PRESERVED M1 compiler (bench/tools/pentest-m1,
+#   3. builds the case with the PRESERVED M1 compiler (bench/tools/pentest-m1,
 #      `build` mode, which NEVER caches — see docs/contracts/m1-semantics.md §9),
-#      recording cold compile wall time -> bench/bin/<name>.pen.bin
+#      recording cold compile wall time -> bench/bin/<name>.pen.bin. The M1
+#      compiler only accepts the `.pen` spelling (removed from cstar in 0.4),
+#      so it builds a byte-identical copy, bench/bin/m1src/<name>.pen
 #   4. asserts both binaries print byte-identical output (fails loudly),
 #   5. runs each binary BENCH_REPS times (default 7), pinned to one core with
 #      `taskset -c 0` when available, timing EXECUTION ONLY (the compile was
@@ -65,8 +67,15 @@ rm -rf "$RESULTS/cache-probe"
 
 echo "== Pentest M1 baseline: $($PENTEST --version) =="
 
-# 1. regenerate .pen cases --------------------------------------------------
+# 1. regenerate .cst cases --------------------------------------------------
 python3 "$GEN"
+
+# pentest-m1 needs the legacy `.pen` spelling: give it byte-identical copies.
+M1SRC="$BIN/m1src"
+mkdir -p "$M1SRC"
+for name in $CASE_ORDER; do
+  cmp -s "$CASES/$name.cst" "$M1SRC/$name.pen" || cp -p "$CASES/$name.cst" "$M1SRC/$name.pen"
+done
 
 # 2. build C++ twins --------------------------------------------------------
 : > "$RESULTS/compile-cxx.txt"
@@ -82,10 +91,10 @@ for cpp in "$CASES"/*.cpp; do
   fi
 done
 
-# 3. build .pen programs (cold compile time; `build` never caches) ----------
+# 3. build the cases (cold compile time; `build` never caches) --------------
 : > "$RESULTS/compile-pen.txt"
 for name in $CASE_ORDER; do
-  pen="$CASES/$name.pen"
+  pen="$M1SRC/$name.pen"
   out="$BIN/$name.pen.bin"
   if [ "$REBUILD" = 1 ] || [ ! -x "$out" ] || [ "$pen" -nt "$out" ]; then
     echo "pen  $name (cold compile)"
@@ -163,9 +172,9 @@ done
 echo "== run-mode cache probe (int_loop) =="
 export XDG_CACHE_HOME="$RESULTS/cache-probe"
 rm -rf "$XDG_CACHE_HOME"; mkdir -p "$XDG_CACHE_HOME"
-t0=$(date +%s%N); "$PENTEST" run "$CASES/int_loop.pen" > /dev/null; t1=$(date +%s%N)
+t0=$(date +%s%N); "$PENTEST" run "$M1SRC/int_loop.pen" > /dev/null; t1=$(date +%s%N)
 cache_cold=$(( (t1 - t0) / 1000000 ))
-t0=$(date +%s%N); "$PENTEST" run "$CASES/int_loop.pen" > /dev/null; t1=$(date +%s%N)
+t0=$(date +%s%N); "$PENTEST" run "$M1SRC/int_loop.pen" > /dev/null; t1=$(date +%s%N)
 cache_warm=$(( (t1 - t0) / 1000000 ))
 rm -rf "$XDG_CACHE_HOME"
 unset XDG_CACHE_HOME
@@ -225,7 +234,7 @@ for name in $CASE_ORDER; do
   pms=$(awk -v n="$name" '$1 == n { print $2 }' "$RESULTS/compile-pen.txt")
   cms=$(awk -v n="$name" '$1 == n { print $2 }' "$RESULTS/compile-cxx.txt" 2>/dev/null || echo "-")
   [ -n "$cms" ] || cms="-"
-  bytes=$(wc -c < "$CASES/$name.pen")
+  bytes=$(wc -c < "$CASES/$name.cst")
   printf '| %s | %s | %s | %s |\n' "$name" "$bytes" "$pms" "$cms"
 done
 cat <<EOF

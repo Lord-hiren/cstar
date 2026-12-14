@@ -1,4 +1,4 @@
-// set_ops.cpp — C++ twin of bench/cases/m2b/set_ops.pen
+// set_ops.cpp — C++ twin of bench/cases/m2b/set_ops.cst
 // Stage-2B-only workload (M1 has no sets): 120,000 iterations adding both
 // i and i>>1 (so half the adds are duplicates), 120,000 membership tests,
 // then drain via pop() summing the popped values. The cstar set pops in

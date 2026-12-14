@@ -1,5 +1,5 @@
-/* scoreboard: chain3 C baselines — identical workload to chain3.pen and
- * chain3_dyn.pen (z = (2.0 * x + 1.0) * 3.0 + 0.5 over 8M doubles).
+/* scoreboard: chain3 C baselines — identical workload to chain3.cst and
+ * chain3_dyn.cst (z = (2.0 * x + 1.0) * 3.0 + 0.5 over 8M doubles).
  *
  *   ./chain3 multi   one loop per operation with real temporary arrays
  *                    (what an unfused compilation emits)
@@ -7,7 +7,7 @@
  *                    single-pass form; also what `gcc -O3` itself
  *                    vectorizes this function to)
  *
- * Same flags as the Pentest driver: -std=c11 -O3 -march=native, no
+ * Same flags as the cstar driver: -std=c11 -O3 -march=native, no
  * fast-math. Output contract: line 1 = checksum (sum(z)), line 2 =
  * kernel seconds on CLOCK_MONOTONIC.
  */

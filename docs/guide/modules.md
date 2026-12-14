@@ -89,20 +89,21 @@ A specifier `a.b` becomes the path `a/b` and is tried, in this order:
 1. **the directory of the importing file** — so a module's own siblings
    import each other with short names (`import ports` inside `lib/`);
 2. **the current working directory** of the `cstar` process;
-3. **each directory in `$CSTAR_PATH`** (colon-separated, like `PATH`);
-4. each directory in the legacy `$PENTEST_PATH` (accepted until v0.4).
+3. **each directory in `$CSTAR_PATH`** (colon-separated, like `PATH`; `;` on
+   Windows).
 
 At each root the first existing candidate wins:
 
 | Candidate | Example |
 |---|---|
 | `<path>.cst` | `lib/hosts.cst` |
-| `<path>.pen`, then `<path>.pent` (legacy, until v0.4) | `lib/hosts.pen` |
 | `<path>/__init__.cst` | `lib/hosts/__init__.cst` |
-| `<path>/__init__.pen`, then `<path>/__init__.pent` (legacy) | `lib/hosts/__init__.pen` |
+
+The legacy `$PENTEST_PATH` and the `.pen`/`.pent` module files were removed in
+cstar 0.4: such a module is not found.
 
 So `import pkg` is a package: it loads `pkg/__init__.cst` when no `pkg.cst`
-(or legacy `pkg.pen`/`pkg.pent`) exists, and the initializer's
+exists, and the initializer's
 top-level code and declarations are the module. There is no relative-dot syntax
 (`from . import x` is not accepted).
 
@@ -287,7 +288,7 @@ executables that need no module files at run time.
 ## A library module built on HTTP
 
 A networking library is an ordinary module whose functions wrap the `http_post`
-builtin. One example is the author's Jev decision client, `AI.pen`. It is kept
+builtin. One example is the author's Jev decision client, `AI.cst`. It is kept
 outside the repository, so it isn't included here. It calls the Jev decision
 playground and falls back across three independent sites. Using such a module
 looks like this:

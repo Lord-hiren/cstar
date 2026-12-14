@@ -1,10 +1,10 @@
-/* scoreboard: dot C baseline — identical workload to dot.pen
+/* scoreboard: dot C baseline — identical workload to dot.cst
  * (s = dot(x, y) over 8M doubles, repeated).
  *
  * A dot product is inherently a single pass, so there is no multi-pass
  * form here: this is the straightforward hand-written C reduction.
  *
- * Same flags as the Pentest driver: -std=c11 -O3 -march=native, no
+ * Same flags as the cstar driver: -std=c11 -O3 -march=native, no
  * fast-math. Output contract: line 1 = checksum (s), line 2 = kernel
  * seconds on CLOCK_MONOTONIC.
  */

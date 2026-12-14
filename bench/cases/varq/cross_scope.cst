@@ -1,4 +1,4 @@
-# cross_scope.pen — Stage 2D benchmark pair (docs/reference/cross-scope-access.md §6).
+# cross_scope.cst — Stage 2D benchmark pair (docs/reference/cross-scope-access.md §6).
 #
 # Cross-scope access (`variable.global` / `variable.parent` / `variable.<fn>`)
 # inside hot loops, one loop per qualifier:

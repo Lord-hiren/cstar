@@ -1,4 +1,4 @@
-/* scoreboard: io C baselines — identical workload to io.pen / io_join.pen
+/* scoreboard: io C baselines — identical workload to io.cst / io_join.cst
  * (write 600k formatted records per rep, close, reopen binary, read
  * whole; 4 reps; identical record bytes "i v\n" with v = (i*75)%1000003).
  *
@@ -7,7 +7,7 @@
  *   ./io raw     preformat every record into one buffer, one fwrite +
  *                whole-file fread (the hand-optimized form)
  *
- * Same flags as the Pentest driver: -std=c11 -O3 -march=native, no
+ * Same flags as the cstar driver: -std=c11 -O3 -march=native, no
  * fast-math. Output contract: line 1 = checksum (file byte-sum + length
  * term), line 2 = kernel seconds on CLOCK_MONOTONIC.
  */

@@ -1,11 +1,11 @@
-# bench/http_speed.pen — speed/latency benchmark for the Pentest HTTP builtins.
+# bench/http_speed.cst — speed/latency benchmark for the cstar HTTP builtins.
 #
 # Run via bench/run_http_speed.sh (it starts examples/sqli_lab.py on
-# 127.0.0.1:8080, builds this file with `build/pentest build`, and runs the
+# 127.0.0.1:8080, builds this file with `build/cstar build`, and runs the
 # binary N>=30 times pinned with `taskset -c 0`, reporting min/mean —
 # docs/performance/optimization.md §9). Or manually:
 #   python3 examples/sqli_lab.py &
-#   build/pentest build bench/http_speed.pen -o bench/bin/http_speed.bin
+#   build/cstar build bench/http_speed.cst -o bench/bin/http_speed.bin
 #   taskset -c 0 bench/bin/http_speed.bin
 #
 # Measured (all timings from clock(), CLOCK_MONOTONIC, printed as key=value):

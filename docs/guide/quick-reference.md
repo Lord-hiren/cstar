@@ -6,8 +6,8 @@ builtin. It covers version `0.4.0-preview.1`, imports, HTTP builtins and SIMD
 vectors included.
 
 > **Name.** The language was called Pentest before v0.3. The command is `cstar`
-> and source files end in `.cst`; the legacy `pentest` command and `.pen`/`.pent`
-> files keep working until v0.4.
+> and source files end in `.cst`; the legacy `pentest` command, `.pen`/`.pent`
+> files and `$PENTEST_PATH` were removed in 0.4.
 
 How to read the examples: a `# →` comment shows what the line prints. The
 outputs come from the executed examples in the [language tour](language-tour.md),
@@ -700,10 +700,10 @@ from lib.toolkit import greet     # use it as:  greet("x")
 from lib.toolkit import greet as hello
 ```
 
-* **File lookup:** `lib.toolkit` loads `lib/toolkit.cst` (or a legacy `.pen`/`.pent`),
-  or `lib/toolkit/__init__.cst`.
+* **File lookup:** `lib.toolkit` loads `lib/toolkit.cst`, or
+  `lib/toolkit/__init__.cst`.
 * **Search order:** the importing file's folder, then the current folder, then
-  each folder in `$CSTAR_PATH` (then the legacy `$PENTEST_PATH`).
+  each folder in `$CSTAR_PATH`.
 * **Bound name:** `import lib.toolkit` binds **`toolkit`**, the last part of the
   path, not `lib`.
 * **Imported names are read-only:** after `from m import x`, assigning to `x`

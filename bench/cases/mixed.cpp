@@ -1,4 +1,4 @@
-// mixed.cpp — C++ twin of bench/cases/mixed.pen
+// mixed.cpp — C++ twin of bench/cases/mixed.cst
 // Same algorithm: 4000 repetitions of (125 LCG steps a = a*1664525+1013904223
 // on an int64 accumulator) followed by (accumulator reset + the string_ops
 // period-5 chain: 25 periods of 4 literal appends on the unwind, reset to the

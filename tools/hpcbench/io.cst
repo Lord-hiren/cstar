@@ -1,20 +1,19 @@
-# scoreboard: io_join — the same file-I/O workload as io.pen in Pentest's
-# fused write form: preformat every record into a list, join once, one
-# write call (the analogue of io.c raw). Checksum and file bytes are
-# identical to every other io variant.
+# scoreboard: io — file I/O. Each rep writes 600k formatted records to
+# a file, closes, reopens it binary and reads it whole. The C baselines
+# write the identical bytes (record = "i v\n", v = (i*75) % 1000003).
+# This is the idiomatic per-record-write form; io_join.cst is cstar's
+# preformat+join+single-write form, io.c has stdio (fprintf per record)
+# and raw (one preformatted fwrite) forms.
 # Output contract: line 1 = checksum (file byte-sum + length term),
 # line 2 = kernel seconds.
 n = 600000
 reps = 4
 path = "hpcbench_io.dat"
 
-# warm-up: one uncounted preformat + join + write + read cycle
-lines = []
-for i in range(n):
-    lines.append(str(i) + " " + str((i * 75) % 1000003) + "\n")
-blob = "".join(lines)
+# warm-up: one uncounted write + read cycle — faults pages, primes libc
 f = open(path, "w")
-f.write(blob)
+for i in range(n):
+    f.write(str(i) + " " + str((i * 75) % 1000003) + "\n")
 f.close()
 f = open(path, "rb")
 warm = f.read()
@@ -22,12 +21,9 @@ f.close()
 
 t0 = clock()
 for r in range(reps):
-    lines = []
-    for i in range(n):
-        lines.append(str(i) + " " + str((i * 75) % 1000003) + "\n")
-    blob = "".join(lines)
     f = open(path, "w")
-    f.write(blob)
+    for i in range(n):
+        f.write(str(i) + " " + str((i * 75) % 1000003) + "\n")
     f.close()
     f = open(path, "rb")
     data = f.read()

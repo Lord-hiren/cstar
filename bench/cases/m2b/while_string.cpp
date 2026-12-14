@@ -1,4 +1,4 @@
-// while_string.cpp — C++ twin of bench/cases/m2b/while_string.pen
+// while_string.cpp — C++ twin of bench/cases/m2b/while_string.cst
 // Same algorithm as the M1 string_ops twin: 750,000 frames = 600,000
 // concatenations of a 16-byte literal + 150,000 period-5 seed resets
 // (reset does not append) — the identical intermediate-length sequence

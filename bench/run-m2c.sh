@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# bench/run-m2c.sh — Pentest Stage 2C performance baseline runner.
+# bench/run-m2c.sh — cstar Stage 2C performance baseline runner.
 #
 # Companion to bench/run-m2b.sh (frozen on the recorded 2B run) and
 # bench/run.sh (frozen on the preserved M1 compiler). This runner measures
-# the CURRENT compiler (build/pentest, 0.2.0-m2c) on the same Stage-2B
+# the CURRENT compiler (build/cstar; 0.2.0-m2c when recorded) on the same Stage-2B
 # case set in bench/cases/m2b/ — the headline of the 2C re-record is the
 # GARBAGE COLLECTOR: 2B leaked every heap object (RSS grew with the
 # workload: 44–344 MB); under 2C the same workloads must sit at the
@@ -16,10 +16,10 @@
 #     dispatch_ops / coll_mixed — workloads M1 could not express at all
 #     (collections, text methods, closures, indirect calls).
 #
-# For every case (<name>.pen + <name>.cpp twin):
-#   1. regenerates the .pen from bench/gen-m2b.py (deterministic),
+# For every case (<name>.cst + <name>.cpp twin):
+#   1. regenerates the .cst from bench/gen-m2b.py (deterministic),
 #   2. builds the C++ twin:  clang++ -std=c++17 -O2  -> bench/bin/m2c/
-#   3. builds the .pen with the CURRENT compiler (`build` mode, which
+#   3. builds the .cst with the CURRENT compiler (`build` mode, which
 #      NEVER caches — see docs/contracts/m1-semantics.md §9), recording cold
 #      compile wall time,
 #   4. asserts both binaries print byte-identical output (fails loudly),
@@ -38,7 +38,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BENCH="$ROOT/bench"
-PENTEST="$ROOT/build/pentest"
+CSTAR="$ROOT/build/cstar"
 CASES="$BENCH/cases/m2b"
 BIN="$BENCH/bin/m2c"
 RESULTS="$BENCH/results"
@@ -53,7 +53,7 @@ CXXFLAGS="-std=c++17 -O2"
 PEN_CLANG_FLAGS="clang -std=c11 -O2 -o <out> gen.c cstar_rt.c -lm"
 
 command -v "$CXX" >/dev/null || { echo "error: $CXX not found" >&2; exit 1; }
-[ -x "$PENTEST" ] || { echo "error: $PENTEST missing — build it with make" >&2; exit 1; }
+[ -x "$CSTAR" ] || { echo "error: $CSTAR missing — build it with make" >&2; exit 1; }
 
 CASE_ORDER="while_int while_float while_string list_ops map_ops set_ops text_ops closure_ops dispatch_ops coll_mixed"
 wl() {
@@ -82,9 +82,9 @@ fi
 mkdir -p "$BIN" "$RESULTS"
 rm -rf "$RESULTS/cache-probe-m2c"
 
-echo "== Pentest 2C baseline: $($PENTEST --version) =="
+echo "== cstar 2C baseline: $($CSTAR --version) =="
 
-# 1. regenerate .pen cases ---------------------------------------------------
+# 1. regenerate .cst cases ---------------------------------------------------
 python3 "$GEN"
 
 # 2. build C++ twins ---------------------------------------------------------
@@ -101,15 +101,15 @@ for cpp in "$CASES"/*.cpp; do
   fi
 done
 
-# 3. build .pen programs (cold compile time; `build` never caches) -----------
+# 3. build .cst programs (cold compile time; `build` never caches) -----------
 : > "$RESULTS/compile-pen-m2c.txt"
 for name in $CASE_ORDER; do
-  pen="$CASES/$name.pen"
-  out="$BIN/$name.pen.bin"
+  pen="$CASES/$name.cst"
+  out="$BIN/$name.cst.bin"
   if [ "$REBUILD" = 1 ] || [ ! -x "$out" ] || [ "$pen" -nt "$out" ]; then
     echo "pen  $name (cold compile)"
     t0=$(date +%s%N)
-    "$PENTEST" build "$pen" -o "$out"
+    "$CSTAR" build "$pen" -o "$out"
     t1=$(date +%s%N)
     echo "$name $(( (t1 - t0) / 1000000 ))" >> "$RESULTS/compile-pen-m2c.txt"
   else
@@ -122,10 +122,10 @@ done
 echo "== verifying outputs =="
 for name in $CASE_ORDER; do
   "$BIN/$name.cpp.bin" > "$BIN/$name.cpp.out"
-  "$BIN/$name.pen.bin" > "$BIN/$name.pen.out"
-  if ! cmp -s "$BIN/$name.cpp.out" "$BIN/$name.pen.out"; then
+  "$BIN/$name.cst.bin" > "$BIN/$name.cst.out"
+  if ! cmp -s "$BIN/$name.cpp.out" "$BIN/$name.cst.out"; then
     echo "FATAL: output mismatch for $name" >&2
-    diff <(od -c "$BIN/$name.cpp.out") <(od -c "$BIN/$name.pen.out") >&2 || true
+    diff <(od -c "$BIN/$name.cpp.out") <(od -c "$BIN/$name.cst.out") >&2 || true
     exit 1
   fi
   echo "  $name: outputs match ($(wc -c < "$BIN/$name.cpp.out") bytes)"
@@ -166,10 +166,10 @@ for name in $CASE_ORDER; do
     echo "$name $side $pmin $pmed" >> "$RESULTS/timings-m2c.txt"
   done
   if [ -n "$PIN" ]; then
-    rpen=$(maxrss_kb taskset -c 0 "$BIN/$name.pen.bin")
+    rpen=$(maxrss_kb taskset -c 0 "$BIN/$name.cst.bin")
     rcpp=$(maxrss_kb taskset -c 0 "$BIN/$name.cpp.bin")
   else
-    rpen=$(maxrss_kb "$BIN/$name.pen.bin")
+    rpen=$(maxrss_kb "$BIN/$name.cst.bin")
     rcpp=$(maxrss_kb "$BIN/$name.cpp.bin")
   fi
   echo "$name $rpen $rcpp" >> "$RESULTS/rss-m2c.txt"
@@ -179,9 +179,9 @@ done
 echo "== run-mode cache probe (while_int) =="
 export XDG_CACHE_HOME="$RESULTS/cache-probe-m2c"
 rm -rf "$XDG_CACHE_HOME"; mkdir -p "$XDG_CACHE_HOME"
-t0=$(date +%s%N); "$PENTEST" run "$CASES/while_int.pen" > /dev/null; t1=$(date +%s%N)
+t0=$(date +%s%N); "$CSTAR" run "$CASES/while_int.cst" > /dev/null; t1=$(date +%s%N)
 cache_cold=$(( (t1 - t0) / 1000000 ))
-t0=$(date +%s%N); "$PENTEST" run "$CASES/while_int.pen" > /dev/null; t1=$(date +%s%N)
+t0=$(date +%s%N); "$CSTAR" run "$CASES/while_int.cst" > /dev/null; t1=$(date +%s%N)
 cache_warm=$(( (t1 - t0) / 1000000 ))
 rm -rf "$XDG_CACHE_HOME"
 unset XDG_CACHE_HOME
@@ -194,40 +194,40 @@ clangv=$($CXX --version | head -1)
 clangc=$(clang --version | head -1)
 ram=$(free -b | awk '/^Mem:/ { printf "%.1f GiB", $2 / 1073741824 }')
 cores=$(nproc)
-pentest_v=$("$PENTEST" --version)
+cstar_v=$("$CSTAR" --version)
 if [ -n "$PIN" ]; then pin_note="taskset -c 0 (pinned)"; else pin_note="none (unpinned)"; fi
 
 # before/after lookups from the recorded 2B baseline (if present). Those
 # raw files use "name side min med" (timings), "name rpen rcpp" (rss) and
 # "name ms" (compile) whitespace rows.
-m2b_med() {  # m2b_med <case> -> Pentest median ms, or "-"
+m2b_med() {  # m2b_med <case> -> cstar median ms, or "-"
   [ -f "$M2B_TIMINGS" ] || { echo "-"; return; }
   awk -v n="$1" '$1 == n && $2 == "pen" { print $4; exit }' "$M2B_TIMINGS"
 }
-m2b_rss() {  # m2b_rss <case> -> Pentest peak RSS KB, or "-"
+m2b_rss() {  # m2b_rss <case> -> cstar peak RSS KB, or "-"
   [ -f "$M2B_RSS" ] || { echo "-"; return; }
   awk -v n="$1" '$1 == n { print $2; exit }' "$M2B_RSS"
 }
-m2b_build() {  # m2b_build <case> -> Pentest build ms, or "-"
+m2b_build() {  # m2b_build <case> -> cstar build ms, or "-"
   [ -f "$M2B_COMPILE" ] || { echo "-"; return; }
   awk -v n="$1" '$1 == n { print $2; exit }' "$M2B_COMPILE"
 }
 
 emit() {
 cat <<EOF
-# Pentest Stage 2C performance baseline
+# cstar Stage 2C performance baseline
 
 - Date: $ts
 - Machine: \`$machine\`
 - CPU: $cpu ($cores logical cores), RAM: $ram
 - Compiler (C++ twins): $clangv
-- Compiler (Pentest backend, invoked internally): $clangc
-- Pentest compiler: $pentest_v
+- Compiler (cstar backend, invoked internally): $clangc
+- cstar compiler: $cstar_v
 - C++ twin flags: \`$CXX $CXXFLAGS\`
-- Pentest compile flags (fixed by the CLI): \`$PEN_CLANG_FLAGS\`
+- cstar compile flags (fixed by the CLI): \`$PEN_CLANG_FLAGS\`
 - Timing pinning: $pin_note
 - Repetitions: $REPS per binary; **min** and **median** wall-clock ms of
-  program execution only (compile excluded: .pen programs are built ahead
+  program execution only (compile excluded: .cst programs are built ahead
   of time with \`build\`, which never caches).
 - Methodology identical to the 2B baseline (bench/run-m2b.sh +
   docs/performance/baseline-m2b.md, same machine/pinning/reps) so the before/after
@@ -236,7 +236,7 @@ cat <<EOF
 
 ## Runtime (program execution only)
 
-| Case | Workload | Pentest min (ms) | Pentest median (ms) | C++ min (ms) | C++ median (ms) | Median ratio | Peak RSS Pentest (KB) | Peak RSS C++ (KB) |
+| Case | Workload | cstar min (ms) | cstar median (ms) | C++ min (ms) | C++ median (ms) | Median ratio | Peak RSS cstar (KB) | Peak RSS C++ (KB) |
 |---|---|---|---|---|---|---|---|---|
 EOF
 for name in $CASE_ORDER; do
@@ -273,7 +273,7 @@ cat <<'EOF'
 
 ### Peak RSS — the 2C headline (2B grew without bound; 2C must sit at the floor)
 
-| Case | 2B Pentest RSS (KB) | 2C Pentest RSS (KB) | Collapse | 2C C++ RSS (KB) |
+| Case | 2B cstar RSS (KB) | 2C cstar RSS (KB) | Collapse | 2C C++ RSS (KB) |
 |---|---|---|---|---|
 EOF
 for name in $CASE_ORDER; do
@@ -292,16 +292,16 @@ RSS column is the leak: 44–344 MB of heap for workloads that need ~12 MB;
 the 2C column is the same workloads after the non-moving mark & sweep
 collector landed (SPEC §7.3). The timing ratio is the collector's cost.)
 
-## Compile time (.pen -> native, cold; `build` never caches)
+## Compile time (.cst -> native, cold; `build` never caches)
 
-| Case | .pen source bytes | Pentest build (ms) | C++ twin build (ms) |
+| Case | .cst source bytes | cstar build (ms) | C++ twin build (ms) |
 |---|---|---|---|
 EOF
 for name in $CASE_ORDER; do
   pms=$(awk -v n="$name" '$1 == n { print $2 }' "$RESULTS/compile-pen-m2c.txt")
   cms=$(awk -v n="$name" '$1 == n { print $2 }' "$RESULTS/compile-cxx-m2c.txt" 2>/dev/null || echo "-")
   [ -n "$cms" ] || cms="-"
-  bytes=$(wc -c < "$CASES/$name.pen")
+  bytes=$(wc -c < "$CASES/$name.cst")
   printf '| %s | %s | %s | %s |\n' "$name" "$bytes" "$pms" "$cms"
 done
 cat <<EOF
@@ -313,7 +313,7 @@ cat <<EOF
 | cold \`run\` (compile + exec) | $cache_cold |
 | warm \`run\` (cache hit, exec only) | $cache_warm |
 
-The cache lives in \`\$XDG_CACHE_HOME/pentest/\` (fallback \`~/.cache/pentest/\`),
+The cache lives in \`\$XDG_CACHE_HOME/cstar/\` (fallback \`~/.cache/cstar/\`),
 keyed by sha256(source bytes + compiler version). The probe directory was
 removed after measuring. All other timings above use \`build\`-mode binaries,
 which are unaffected by this cache.

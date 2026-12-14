@@ -209,7 +209,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 | `cstar check <file>` | parse + semantic analysis only, including every imported declaration (strict); silent on success |
 | `cstar --help`, `--version` | usage; prints `cstar 0.4.0-preview.1` |
 
-Source files end in `.cst` (the legacy `.pen`/`.pent` work until v0.4). Exit codes: `0` success, `1` compile/runtime
+Source files end in `.cst` (the old `.pen`/`.pent` were removed in 0.4: rename them). Exit codes: `0` success, `1` compile/runtime
 error, `2` usage error. Full reference: [CLI](docs/guide/cli.md).
 
 ## Repository layout

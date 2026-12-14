@@ -41,6 +41,31 @@ the Unreleased section use the names of their time. For the narrative see
   `Out-File -Encoding utf8` adds the mark. Eight new cases (the suite is now
   392 = 377 cases + 15 checks).
 
+### Removed
+- **The legacy Pentest names, kept "until v0.4"** (SPEC §2, §10, §14.2).
+  cstar has one name now:
+  - **the `pentest` command** (`build/pentest`): call `cstar` instead. `make`
+    builds only `build/cstar`.
+  - **`.pen` and `.pent` source files**: rename them to `.cst`. Such a path is
+    a usage error (exit 2) whose second line names the new file:
+    `rename it to 'scan.cst' (the .pen/.pent extensions were removed in cstar 0.4)`.
+    To rename a whole tree in bash:
+    `find . -name '*.pen' -o -name '*.pent' | while read -r f; do git mv "$f" "${f%.*}.cst"; done`.
+  - **`.pen`/`.pent` modules** (and `__init__.pen`/`__init__.pent`): an import
+    now finds only `<path>.cst` and `<path>/__init__.cst`; rename the files.
+  - **`$PENTEST_PATH`**: put those folders in `$CSTAR_PATH`.
+  - **the editor's `pentest.*` names**: the `pentest.executable`,
+    `pentest.diagnostics` and `pentest.diagnosticsDelay` settings, the
+    `pentest.run` and `pentest.toggleLineComment` command ids, the `.pen`/`.pent`
+    file association and the fallback to a `pentest` CLI. Use the `cstar.*`
+    settings and commands.
+
+  The harness checks `legacy_extensions`, `cli_alias` and `module_path` now
+  prove the removal (`legacy_extensions_rejected`, `no_legacy_alias`,
+  `module_path`), and the editor smoke test checks the names are gone. The
+  benchmark tooling (`bench/`, `tools/hpcbench/`) moved to `.cst` files and
+  `build/cstar`; `bench/run.sh` gives the frozen M1 compiler `.pen` copies.
+
 ## [0.4.0-preview.1] — 2026-11-26
 
 The first preview of 0.4: cstar runs natively on Windows, with its own C

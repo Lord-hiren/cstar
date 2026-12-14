@@ -10,15 +10,29 @@ cstar --version | -v                    # prints: cstar 0.4.0-preview.1
 ```
 
 The normative statement of this contract is SPEC §10; this page adds the
-observed behaviour. The command was called `pentest` before v0.3; `pentest`
-(and `build/pentest`) remains an alias of the same driver until v0.4.
+observed behaviour. The command was called `pentest` before v0.3; that alias,
+the `.pen`/`.pent` extensions and `$PENTEST_PATH` were removed in 0.4.
 
 ## Source files
 
-* A source path **must end in `.cst`**. The legacy `.pen` and `.pent` are
-  accepted everywhere until v0.4. Anything else is a usage error (exit `2`) —
-  in particular `.pentest` (the old compiled-binary extension) is rejected as
-  input.
+* A source path **must end in `.cst`**. Anything else is a usage error
+  (exit `2`) — in particular `.pentest` (the old compiled-binary extension)
+  is rejected as input. A file with the removed `.pen` or `.pent` extension
+  gets a second line saying what to rename it to:
+
+  <!-- no-run -->
+  ```text
+  error: source path must end with '.cst': 'scan.pen'
+  rename it to 'scan.cst' (the .pen/.pent extensions were removed in cstar 0.4)
+  ```
+
+  To rename every old file in a folder tree at once (bash):
+
+  ```bash
+  find . -name '*.pen' -o -name '*.pent' | while read -r f; do git mv "$f" "${f%.*}.cst"; done
+  ```
+
+  (use `mv` instead of `git mv` outside a git checkout).
 * Without a path, `run`, `build` and `check` use **`./index.cst`**; if it
   does not exist that is a usage error (exit `2`).
 * Source is UTF-8. An empty file is a valid, silent program. A UTF-8
@@ -26,7 +40,7 @@ observed behaviour. The command was called `pentest` before v0.3; `pentest`
   or UTF-32 (as Windows PowerShell 5.1's `>` and `Out-File` do) is refused
   with `error: source file is UTF-16; save it as UTF-8` (SPEC §3.1).
 * Imports are resolved relative to the importing file, then the current
-  working directory, then `$CSTAR_PATH`, then the legacy `$PENTEST_PATH` — see
+  working directory, then `$CSTAR_PATH` — see
   [modules](modules.md#resolution). Imported files are ordinary source files;
   the entry path rules do not restrict them.
 
@@ -83,7 +97,7 @@ Lexer and parser errors stop at the *first* error. The semantic pass reports
 |---|---|
 | `0` | success (including an empty program) |
 | `1` | lexer/parser error, semantic error, uncaught runtime exception, unreadable source file, missing `clang`, or a failed `clang` run |
-| `2` | usage error: no input file (and no `./index.cst`), a path not ending in `.cst` (or the legacy `.pen`/`.pent`), a default `build` output that is an existing directory, an unknown option, `-o` without a path, extra arguments to `check` |
+| `2` | usage error: no input file (and no `./index.cst`), a path not ending in `.cst`, a default `build` output that is an existing directory, an unknown option, `-o` without a path, extra arguments to `check` |
 
 Usage errors print `error: <reason>` followed by the usage text on stderr.
 
@@ -147,7 +161,6 @@ cstar toolchain requires clang to build programs` and exits `1`.
 | `XDG_CACHE_HOME` | base of the cache directory (default `~/.cache`) |
 | `TMPDIR` | base of the per-build scratch directory (default `/tmp`) |
 | `CSTAR_PATH` | colon-separated (`;` on Windows) extra roots searched for imported modules, after the importing file's directory and the working directory |
-| `PENTEST_PATH` | the legacy name, searched after `CSTAR_PATH` (until v0.4) |
 | `PATH` | must contain `clang`, unless the driver is in an SDK folder with its own compiler (a cached `run` calls no compiler) |
 
 No other environment variable or configuration file is read by the driver on
@@ -173,7 +186,7 @@ The Windows SDK folder carries its own compiler: llvm-mingw's clang in
   `%XDG_CACHE_HOME%\cstar\` when `XDG_CACHE_HOME` is set.
 - Scratch folders (`cstar-XXXXXX`) go under `%TEMP%` (Windows' order: `%TMP%`,
   `%TEMP%`, `%USERPROFILE%`) and are removed as on Linux; `TMPDIR` is not used.
-- `CSTAR_PATH` and `PENTEST_PATH` entries are separated by `;`, as in
+- `CSTAR_PATH` entries are separated by `;`, as in
   `%PATH%`, because `:` belongs to drive letters.
 - The SDK's `toolchain\bin\clang.exe` is used when it is there. Otherwise
   `clang` is looked up as `clang.exe` in the `PATH` entries only, never in the

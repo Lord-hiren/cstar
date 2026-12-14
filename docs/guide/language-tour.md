@@ -683,8 +683,8 @@ from lib.toolkit import greet as hello
 ```
 
 A dotted specifier resolves relative to the importing file first, then the
-working directory, then `$CSTAR_PATH` (and the legacy `$PENTEST_PATH`);
-`lib/toolkit` loads `lib/toolkit.cst` (or a legacy `.pen`/`.pent`) or
+working directory, then `$CSTAR_PATH`;
+`lib/toolkit` loads `lib/toolkit.cst` or
 `lib/toolkit/__init__.cst`. The first import runs
 the module's top-level code once, at the import's position; an imported
 module's `main:` is ignored. `run`/`build` compile only the declarations the

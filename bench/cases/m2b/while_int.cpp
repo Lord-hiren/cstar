@@ -1,4 +1,4 @@
-// while_int.cpp — C++ twin of bench/cases/m2b/while_int.pen
+// while_int.cpp — C++ twin of bench/cases/m2b/while_int.cst
 // Same algorithm as the M1 int_loop twin: a = a * 1664525 + 1013904223,
 // wrapping two's-complement, 12,976,128 steps, same seed, same printed
 // output. The cstar side is now a REAL while loop (Stage 2B) instead of

@@ -1,4 +1,4 @@
-// text_ops.cpp — C++ twin of bench/cases/m2b/text_ops.pen
+// text_ops.cpp — C++ twin of bench/cases/m2b/text_ops.cst
 // Stage-2B-only workload (M1 has no text methods): 200,000 passes of
 // upper + split(" ") + "|".join + replace("a","@") + find("@") +
 // starts_with over a 37-code-point ASCII text. All methods dispatch at

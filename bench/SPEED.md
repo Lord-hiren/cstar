@@ -1,6 +1,6 @@
 # HTTP / SQLi latency — where the time goes, and what cstar removes
 
-Bench: `bench/http_speed.pen`, runner `bench/run_http_speed.sh` (N≥30 runs,
+Bench: `bench/http_speed.cst`, runner `bench/run_http_speed.sh` (N≥30 runs,
 `taskset -c 0`, min/mean reported — the §9 methodology of
 [docs/performance/optimization.md](../docs/performance/optimization.md)).
 Lab: `examples/sqli_lab.py` on `http://127.0.0.1:8080`.

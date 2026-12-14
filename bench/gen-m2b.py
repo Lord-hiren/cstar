@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic generator for the cstar Stage 2B benchmark .pen cases.
+"""Deterministic generator for the cstar Stage 2B benchmark .cst cases.
 
 Stage 2B adds real `while`/`for` loops, collections (list/map/set), Text and
 Bytes, and the full function sector (closures, defaults, named args). Unlike
@@ -22,7 +22,7 @@ uint64_t; % and < signed on both sides), same output bytes. Float formatting
 in the twins is a line-for-line copy of runtime/cstar_rt.c cs_fmt_float
 (unchanged from M1). Fully deterministic: no randomness anywhere.
 
-Run:  python3 bench/gen-m2b.py        (writes bench/cases/m2b/<name>.pen)
+Run:  python3 bench/gen-m2b.py        (writes bench/cases/m2b/<name>.cst)
 """
 
 import os
@@ -52,7 +52,7 @@ DISPATCH_N = 300000
 
 
 def write(name, lines):
-    with open(os.path.join(CASES, name + ".pen"), "w") as f:
+    with open(os.path.join(CASES, name + ".cst"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
 
@@ -306,7 +306,7 @@ def main():
         gen()
     for gen in GENERATORS:
         name = gen.__name__[len("gen_"):]
-        path = os.path.join(CASES, name + ".pen")
+        path = os.path.join(CASES, name + ".cst")
         with open(path) as f:
             nlines = sum(1 for _ in f)
         print("%-14s %7d bytes %5d lines" % (name, os.path.getsize(path), nlines))

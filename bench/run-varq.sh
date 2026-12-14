@@ -3,10 +3,10 @@
 #
 # Builds the Stage 2D pair bench/cases/varq/cross_scope.{pen,cpp}, asserts
 # byte-identical output, then times EXECUTION ONLY (min/median over N reps,
-# pinned to one core when available) plus the cold compile of the .pen side.
+# pinned to one core when available) plus the cold compile of the .cst side.
 #
 # The acceptance target (docs/reference/cross-scope-access.md §6):
-#   * the Pentest binary runs the workload in < 20 ms, or
+#   * the cstar binary runs the workload in < 20 ms, or
 #   * it is at least as fast as the C twin.
 # Both are reported; the script exits nonzero if BOTH miss.
 #
@@ -17,7 +17,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BENCH="$ROOT/bench"
-PENTEST="$ROOT/build/pentest"
+CSTAR="$ROOT/build/cstar"
 CASES="$BENCH/cases/varq"
 BIN="$BENCH/bin/varq"
 RESULTS="$BENCH/results"
@@ -27,7 +27,7 @@ CXX="${CXX:-clang++}"
 CXXFLAGS="-std=c++17 -O2"
 
 command -v "$CXX" >/dev/null || { echo "error: $CXX not found" >&2; exit 1; }
-[ -x "$PENTEST" ] || { echo "error: $PENTEST missing — build it with make" >&2; exit 1; }
+[ -x "$CSTAR" ] || { echo "error: $CSTAR missing — build it with make" >&2; exit 1; }
 
 PIN=""
 if command -v taskset >/dev/null && taskset -c 0 true 2>/dev/null; then
@@ -39,16 +39,16 @@ fi
 mkdir -p "$BIN" "$RESULTS"
 NAME=cross_scope
 
-echo "== Pentest cross-scope baseline: $($PENTEST --version) =="
+echo "== cstar cross-scope baseline: $($CSTAR --version) =="
 
-# 1. build both sides (cold compile time for the .pen side) -----------------
+# 1. build both sides (cold compile time for the .cst side) -----------------
 echo "cxx  $NAME"
 $CXX $CXXFLAGS -o "$BIN/$NAME.cpp.bin" "$CASES/$NAME.cpp"
-if [ "$REBUILD" = 1 ] || [ ! -x "$BIN/$NAME.pen.bin" ] || \
-   [ "$CASES/$NAME.pen" -nt "$BIN/$NAME.pen.bin" ]; then
+if [ "$REBUILD" = 1 ] || [ ! -x "$BIN/$NAME.cst.bin" ] || \
+   [ "$CASES/$NAME.cst" -nt "$BIN/$NAME.cst.bin" ]; then
   echo "pen  $NAME (cold compile)"
   t0=$(date +%s%N)
-  "$PENTEST" build "$CASES/$NAME.pen" -o "$BIN/$NAME.pen.bin"
+  "$CSTAR" build "$CASES/$NAME.cst" -o "$BIN/$NAME.cst.bin"
   t1=$(date +%s%N)
   compile_ms=$(( (t1 - t0) / 1000000 ))
 else
@@ -58,10 +58,10 @@ fi
 
 # 2. output equality --------------------------------------------------------
 "$BIN/$NAME.cpp.bin" > "$BIN/$NAME.cpp.out"
-"$BIN/$NAME.pen.bin" > "$BIN/$NAME.pen.out"
-if ! cmp -s "$BIN/$NAME.cpp.out" "$BIN/$NAME.pen.out"; then
+"$BIN/$NAME.cst.bin" > "$BIN/$NAME.cst.out"
+if ! cmp -s "$BIN/$NAME.cpp.out" "$BIN/$NAME.cst.out"; then
   echo "FATAL: output mismatch for $NAME" >&2
-  diff <(od -c "$BIN/$NAME.cpp.out") <(od -c "$BIN/$NAME.pen.out") >&2 || true
+  diff <(od -c "$BIN/$NAME.cpp.out") <(od -c "$BIN/$NAME.cst.out") >&2 || true
   exit 1
 fi
 echo "  $NAME: outputs match ($(wc -c < "$BIN/$NAME.cpp.out") bytes)"
@@ -86,7 +86,7 @@ time_ms() {  # $1 = label, rest = command; prints "<min> <median>"
 }
 
 echo "== timing ($REPS reps, exec only${PIN:+, pinned}) =="
-read -r pen_min pen_med <<<"$(time_ms pen $PIN "$BIN/$NAME.pen.bin")"
+read -r pen_min pen_med <<<"$(time_ms pen $PIN "$BIN/$NAME.cst.bin")"
 read -r cxx_min cxx_med <<<"$(time_ms cxx $PIN "$BIN/$NAME.cpp.bin")"
 
 # 4. verdict ----------------------------------------------------------------
@@ -99,17 +99,17 @@ report="$RESULTS/varq-baseline.md"
 {
   echo "# Cross-scope access (\`variable.\`) performance baseline"
   echo
-  echo "Pair: \`bench/cases/varq/cross_scope.pen\` vs its C twin \`cross_scope.cpp\`"
+  echo "Pair: \`bench/cases/varq/cross_scope.cst\` vs its C twin \`cross_scope.cpp\`"
   echo "- same seed, same arithmetic, byte-identical output, exec-only timing,"
   echo "  $REPS reps${PIN:+, pinned to one core}."
   echo
-  echo "| metric | pentest (\`variable.\` access) | C twin |"
+  echo "| metric | cstar (\`variable.\` access) | C twin |"
   echo "|---|---|---|"
   echo "| min wall ms | $pen_min | $cxx_min |"
   echo "| median wall ms | $pen_med | $cxx_med |"
   echo "| cold compile ms | $compile_ms | n/a (clang direct) |"
   echo
-  echo "Target (\`docs/reference/cross-scope-access.md\` §6): pentest < 20 ms OR >= C.  "
+  echo "Target (\`docs/reference/cross-scope-access.md\` §6): cstar < 20 ms OR >= C.  "
   echo "under 20 ms: **$under20** — not slower than C: **$beats_c** → **$verdict**"
 } > "$report"
 

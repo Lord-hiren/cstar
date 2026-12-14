@@ -2,7 +2,7 @@
 # n in [1, 4M]. The parity test and the loop exit are data-dependent and
 # unpredictable, so branch prediction fails and the workload is pure
 # dependency-chain throughput — no memory pressure, no fusion analogue.
-# Pentest's proven-int slots compile to raw int64 C, so the question is
+# cstar's proven-int slots compile to raw int64 C, so the question is
 # whether the dynamic route survives where the code is all branches.
 # Output contract: line 1 = checksum (total steps), line 2 = kernel seconds.
 n = 4000000

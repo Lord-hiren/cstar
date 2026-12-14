@@ -1,4 +1,4 @@
-// string_ops.cpp — C++ twin of bench/cases/string_ops.pen
+// string_ops.cpp — C++ twin of bench/cases/string_ops.cst
 // Same algorithm: per chain, the K=125-position string chain consists of 25
 // periods of 4 appends of the 16-byte literal "0123456789ABCDEF" (appends
 // accumulate on the unwind) with a reset to the 8-byte seed "seed0000" after

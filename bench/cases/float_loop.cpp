@@ -1,4 +1,4 @@
-// float_loop.cpp — C++ twin of bench/cases/float_loop.pen
+// float_loop.cpp — C++ twin of bench/cases/float_loop.cst
 // Same algorithm: x = x * 1.0000001 + 0.5 in double precision, 12967936
 // steps (chain K=2048 x N=6336 on the cstar side), seed 1.0, identical
 // IEEE-754 op sequence, identical output bytes.

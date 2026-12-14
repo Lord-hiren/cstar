@@ -1,7 +1,7 @@
-/* scoreboard: collatz C baseline — identical workload to collatz.pen
+/* scoreboard: collatz C baseline — identical workload to collatz.cst
  * (total stopping steps for every n in [1, 4M], same warm-up prefix).
  *
- * Same flags as the Pentest driver: -std=c11 -O3 -march=native, no
+ * Same flags as the cstar driver: -std=c11 -O3 -march=native, no
  * fast-math. Output contract: line 1 = checksum (total steps), line 2 =
  * kernel seconds on CLOCK_MONOTONIC.
  */
@@ -20,7 +20,7 @@ int main(void) {
   long long total = 0;
   long long warm = 0;
 
-  /* warm-up: the same uncounted prefix as the .pen variant */
+  /* warm-up: the same uncounted prefix as the .cst variant */
   for (long long i = 1; i <= 100000; i++) {
     long long k = i;
     while (k != 1) {

@@ -1,4 +1,4 @@
-// dispatch_ops.cpp — C++ twin of bench/cases/m2b/dispatch_ops.pen
+// dispatch_ops.cpp — C++ twin of bench/cases/m2b/dispatch_ops.cst
 // Stage-2B-only workload (M1 has no indirect calls): 300,000 calls of a
 // 4-parameter function (a, b = 5, *rest, **kw) through a function value
 // held in a map, each with one positional + two named args (b binds the

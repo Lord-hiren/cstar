@@ -1,4 +1,4 @@
-/* scoreboard: saxpy C baselines — identical workload to saxpy.pen.
+/* scoreboard: saxpy C baselines — identical workload to saxpy.cst.
  *
  *   ./saxpy multi   one loop per operation with a real temporary array
  *                   (the form an unfused compilation emits, and a common
@@ -6,9 +6,9 @@
  *   ./saxpy fused   one loop, the whole expression (the form a C
  *                   programmer writes by hand for this kernel)
  *
- * Same flags as the Pentest driver: -std=c11 -O3 -march=native, no
+ * Same flags as the cstar driver: -std=c11 -O3 -march=native, no
  * fast-math. Output contract: line 1 = checksum (sum(y)), line 2 =
- * kernel seconds on CLOCK_MONOTONIC — the same clock Pentest's clock()
+ * kernel seconds on CLOCK_MONOTONIC — the same clock cstar's clock()
  * reads.
  */
 #define _POSIX_C_SOURCE 200809L
