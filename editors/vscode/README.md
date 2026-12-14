@@ -71,22 +71,30 @@ and such files to `.cst`.
 
 ### Finding the CLI
 
-Diagnostics and Run need the `cstar` CLI (run `make` in the repo root, then put
-`build/cstar` on your `PATH` or link it to `~/.local/bin/cstar`). It is looked
-up as:
+Diagnostics and Run need the `cstar` CLI: on Windows, install it with the
+setup program; on Linux, install the package, or run `make` in the repo root and
+put `build/cstar` on your `PATH` (or link it to `~/.local/bin/cstar`). It is
+looked up as:
 
-1. a path given in `cstar.executable` (if it contains `/`), used as-is;
-2. otherwise that name on `PATH`, then `~/.local/bin/<name>`, then a hard-coded
-   `~/Projects/Pentest/build/<name>` developer fallback.
+1. a path given in `cstar.executable` (absolute, or containing `/` or `\`),
+   used as-is;
+2. otherwise that name on `PATH`;
+3. then, on Windows, the folder the setup installed into (it records it in the
+   registry; by default `%LOCALAPPDATA%\Programs\cstar`), so cstar is found
+   even by a VS Code that was started before the install; on Linux,
+   `~/.local/bin/<name>`, then a `~/Projects/Pentest/build/<name>` developer
+   fallback.
 
 If none is found, a warning is shown once ("cstar CLI not found — live error
 diagnostics are disabled") and highlighting, completion, hover and snippets
 keep working.
 
-**Windows:** the cstar toolchain is Linux-only until v0.4, so on Windows the
-warning above is expected and Run reports that `cstar` is not recognised.
-Build and run programs from WSL (see
-[getting started](../../docs/guide/getting-started.md#windows-wsl)).
+### Run in any terminal
+
+▶ Run types `cstar run <file>` into a **cstar** terminal, quoted for the shell
+that terminal runs: `& '…' run '…'` in PowerShell (the Windows default),
+`"…" run "…"` in Command Prompt, and POSIX quoting in bash, zsh or Git Bash.
+Paths with spaces, apostrophes or `&` work in each of them.
 
 ## For maintainers
 

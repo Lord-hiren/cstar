@@ -53,9 +53,9 @@ Before a change lands, `make && make test` and `node editors/vscode/test/smoke.j
 **CI:** `.github/workflows/ci.yml` runs on pushes to `main`/`phase-*` and on PRs to `main`, in five jobs:
 - `linux` (Ubuntu 24.04): four gates — a warning-free `make`, `make test`, the smoke test, `check_docs.py`;
 - `dist`: the Linux driver built in an `ubuntu:22.04` container, then `make windows sdk dist` from cached llvm-mingw downloads, all warning-free; checks the five files, their sums and the `.deb`'s glibc 2.34 dependency, and uploads the SDK (1 day) and the packages (7 days) as artifacts;
-- `windows-test` (Windows runner): `bash tests/run_tests_windows.sh` natively in Git Bash against that SDK; under `CI=true` a skipped check fails;
+- `windows-test` (Windows runner): `bash tests/run_tests_windows.sh` natively in Git Bash against that SDK, then the editor smoke test and `tests/editor/test_run_command_windows.ps1` (the ▶ Run command in pwsh, powershell, cmd and Git Bash); under `CI=true` a skipped check fails;
 - `linux-install`: `tests/dist/test_linux_packages.sh` in clean `ubuntu:22.04`, `debian:12` and `ubuntu:24.04` containers (the `.deb` with the whole suite through it, then the `.tar.gz`);
-- `windows-install`: `tests/dist/test_windows_setup.ps1` on Windows Server 2022 and 2025 (silent install, a new terminal, reinstall, uninstall, the user PATH restored, the zip).
+- `windows-install`: `tests/dist/test_windows_setup.ps1` on Windows Server 2022 and 2025 (silent install, a new terminal, the editor's CLI lookup, reinstall, uninstall, the user PATH restored, the zip).
 
 The three jobs after `dist` use its artifacts. The `tests/dist/` scripts install software and edit the user PATH, so run them only on throwaway systems (CI runners, containers, VMs), never on a development PC. `.github/ci-annotate.sh` turns `FAIL` blocks into annotations. The Windows harness also runs from WSL (`make test-windows`) and natively in Git Bash on any Windows machine. Keep local commands and the workflow in sync.
 

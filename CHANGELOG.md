@@ -29,6 +29,21 @@ the Unreleased section use the names of their time. For the narrative see
   403 = 387 cases + 16 checks).
 
 ### Fixed
+- **The VS Code extension works on Windows without settings.**
+  - ▶ Run failed in a PowerShell terminal, the Windows default: it typed
+    `"cstar" run "…"`, which PowerShell rejects, and doubled every backslash.
+    Run now writes the command for the terminal's shell: `& '…' run '…'` in
+    PowerShell, `"…" run "…"` in Command Prompt, POSIX quoting in bash, zsh and
+    Git Bash (the Linux command is unchanged).
+  - The extension finds a cstar installed by the setup in the folder the setup
+    recorded (or `%LOCALAPPDATA%\Programs\cstar`), even in a VS Code started
+    before the install. A `cstar.executable` such as `C:\tools\cstar.exe` is
+    used as a path.
+  - Imports in diagnostics and hover joined `CSTAR_PATH` with `:`; it is `;` on
+    Windows (SPEC §14.2).
+
+  CI runs the Run command in PowerShell 7, Windows PowerShell 5.1, cmd and Git
+  Bash, and checks the lookup after a real setup install.
 - **Source files written by Windows tools now work, or say what is wrong**
   (SPEC §3.1). This applies to the entry file, imported modules and `check`:
   - A UTF-8 byte-order mark at the start of a file is ignored. Line and column

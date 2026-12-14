@@ -20,6 +20,11 @@
 #   path_added     the user PATH holds <folder>\bin exactly once
 #   new_terminal   a new process that takes PATH from the registry finds this
 #                  cstar first, and --version, run, build and the built .exe work
+#   extension_finds_cli
+#                  the VS Code extension's CLI lookup (editors/vscode/src/cli.js),
+#                  run by node with this process's PATH (from before the install,
+#                  like a VS Code started earlier), picks <folder>\bin\cstar.exe
+#                  through the folder the setup recorded in HKCU\Software\cstar
 #   reinstall      the setup run again into the same folder exits with 0 and
 #                  leaves one PATH entry
 #   uninstall      the uninstaller removes the folder, both HKCU keys and the
@@ -218,6 +223,35 @@ Check 'new_terminal' {
     if ($r.Code -ne 0) { $p.Add("cstar build: exit $($r.Code) $($r.Err.Trim())") }
     $r = Invoke-NewTerminal '.\hello.exe'
     if ($r.Code -ne 0 -or $r.Out -ne "hello from the setup`n") { $p.Add("hello.exe: exit $($r.Code), output '$($r.Out.Trim())' $($r.Err.Trim())") }
+}
+
+Check 'extension_finds_cli' {
+    param($p)
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if (-not $node) { $p.Add('node is not on PATH'); return }
+    $cliJs = Join-Path $PSScriptRoot '..\..\editors\vscode\src\cli.js'
+    $cliJs = (Resolve-Path -LiteralPath $cliJs).Path
+    # The expected path goes in through the environment (UTF-16 to node), and
+    # node answers in ASCII, so the e-acute in the folder name survives.
+    $js = Join-Path $work 'finds_cli.js'
+    $code = @(
+        "const fs = require('fs');",
+        "const cli = require(process.env.CSTAR_TEST_CLIJS);",
+        "const list = cli.cliLocations('cstar');",
+        "const found = list.slice(1).find((c) => fs.existsSync(c)) || '';",
+        "const want = process.env.CSTAR_TEST_EXPECT;",
+        "if (found.toLowerCase() === want.toLowerCase()) { console.log('ok'); }",
+        "else { console.log('found ' + JSON.stringify(found) + ' in ' + JSON.stringify(list)); }"
+    ) -join "`n"
+    [IO.File]::WriteAllText($js, $code + "`n", $utf8)
+    $env:CSTAR_TEST_CLIJS = $cliJs
+    $env:CSTAR_TEST_EXPECT = Join-Path $bin 'cstar.exe'
+    try {
+        $out = (& $node.Source $js 2>&1 | Out-String).Trim()
+    } finally {
+        Remove-Item Env:CSTAR_TEST_CLIJS, Env:CSTAR_TEST_EXPECT -ErrorAction SilentlyContinue
+    }
+    if ($out -ne 'ok') { $p.Add("cliLocations: $out") }
 }
 
 Check 'reinstall' {

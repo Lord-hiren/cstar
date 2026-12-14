@@ -18,6 +18,8 @@ executes code except through the explicit **Run** command.
 |---|---|---|
 | `package.json` | manifest: id `cstar-lang.cstar-lang`, language id `cstar` for `.cst`, the `cstar.run` command and menus, settings (`cstar.executable`, `cstar.diagnostics`, `cstar.diagnosticsDelay`), editor defaults for `[cstar]` (4-space indent, tab completion) | version `0.3.0` |
 | `src/extension.js` | activation, completion, hover, diagnostics runner, Run terminal, comment toggle | ~1,500 lines |
+| `src/shell.js` | the Run command for the terminal's shell (PowerShell, cmd, POSIX); no `vscode` dependency | ~50 lines |
+| `src/cli.js` | where the CLI is looked for, per OS (the Windows setup's folder from the registry); no `vscode` dependency | ~90 lines |
 | `syntaxes/cstar.tmLanguage.json` | the TextMate grammar (`source.cstar`; every scope ends in `.cstar`) | ~200 lines |
 | `snippets/cstar.json` | snippets | 27 prefixes |
 | `language-configuration.json` | comments, brackets, auto-closing pairs, indentation rules | — |
@@ -77,18 +79,25 @@ The extension runs `cstar check <file>` when a document is opened, after edits
 (debounced by `cstar.diagnosticsDelay`, default 400 ms), and immediately on
 save, then parses stderr lines of the form `file:line:col: error: message` into
 VSCode diagnostics. The check runs on a temporary `cstar-check-….cst` copy, with
-the file's folder added to `CSTAR_PATH` so its imports still resolve.
+the file's folder added to `CSTAR_PATH` so its imports still resolve. Entries
+are joined with `path.delimiter`: `;` on Windows, `:` elsewhere (SPEC §14.2).
 
-The CLI is located as follows: if `cstar.executable` contains a `/` it is used
-as-is; otherwise the candidates are tried in order — the bare name on `PATH`,
-`~/.local/bin/<name>`, and a **hard-coded** `~/Projects/Pentest/build/<name>`
-(a developer-machine convenience; clone elsewhere and set
-`cstar.executable`, or symlink into `~/.local/bin`). If none works the user is warned once and highlighting, snippets and
-completion keep working.
+The CLI is located by `src/cli.js`. If `cstar.executable` is a path (absolute,
+or containing `/` or `\`) it is used as-is. Otherwise the candidates are tried
+in order:
 
-The toolchain is Linux-only until v0.4, so on Windows that warning is the
-expected state: everything except diagnostics and Run works natively, and the
-smoke test runs there too.
+- the bare name on `PATH`;
+- on Windows, for the default name `cstar`: `<InstallDir>\bin\cstar.exe`, where
+  `InstallDir` is what the setup wrote to `HKCU\Software\cstar` (read once with
+  `reg query`; a failure just skips it), then the setup's default folder
+  `%LOCALAPPDATA%\Programs\cstar\bin\cstar.exe`. A VS Code started before the
+  install has the old `PATH`, so these find it anyway;
+- on Linux: `~/.local/bin/<name>` and a **hard-coded**
+  `~/Projects/Pentest/build/<name>` (a developer-machine convenience; clone
+  elsewhere and set `cstar.executable`, or symlink into `~/.local/bin`).
+
+If none works the user is warned once and highlighting, snippets and completion
+keep working.
 
 ## How Run works
 
@@ -96,6 +105,21 @@ The ▶ button, the context menu and the palette command save the file first, th
 send `cstar run <file>` to a reusable **cstar** terminal (a real terminal, so
 `input()` prompts work). The file run is the one the button was clicked for, not
 merely the active editor.
+
+The command is typed into that terminal, so it must be quoted for its shell.
+`src/shell.js` reads the shell from `vscode.env.shell` (the shell VS Code starts
+new terminals with) and writes:
+
+| Shell | Command |
+|---|---|
+| PowerShell 7, Windows PowerShell 5.1 | `& 'C:\…\cstar.exe' run 'C:\…\it''s.cst'` (call operator; `'` doubled) |
+| Command Prompt | `"C:\…\cstar.exe" run "C:\…\x.cst"` |
+| bash, zsh, sh, fish, Git Bash | `"cstar" run "/…/x.cst"`, with `\`, `$`, `` ` `` and `"` escaped |
+| unknown | PowerShell on Windows (VS Code's default), POSIX elsewhere |
+
+CI's `windows-test` job runs those commands in the real shells
+(`tests/editor/test_run_command_windows.ps1`, through `test/run_command.js`) on
+a folder named `it's a test & co`.
 
 ## Testing
 

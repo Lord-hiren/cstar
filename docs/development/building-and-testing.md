@@ -321,7 +321,7 @@ or `FAIL <name>` with indented details, then a summary line. Each script exits
 | Script | Checks |
 |---|---|
 | `test_linux_packages.sh <dist>` | the `.deb`: apt install (pulls in clang and the libcurl headers), `--version`, the whole suite through `/usr/bin/cstar`, purge; the `.tar.gz`: `install.sh --prefix`, `run` and `build`, `--uninstall` |
-| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip>` | the setup: silent install into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
+| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip>` | the setup: silent install into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, the VS Code extension's CLI lookup finding the installed `cstar.exe` (`extension_finds_cli`), reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
 
 Both scripts install software and change the system, so run them only on a
 throwaway system:
@@ -491,7 +491,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
 - downloads the SDK;
 - sets up Python 3.12 for the HTTP check;
 - runs `bash tests/run_tests_windows.sh -j 4` natively in the runner's Git
-  Bash.
+  Bash;
+- runs the editor smoke test natively, and
+  `tests/editor/test_run_command_windows.ps1`: the ▶ Run command, as the
+  extension builds it, executed in PowerShell 7, Windows PowerShell 5.1, cmd
+  and Git Bash on a folder named `it's a test & co`.
 
 `CI=true` turns any skipped check into a failure, so every case and every
 end-to-end check runs on real Windows.

@@ -213,10 +213,10 @@ Then, in VS Code, run **Developer: Reload Window** (Ctrl+Shift+P).
 - **Linux:** everything works once `cstar` is on your `PATH`. Otherwise set the
   `cstar.executable` setting to the full path of `cstar`.
 - **Windows:** with cstar installed by the setup program (and VS Code started
-  after it), highlighting, completion, hover, snippets and the error squiggles
-  work. The ▶ Run button works when VS Code's terminal is **Command Prompt**
-  (Ctrl+Shift+P → **Terminal: Select Default Profile** → Command Prompt). In
-  PowerShell, the default, it fails for now; a fix is planned.
+  or before it), highlighting, completion, hover, snippets, the error squiggles
+  and the ▶ Run button work with no settings: the extension finds cstar in the
+  folder the setup installed into, and Run works in PowerShell (the default
+  terminal), Command Prompt and Git Bash.
 
 ## Troubleshooting
 

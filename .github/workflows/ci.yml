@@ -216,6 +216,19 @@ jobs:
           bash .github/ci-annotate.sh windows-test.log "Windows suite" '^(cases|end-to-end):'
           exit "$rc"
 
+      - name: Editor on Windows (smoke test natively; the Run command in pwsh, powershell, cmd and Git Bash)
+        run: |
+          set +e
+          node editors/vscode/test/smoke.js > editor-smoke.log 2>&1
+          smoke=$?
+          tail -n 3 editor-smoke.log
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/editor/test_run_command_windows.ps1 \
+            -Cstar build-win/sdk/bin/cstar.exe 2>&1 | tr -d '\r' | tee run-command.log
+          rc=${PIPESTATUS[0]}
+          [ "$smoke" -eq 0 ] || { grep -A3 'FAIL' editor-smoke.log | head -n 40; rc=1; }
+          bash .github/ci-annotate.sh run-command.log "Editor Run command" '^run-command:'
+          exit "$rc"
+
   linux-install:
     needs: dist
     runs-on: ubuntu-24.04
