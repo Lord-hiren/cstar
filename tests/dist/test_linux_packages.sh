@@ -16,7 +16,7 @@
 #                  clang and the libcurl headers
 #   deb_version    /usr/bin/cstar --version names the version in the file name
 #   deb_suite      tests/run_tests.sh passes, cases and checks, with
-#                  build/cstar and build/pentest pointing at /usr/bin/cstar
+#                  build/cstar pointing at /usr/bin/cstar
 #   deb_purge      apt-get purge cstar leaves neither /usr/bin/cstar nor
 #                  /usr/share/doc/cstar
 #   tgz_install    install.sh --prefix <dir> installs <dir>/bin/cstar
@@ -96,10 +96,9 @@ if [ "$installed" = yes ]; then
   made_build=no
   [ -d build ] || { mkdir build && made_build=yes; }
   ln -sfn /usr/bin/cstar build/cstar
-  ln -sfn /usr/bin/cstar build/pentest
   bash tests/run_tests.sh > "$work/suite.log" 2>&1
   rc=$?
-  rm -f build/cstar build/pentest
+  rm -f build/cstar
   [ "$made_build" = yes ] && rmdir build 2> /dev/null
   line=$(grep -E '^passed: [0-9]+ failed: [0-9]+$' "$work/suite.log" | tail -n 1)
   summary+=("suite: ${line:-no summary line} ($(clang --version | head -n 1))")

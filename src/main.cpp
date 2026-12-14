@@ -1,5 +1,4 @@
-// src/main.cpp — cstar CLI driver: run / build / check (also reachable as the
-// legacy `pentest` alias until v0.4).
+// src/main.cpp — cstar CLI driver: run / build / check.
 //
 // Implements the CLI contract in docs/contracts/m1-semantics.md §9 and drives the
 // compile pipeline of §10:
@@ -51,7 +50,7 @@ void print_usage(std::FILE* out) {
       "       cstar check [<file.cst>]\n"
       "       cstar --help\n"
       "       cstar --version\n"
-      "source files use the .cst extension (legacy .pen/.pent accepted until v0.4);\n"
+      "source files use the .cst extension;\n"
       "run, build and check without a file use ./index.cst\n",
       out);
 }
@@ -319,15 +318,28 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
 // The default entry file for `run` / `build` / `check` without a file.
 constexpr const char kDefaultEntry[] = "index.cst";
 
-// True for a source path: `.cst`, or the legacy `.pen` / `.pent` (accepted
-// until v0.4).
-bool is_source_path(const std::string& p) {
-  return ends_with(p, ".cst") || ends_with(p, ".pen") || ends_with(p, ".pent");
+// True for a source path: it ends in `.cst` (SPEC §10). The legacy `.pen` /
+// `.pent` were removed in 0.4.0; `legacy_source_hint` explains the rename.
+bool is_source_path(const std::string& p) { return ends_with(p, ".cst"); }
+
+// For a path ending in the removed `.pen` / `.pent`: the second line of the
+// usage error, naming the `.cst` file to rename it to. Empty otherwise.
+std::string legacy_source_hint(const std::string& p) {
+  std::size_t strip = 0;
+  if (ends_with(p, ".pen")) {
+    strip = 4;
+  } else if (ends_with(p, ".pent")) {
+    strip = 5;
+  } else {
+    return std::string();
+  }
+  return "rename it to '" + p.substr(0, p.size() - strip) +
+         ".cst' (the .pen/.pent extensions were removed in cstar 0.4)";
 }
 
 // `tools/scanner.cst` -> `scanner` (in the current directory): the source
 // basename without its extension, plus the platform's executable suffix
-// (`scanner.exe` on Windows). Legacy `.pen` / `.pent` map the same way.
+// (`scanner.exe` on Windows).
 std::string default_output(const std::string& source_path) {
   std::size_t start = 0;
   for (std::size_t i = source_path.size(); i > 0; --i) {
@@ -337,11 +349,7 @@ std::string default_output(const std::string& source_path) {
     }
   }
   std::string base = source_path.substr(start);
-  if (ends_with(base, ".pent")) {
-    base.resize(base.size() - 5);  // strip ".pent"
-  } else {
-    base.resize(base.size() - 4);  // strip the validated ".cst" / ".pen"
-  }
+  base.resize(base.size() - 4);  // strip the validated ".cst"
   return base + platform::exe_suffix();
 }
 
@@ -390,9 +398,11 @@ int main(int argc, char** argv) {
                                  args.end());
 
   if (!is_source_path(source_path)) {
-    return usage_error(
-        "source path must end with '.cst' (or the legacy '.pen'/'.pent'): '" +
-        source_path + "'");
+    std::string message =
+        "source path must end with '.cst': '" + source_path + "'";
+    const std::string hint = legacy_source_hint(source_path);
+    if (!hint.empty()) message += "\n" + hint;
+    return usage_error(message);
   }
 
   std::string build_out;

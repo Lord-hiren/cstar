@@ -5777,7 +5777,7 @@ void Emitter::emit_function_native(const FuncDecl& f) {
 //   * The noflag decision is global per slot: one non-DA read ANYWHERE removes
 //     the slot from noflag, keeping its flag. A slot survives only if no such
 //     read exists → eliding its flag check + store is safe. Captures the
-//     "counter assigned before the loop" pattern (e.g. lab.pen) exactly.
+//     "counter assigned before the loop" pattern (e.g. lab.cst) exactly.
 void Emitter::da_check_expr(const Expr& e, std::set<std::string>& da_g,
                             std::set<std::string>& da_l, const FuncDecl* fn) {
   switch (e.kind) {

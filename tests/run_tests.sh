@@ -11,14 +11,15 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # Plus sixteen CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
-# acceptance (run, bare form, default build name), the legacy `.pen`/`.pent`
-# extensions, caching with no `sha256sum` on PATH (no_sha256sum), strict and
-# valid `check` on imports, the legacy `pentest` alias, the `index.cst`
-# default entry, CSTAR_PATH / legacy PENTEST_PATH, the in-place text append
-# in the generated C (text_build_grow), a run that cannot cache leaving
-# nothing in $TMPDIR (cacheless_cleanup), the built-in SHA-256 against
-# its test vectors and `sha256sum` (sha256_builtin), the HTTP builtins
-# against a local echo server (http_local; needs python3), and args()/env()
+# acceptance (run, bare form, default build name), the rejection of the
+# removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
+# (no_sha256sum), strict and valid `check` on imports, no `pentest` alias,
+# the `index.cst` default entry, CSTAR_PATH (and the removed PENTEST_PATH and
+# `.pen` modules), the in-place text append in the generated C
+# (text_build_grow), a run that cannot cache leaving nothing in $TMPDIR
+# (cacheless_cleanup), the built-in SHA-256 against its test vectors and
+# `sha256sum` (sha256_builtin), the HTTP builtins against a local echo server
+# (http_local; needs python3), and args()/env()
 # with real arguments and variables through run and build (argenv).
 
 set -u
@@ -28,7 +29,7 @@ repo_root="$(cd "$script_dir/.." && pwd)"
 cd "$repo_root" || exit 1
 
 cstar="build/cstar"
-if [ ! -x "$cstar" ] || [ ! -x build/pentest ]; then
+if [ ! -x "$cstar" ]; then
   echo "$cstar not found; running make..."
   if ! make -s; then
     echo "error: failed to build $cstar" >&2
@@ -228,16 +229,49 @@ else
   report_pass "$n" "cst_extension"
 fi
 
-# Extra check (d2): the legacy `.pen` / `.pent` extensions still work (until
-# v0.4) and build to the same extension-free default name.
+# Extra check (d2): the legacy `.pen` / `.pent` extensions were removed in
+# cstar 0.4 (SPEC §10): run, the bare form, build and check reject them with
+# exit 2, the path rule and a hint to rename the file to `.cst`; `.pentest`
+# stays rejected, without the hint.
 n=$((n + 1))
 detail=""
-check_source_ext "$work/ext_pen" "script.pen" ".pen" "script"
-check_source_ext "$work/ext_pent" "script.pent" ".pent" "script"
+mkdir -p "$work/ext_legacy"
+for le_ext in pen pent; do
+  cp "$valid_case" "$work/ext_legacy/script.$le_ext"
+  for le_cmd in run bare build check; do
+    if [ "$le_cmd" = bare ]; then
+      (cd "$work/ext_legacy" && "$repo_root/$cstar" "script.$le_ext") \
+        >"$work/ext_legacy/o" 2>"$work/ext_legacy/e"
+    else
+      (cd "$work/ext_legacy" && "$repo_root/$cstar" "$le_cmd" "script.$le_ext") \
+        >"$work/ext_legacy/o" 2>"$work/ext_legacy/e"
+    fi
+    le_exit=$?
+    if [ "$le_exit" -ne 2 ] ||
+      ! grep -F -q "source path must end with '.cst': 'script.$le_ext'" "$work/ext_legacy/e" ||
+      ! grep -F -q "rename it to 'script.cst' (the .pen/.pent extensions were removed in cstar 0.4)" \
+        "$work/ext_legacy/e" ||
+      [ -s "$work/ext_legacy/o" ]; then
+      detail+="  [$le_cmd script.$le_ext] expected exit 2 + rename hint, got $le_exit:"$'\n'
+      detail+="$(head -n 3 "$work/ext_legacy/e" | sed 's/^/    /')"$'\n'
+    fi
+  done
+done
+[ -e "$work/ext_legacy/script" ] && detail+="  'build script.pen' produced ./script"$'\n'
+cp "$valid_case" "$work/ext_legacy/script.pentest"
+(cd "$work/ext_legacy" && "$repo_root/$cstar" run script.pentest) \
+  >"$work/ext_legacy/o" 2>"$work/ext_legacy/e"
+le_exit=$?
+if [ "$le_exit" -ne 2 ] ||
+  ! grep -F -q "source path must end with '.cst': 'script.pentest'" "$work/ext_legacy/e" ||
+  grep -F -q "rename it to" "$work/ext_legacy/e"; then
+  detail+="  [run script.pentest] expected exit 2 without a hint, got $le_exit:"$'\n'
+  detail+="$(head -n 3 "$work/ext_legacy/e" | sed 's/^/    /')"$'\n'
+fi
 if [ -n "$detail" ]; then
-  report_fail "$n" "legacy_extensions" "$detail"
+  report_fail "$n" "legacy_extensions_rejected" "$detail"
 else
-  report_pass "$n" "legacy_extensions"
+  report_pass "$n" "legacy_extensions_rejected"
 fi
 
 # Extra check (e): caching needs no external hash tool (SPEC §10: the run
@@ -315,26 +349,22 @@ else
   report_pass "$n" "check_imports_strict"
 fi
 
-# Extra check (h): the legacy `pentest` command (an alias of the same driver,
-# kept until v0.4) reports the same version and runs programs.
+# Extra check (h): there is no `pentest` command any more (removed in cstar
+# 0.4): make has no rule for build/pentest and `make all` would not create it
+# (asked with -n, so a stale copy from an older build doesn't matter), and
+# `cstar --version` names cstar.
 n=$((n + 1))
 detail=""
-if [ "$(build/pentest --version 2>&1)" != "$("$cstar" --version 2>&1)" ]; then
-  detail+="  'pentest --version' differs from 'cstar --version'"$'\n'
-fi
+make -n build/pentest >/dev/null 2>&1 && detail+="  make still has a rule for build/pentest"$'\n'
+make -n -B all 2>/dev/null | grep -q pentest && detail+="  'make all' still creates a pentest file"$'\n'
 case "$("$cstar" --version 2>&1)" in
   "cstar "*) ;;
   *) detail+="  'cstar --version' does not start with 'cstar '"$'\n' ;;
 esac
-build/pentest run "$valid_case" >"$work/al.out" 2>"$work/al.err"
-if [ "$?" -ne 0 ] || ! cmp -s "$expected_out" "$work/al.out"; then
-  detail+="  'pentest run' (alias) failed or printed the wrong output"$'\n'
-  detail+="$(head -n 10 "$work/al.err" | sed 's/^/    /')"$'\n'
-fi
 if [ -n "$detail" ]; then
-  report_fail "$n" "cli_alias" "$detail"
+  report_fail "$n" "no_legacy_alias" "$detail"
 else
-  report_pass "$n" "cli_alias"
+  report_pass "$n" "no_legacy_alias"
 fi
 
 # Extra check (i): `index.cst` is the default entry — `run`, `check` and
@@ -370,21 +400,37 @@ else
   report_pass "$n" "index_entry"
 fi
 
-# Extra check (j): module search roots — $CSTAR_PATH, then the legacy
-# $PENTEST_PATH (until v0.4); CSTAR_PATH wins when both are set.
+# Extra check (j): module search roots — $CSTAR_PATH is searched; the legacy
+# $PENTEST_PATH is ignored (removed in cstar 0.4), and so are `.pen`, `.pent`
+# and `__init__.pen` modules: only `<rel>.cst` and `<rel>/__init__.cst` count.
 n=$((n + 1))
 detail=""
-mkdir -p "$work/mp/via_cstar" "$work/mp/via_pentest"
+mkdir -p "$work/mp/via_cstar" "$work/mp/via_pentest" "$work/mp/legacy/pkg"
 printf 'tag():\n    return "cstar"\n' >"$work/mp/via_cstar/mpmod.cst"
 printf 'tag():\n    return "pentest"\n' >"$work/mp/via_pentest/mpmod.cst"
 printf 'import mpmod\nprint(mpmod.tag())\n' >"$work/mp/main.cst"
 mp1="$(CSTAR_PATH="$work/mp/via_cstar" "$cstar" run "$work/mp/main.cst" 2>&1)"
 mp2="$(PENTEST_PATH="$work/mp/via_pentest" "$cstar" run "$work/mp/main.cst" 2>&1)"
-mp3="$(CSTAR_PATH="$work/mp/via_cstar" PENTEST_PATH="$work/mp/via_pentest" \
-  "$cstar" run "$work/mp/main.cst" 2>&1)"
+mp2_exit=$?
 [ "$mp1" = "cstar" ] || detail+="  CSTAR_PATH import: expected 'cstar', got '$mp1'"$'\n'
-[ "$mp2" = "pentest" ] || detail+="  PENTEST_PATH import: expected 'pentest', got '$mp2'"$'\n'
-[ "$mp3" = "cstar" ] || detail+="  CSTAR_PATH must be searched first: got '$mp3'"$'\n'
+case "$mp2" in
+  *"cannot find module 'mpmod'"*) [ "$mp2_exit" -eq 1 ] ||
+    detail+="  PENTEST_PATH import: expected exit 1, got $mp2_exit"$'\n' ;;
+  *) detail+="  PENTEST_PATH must be ignored: got '$mp2'"$'\n' ;;
+esac
+printf 'tag():\n    return "legacy"\n' >"$work/mp/legacy/lmod.pen"
+printf 'tag():\n    return "legacy"\n' >"$work/mp/legacy/lmod2.pent"
+printf 'tag():\n    return "legacy"\n' >"$work/mp/legacy/pkg/__init__.pen"
+for mp_mod in lmod lmod2 pkg; do
+  printf 'import %s\nprint(%s.tag())\n' "$mp_mod" "$mp_mod" >"$work/mp/legacy/m_$mp_mod.cst"
+  mp_out="$("$cstar" check "$work/mp/legacy/m_$mp_mod.cst" 2>&1)"
+  mp_exit=$?
+  case "$mp_out" in
+    *"cannot find module '$mp_mod'"*) [ "$mp_exit" -eq 1 ] ||
+      detail+="  legacy module $mp_mod: expected exit 1, got $mp_exit"$'\n' ;;
+    *) detail+="  legacy module $mp_mod must not be found: got '$mp_out' (exit $mp_exit)"$'\n' ;;
+  esac
+done
 if [ -n "$detail" ]; then
   report_fail "$n" "module_path" "$detail"
 else

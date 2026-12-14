@@ -4,7 +4,7 @@
 // semantic_check):
 //   1. Resolve every `import m` / `from m import x` to a source file
 //      (relative to the importing file, the working directory, then
-//      $PENTEST_PATH), parse it once, and reject cycles.
+//      $CSTAR_PATH), parse it once, and reject cycles.
 //   2. Rename each imported module's top-level declarations to
 //      `__csm<id>_<name>` and rewrite that module's own global references.
 //      `from` imports and `module.name` references in the importer are

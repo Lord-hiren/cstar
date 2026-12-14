@@ -1,7 +1,6 @@
 # cstar — build system.
 # Produces build/cstar (CLI driver + frontend + codegen) with the embedded
-# runtime sources (build/runtime_embed.h, generated from runtime/cstar_rt.*),
-# plus build/pentest, a legacy alias of the same driver (kept until v0.4).
+# runtime sources (build/runtime_embed.h, generated from runtime/cstar_rt.*).
 
 CXX = clang++
 CC = clang
@@ -27,7 +26,7 @@ SRC = src/main.cpp src/lexer.cpp src/parser.cpp src/semantic.cpp \
 OBJ = $(patsubst src/%.cpp,build/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 
-all: build/cstar build/pentest
+all: build/cstar
 
 # libstdc++ and libgcc are linked in, so the driver needs only glibc (2.34+)
 # and runs on older distributions than the build machine (the Linux
@@ -35,11 +34,6 @@ all: build/cstar build/pentest
 # the programs it builds link -lcurl (platform::program_link_args()).
 build/cstar: $(OBJ)
 	$(CXX) $(CXXFLAGS) -static-libstdc++ -static-libgcc -o $@ $(OBJ)
-
-# Legacy alias (until v0.4): `pentest` runs the same driver. Falls back to a
-# copy where symlinks are unavailable.
-build/pentest: build/cstar
-	ln -sf cstar $@ 2>/dev/null || cp -f build/cstar $@
 
 build/%.o: src/%.cpp build/runtime_embed.h | build
 	$(CXX) $(CXXFLAGS) -MMD -MP -c -o $@ $<
@@ -180,7 +174,7 @@ $(DIST)/$(WIN_NAME).zip: $(SDK_FILES)
 	cd build-win && python3 -m zipfile -c $(CURDIR)/$@ $(WIN_NAME)
 	rm -rf build-win/$(WIN_NAME)
 
-test: build/cstar build/pentest
+test: build/cstar
 	bash tests/run_tests.sh
 
 # From WSL, in a checkout under /mnt/<drive>; TEST_JOBS parallel cases. Every

@@ -442,11 +442,10 @@ class Linker {
     roots.push_back(importer_dir);
     std::string cwd = platform::current_dir();
     if (!cwd.empty()) roots.push_back(cwd);
-    // $CSTAR_PATH first, then the legacy $PENTEST_PATH (accepted until v0.4).
-    // Entries are separated by ':' (';' on Windows, SPEC §14.2).
-    for (const char* var : {"CSTAR_PATH", "PENTEST_PATH"}) {
-      std::string paths;
-      if (!platform::get_env(var, paths)) continue;
+    // Then each $CSTAR_PATH entry, separated by ':' (';' on Windows,
+    // SPEC §14.2). The legacy $PENTEST_PATH was removed in 0.4.0.
+    std::string paths;
+    if (platform::get_env("CSTAR_PATH", paths)) {
       const char sep = platform::path_list_separator();
       std::size_t start = 0;
       while (start <= paths.size()) {
@@ -463,13 +462,11 @@ class Linker {
       if (root.empty()) continue;
       const std::string base =
           path_is_absolute(root) ? root : path_join(std::string("."), root);
-      // `.cst` first; the legacy `.pen` / `.pent` spellings until v0.4.
-      std::vector<std::string> candidates = {
-          path_join(base, rel + ".cst"), path_join(base, rel + ".pen"),
-          path_join(base, rel + ".pent"),
-          path_join(path_join(base, rel), "__init__.cst"),
-          path_join(path_join(base, rel), "__init__.pen"),
-          path_join(path_join(base, rel), "__init__.pent")};
+      // `<rel>.cst`, then `<rel>/__init__.cst` (SPEC §14.2; the legacy
+      // `.pen` / `.pent` spellings were removed in 0.4.0).
+      const std::string candidates[] = {
+          path_join(base, rel + ".cst"),
+          path_join(path_join(base, rel), "__init__.cst")};
       for (const std::string& c : candidates) {
         std::string canon = canonical_path(c);
         if (!canon.empty()) return canon;

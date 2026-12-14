@@ -240,8 +240,8 @@ Type names in messages: `int`, `float`, `bool`, `string`, `None`, `unset`.
 > `pentest` command, `.pen`/`.pent` sources, `.pentest` build output and the
 > `~/.cache/pentest/` cache. Since v0.3 the command is `cstar`, sources are
 > `.cst`, `build` writes `./<base>`, and the cache is `$XDG_CACHE_HOME/cstar/`;
-> **SPEC §10 is normative for the CLI**, and the legacy names keep working
-> until v0.4. The rules below are kept as the M1 record.
+> **SPEC §10 is normative for the CLI**; the legacy names kept working until
+> v0.4 and were removed in 0.4.0. The rules below are kept as the M1 record.
 
 ```
 pentest <file.pen> [args...]        # = run
@@ -319,5 +319,5 @@ src/lexer.{h,cpp} src/parser.{h,cpp} src/semantic.{h,cpp}   (frontend)
 src/codegen.cpp        runtime/cstar_rt.{h,c}             (backend)
 src/main.cpp           Makefile  tools/embed.cpp  tests/**  examples/**   (CLI/build/tests)
 SPEC.md                README.md              (docs)
-build/cstar            (the CLI binary; build/pentest is a legacy alias)
+build/cstar            (the CLI binary)
 ```

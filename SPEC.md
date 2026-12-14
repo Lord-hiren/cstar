@@ -9,7 +9,7 @@
 > extension — they are stable; new material is appended, never renumbered.**
 
 **Normative status:** This document specifies the cstar language (called
-Pentest before v0.3; the legacy names keep working until v0.4) as of
+Pentest before v0.3; the legacy Pentest names were removed in 0.4.0) as of
 version `0.4.0-preview.1` (`cstar --version` prints
 `cstar 0.4.0-preview.1`): Milestone 2 Stages 2A + 2B + 2C, the `0.2.1`
 performance push and cross-scope variable access; new in `0.3.0`, the
@@ -49,8 +49,7 @@ Milestone 2 Stages 2A, 2B and 2C, the `0.2.1` drop, and the Stage 2D
 modules/imports work released in `0.3.0` deliver a small, natively compiled
 language:
 
-- programs in `.cst` source (the legacy `.pen`/`.pent` are accepted until
-  v0.4), compiled to native Linux x86_64 executables — single-file or split
+- programs in `.cst` source, compiled to native Linux x86_64 executables — single-file or split
   across modules with `import`/`from`
   (§14);
 - dynamically typed values — `int`, `float`, `bool`, `text`, `bytes`,
@@ -92,8 +91,8 @@ language:
 - clear compile-time and runtime error reporting with defined exit codes;
   runtime errors are throwable exceptions with a defined class (§6.10, §9),
   and the uncaught output keeps the exact M1 byte format;
-- a CLI `cstar` (called `pentest` before v0.3; that name stays an alias
-  until v0.4) with `run`, `build`, `check`, `--help`, `--version` (the
+- a CLI `cstar` (called `pentest` before v0.3; that alias was removed in
+  0.4.0) with `run`, `build`, `check`, `--help`, `--version` (the
   subcommands and exit codes are those of M1, §9.4, §10).
 
 **Deliberately excluded (for now)** (reserved for later Milestone 2 stages;
@@ -116,12 +115,12 @@ see §13):
 ## 2. Source files and executables
 
 - Source files use the extension **`.cst`** (e.g. `scanner.cst`). The legacy
-  extensions **`.pen`** and **`.pent`** are accepted everywhere a source path
-  is given until v0.4. `.pentest` is never a source extension.
+  extensions **`.pen`** and **`.pent`** were removed in 0.4.0: a source path
+  or module ending in them is no longer accepted (§10, §14.2). `.pentest` is
+  never a source extension.
 - Compiled native executables have **no extension** on Linux: `cstar build`
   names the output after the source basename (`scanner.cst` → `scanner`, §10).
-- The CLI requires every source path argument to end in `.cst`, `.pen` or
-  `.pent` (§10). `run`, `build` and `check` without a path use the default
+- The CLI requires every source path argument to end in `.cst` (§10). `run`, `build` and `check` without a path use the default
   entry file **`./index.cst`**.
 - A produced executable is standalone apart from the system C library,
   libm and libcurl — it does not need the `cstar` toolchain at run time.
@@ -2339,12 +2338,13 @@ Unchanged from M1:
 |---|---|
 | `0` | success (including an empty program) |
 | `1` | lexer/parser error, semantic error, uncaught runtime exception (runtime error), missing `clang` |
-| `2` | usage errors (missing source argument, path not ending in `.cst` or the legacy `.pen`/`.pent`, unrecognized option/subcommand) |
+| `2` | usage errors (missing source argument, path not ending in `.cst`, unrecognized option/subcommand) |
 
 ## 10. Command-line interface
 
-**The `cstar` command.** It was called `pentest` before v0.3; `pentest`
-remains as an alias of the same driver until v0.4.
+**The `cstar` command.** It was called `pentest` before v0.3. The
+`pentest` alias, the `.pen`/`.pent` extensions and `$PENTEST_PATH` were
+kept until v0.4 and removed in 0.4.0.
 
 ```text
 cstar <file.cst> [args...]              # = run
@@ -2360,12 +2360,14 @@ cstar --version | -v                    # prints: cstar 0.4.0-preview.1
 - **Default entry:** `run`, `build` and `check` without a source path use
   `./index.cst`. If it does not exist, that is a usage error (exit 2,
   `no source file given and ./index.cst does not exist`).
-- The source path **must end in `.cst`** (or the legacy `.pen` / `.pent`,
-  accepted until v0.4), otherwise it is a usage error (exit 2); `.pentest` is
-  rejected as a source path.
+- The source path **must end in `.cst`**, otherwise it is a usage error
+  (exit 2): `source path must end with '.cst': '<path>'`. For a path ending
+  in the removed `.pen` or `.pent` a second line follows:
+  `rename it to '<path without the extension>.cst' (the .pen/.pent extensions were removed in cstar 0.4)`.
+  `.pentest` is rejected as a source path, without that line.
 - `build` output default: the source basename **without its extension**,
   **written to the current working directory** (e.g. `tools/scan.cst` →
-  `./scan`, `scan.pent` → `./scan`); `-o out` overrides it. If the default
+  `./scan`); `-o out` overrides it. If the default
   name is an existing directory (e.g. `lib.cst` next to a `lib/` module
   folder), `build` stops with a usage error (exit 2) that asks for `-o`.
   `build` does not run the program.
@@ -2422,7 +2424,7 @@ cstar --version | -v                    # prints: cstar 0.4.0-preview.1
     `$XDG_CACHE_HOME\cstar\` when that variable is set), with entries named
     `<key>.exe`;
   - scratch directories are created under `%TEMP%` and removed as on Linux;
-  - `$CSTAR_PATH` and `$PENTEST_PATH` entries are separated by `;` (as in
+  - `$CSTAR_PATH` entries are separated by `;` (as in
     `%PATH%`), because `:` belongs to drive letters;
   - output is written byte for byte: no `\n` → `\r\n` translation, so every
     message is identical to Linux;
@@ -2474,7 +2476,7 @@ see §11.7.)
 
 ### 11.2 Pipeline
 
-1. Read the source file (`.cst`, or the legacy `.pen`/`.pent`; UTF-8).
+1. Read the source file (`.cst`; UTF-8).
 2. **Lexer** — tokens, INDENT/DEDENT, comments, literals; first error stops.
 3. **Parser** — EBNF of §4 → AST (`src/ast.h`); first error stops.
 4. **Import linker** (only when the entry file imports something) — parse
@@ -2645,7 +2647,7 @@ registry and is reclaimed by the collector once unreachable (§7.3).
 | `examples/**` | local example programs (git-ignored, not in the repository) |
 | `editors/vscode/**` | VSCode extension: grammar, autocomplete, snippets, diagnostics |
 | `SPEC.md`, `README.md`, `CHANGELOG.md`, `docs/**` | documentation (index: [docs/README.md](docs/README.md)) |
-| `build/cstar` | the CLI binary (`build/pentest` is a legacy alias link until v0.4) |
+| `build/cstar` | the CLI binary |
 
 ### 11.6 Cache
 
@@ -2815,21 +2817,17 @@ roots in order, taking the first existing candidate:
 1. the **directory of the importing file** (its canonical parent directory);
 2. the **current working directory** of the `cstar` process;
 3. each entry of **`$CSTAR_PATH`** (empty entries are skipped), separated
-   by `:` — by `;` on Windows (§10);
-4. each entry of the legacy **`$PENTEST_PATH`** (accepted until v0.4; empty
-   entries are skipped), separated the same way.
+   by `:` — by `;` on Windows (§10).
 
-At each root it tries, in order (`.cst` first; the legacy spellings until
-v0.4):
+At each root it tries, in order:
 
 ```text
 <root>/<rel>.cst
-<root>/<rel>.pen
-<root>/<rel>.pent
 <root>/<rel>/__init__.cst
-<root>/<rel>/__init__.pen
-<root>/<rel>/__init__.pent
 ```
+
+The legacy `$PENTEST_PATH` root and the `.pen`/`.pent`/`__init__.pen(t)`
+candidates were removed in 0.4.0: such a module is not found.
 
 Paths are canonicalised with `realpath`; a module reached through different
 spellings is a single module. Nothing is read at run time: resolution and

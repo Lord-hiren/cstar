@@ -17,6 +17,5 @@ tests/cases/lib/utf16_helper.cst -text
 
 # Build products and frozen binaries are never text.
 *.o binary
-build/pentest binary
 build/embed binary
 bench/tools/pentest-m1 binary

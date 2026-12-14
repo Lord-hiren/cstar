@@ -3,7 +3,6 @@ c-things/
 TODO.txt
 .vscode/
 examples/
-tests/*.pen
 tests/*.cst
 extras/
 
