@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
 Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Planning
-Plan: 10-01 created (remove the legacy Pentest names and move the bench tooling to .cst / build/cstar, D-11), awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-13 — Created .paul/phases/10-installers-release/10-01-PLAN.md (Phase 10 split into 5 plans; 10-01 first, your choice)
+Plan: 10-01 applied (legacy Pentest names removed; bench tooling on .cst / build/cstar, D-11 closed)
+Status: APPLY complete (local gates green); CI on the pushed branch still open — ready for UNIFY
+Last activity: 2026-12-14 — Applied 10-01: 38718e9 (driver/modules/SPEC/harness), 40aae50 (editor), 69cf973 (bench, docs, CHANGELOG)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 10-01 created, awaiting approval]
+  ✓        ✓        ○     [Plan 10-01 applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-14 (10-01 apply): a `.pen`/`.pent` path → exit 2 with `source path must end with '.cst': '<p>'` + `rename it to '<p minus ext>.cst' (the .pen/.pent extensions were removed in cstar 0.4)`; the no-alias check asks `make -n` (a stale build/pentest doesn't fail it); bench runners keep the internal `pen` labels/`compile-pen.txt` so new output lines up with recorded results; `bench/run.sh` gives pentest-m1 `.pen` copies in bench/bin/m1src/ | Phase 10 | One name; recorded bench results untouched |
 | 2026-12-12 (09-02): CI job `dist` builds the Linux driver with clang 14 in an ubuntu:22.04 container, then one `make windows sdk dist`; `linux-install` (ubuntu:22.04, debian:12, ubuntu:24.04: the installed `.deb` runs the whole suite) and `windows-install` (Server 2022/2025) test those exact files; `.github/ci-annotate.sh` shared; actions on their Node 24 majors. UNIFY ran 2026-12-13 on the Linux machine (STATE wasn't updated after APPLY on your PC) | Phase 9 | Run 48931696352: all 8 jobs green; Phase 10 only attaches files CI already tested |
 | 2026-12-09 (09-01): the Windows harness runs from WSL or natively in Git Bash (uname; wslpath/cygpath); a check that cannot run is SKIP and CI=true fails on any skip; the harness provides `<drive>:\tmp` for the /tmp cases; CI = linux + windows-build (cached llvm-mingw downloads, SDK artifact) + windows-test (windows-2022, Python 3.12); results as public annotations | Phase 9 | Every push is tested on real Windows (run 48360877143: 387/387 + 8/8) |
 | 2026-12-08 (your request: pull main, test the Windows build): 08-02 verified on Windows — make windows/sdk warning-free, 387/387 cases; natively (raw command line, variables set in Windows) args()/env() output is byte-identical to tests/argenv/expected.out for `run`, a built .exe and cmd.exe. argenv_utf8 failed only because WSLENV drops empty variables; `tests/argenv/run_windows.ps1` now sets the probe's variables inside Windows → 8/8 | Phase 8 | AC-5 of 08-02 verified; the Windows argenv check tests the real Windows path |
@@ -83,7 +84,6 @@ Full decision log: PROJECT.md → Key Decisions.
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
 | D-10: keep the real-VS-Code end-to-end test (45 checks) in the repo as a local-only check | 02-03 | S | Optional; any editor plan |
-| D-11: benchmark tooling (tools/hpcbench, bench/ runners, generators and workloads) still uses `.pen` and `build/pentest` (both work until v0.4) | 02-04/02-05 | S | Before the v0.4 legacy removal |
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; memory-access scope; "freely code in app" meaning | Init | S | v0.8 / v0.5 / v0.4 planning |
@@ -121,8 +121,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: Plan 10-01 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/10-installers-release/10-01-PLAN.md; pushing (main, phase-9, phase-10 for CI) needs GitHub credentials on this machine
+Stopped at: Plan 10-01 applied (3 commits on phase-10-v04-release, not pushed)
+Next action: /paul:unify .paul/phases/10-installers-release/10-01-PLAN.md; AC-6's CI check needs the branch pushed (GitHub credentials on this machine, your approval)
 Resume file: .paul/phases/10-installers-release/10-01-PLAN.md
 
 ---
