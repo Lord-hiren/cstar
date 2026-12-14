@@ -75,6 +75,7 @@ baselines: [M1](performance/baseline-m1.md), [2B](performance/baseline-m2b.md),
 [building-and-testing.md](development/building-and-testing.md) ·
 [benchmarking.md](development/benchmarking.md) ·
 [editor-extension.md](development/editor-extension.md) ·
+[code-signing.md](development/code-signing.md) ·
 [documentation-guide.md](development/documentation-guide.md)
 
 ### History (`history/`)

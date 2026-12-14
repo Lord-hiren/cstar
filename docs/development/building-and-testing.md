@@ -247,7 +247,7 @@ git-ignored. Every name comes from the version string in `src/main.cpp`:
 from apt, in WSL or on Linux:
 
 ```bash
-sudo apt-get install nsis p7zip-full debootstrap python3-yaml
+sudo apt-get install nsis p7zip-full debootstrap python3-yaml osslsigncode
 ```
 
 **The same packages under another version.** `VERSION` and `DIST` can be
@@ -295,7 +295,9 @@ the portable Linux driver (below).
   Retry/Cancel, or exits with code 3 when silent.
 - **Silent use:** `setup.exe /S [/D=<folder>]` and `uninstall.exe /S`. Exit
   codes: 0 installed, 2 the folder can't be used, 3 cstar is running.
-- **Not signed yet,** so SmartScreen warns. Signing comes with Phase 10.
+- **Signed** in CI: `cstar.exe` and `pathedit.exe` before packing, the setup
+  after it ([Code signing](code-signing.md)). Until the SignPath project exists
+  this uses a test certificate, so SmartScreen still warns.
 
 **The Linux driver for the packages.** A driver needs the glibc of the system
 it was built on. Linking libstdc++ statically removes the libstdc++
@@ -348,7 +350,7 @@ or `FAIL <name>` with indented details, then a summary line. Each script exits
 | Script | Checks |
 |---|---|
 | `test_linux_packages.sh <dist> [<old dist>]` | the `.deb`: apt install (pulls in clang and the libcurl headers) over the older `.deb` (`deb_upgrade`: dpkg lists the new version), `--version`, the whole suite through `/usr/bin/cstar`, purge; the `.tar.gz`: `install.sh --prefix` over the older tarball's install (`tgz_upgrade`: only `bin/cstar` left), `run` and `build`, `--uninstall` |
-| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip> [-OldSetup <exe>]` | upgrades from the older setup: into another folder (`upgrade_other_folder`: the old folder and its PATH entry gone), into the same folder with stray files planted (`upgrade_same_folder`: files equal to the SDK), while `cstar.exe` runs (`upgrade_while_running`: exit 3, nothing changed, then success), then uninstall (`upgrade_cleanup`); then the setup: silent install into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, the VS Code extension's CLI lookup finding the installed `cstar.exe` (`extension_finds_cli`), reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
+| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip> [-OldSetup <exe>] [-ExpectSigner <subject>]` | upgrades from the older setup: into another folder (`upgrade_other_folder`: the old folder and its PATH entry gone), into the same folder with stray files planted (`upgrade_same_folder`: files equal to the SDK), while `cstar.exe` runs (`upgrade_while_running`: exit 3, nothing changed, then success), then uninstall (`upgrade_cleanup`); then the setup: silent install, the Authenticode signer of the setup, the installed and the zipped `cstar.exe` (`signatures`, with `-ExpectSigner <subject>`) into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, the VS Code extension's CLI lookup finding the installed `cstar.exe` (`extension_finds_cli`), reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
 
 The older packages come from `make dist-windows dist-linux VERSION=0.3.99-upgradetest DIST=dist-old`
 (above). Without them the upgrade checks print `SKIP`, which fails the run
@@ -497,7 +499,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
 
 **`dist`** (Ubuntu 24.04) builds every package the way a release is built:
 
-- installs clang, make, the libcurl headers, `nsis` and PyYAML;
+- installs clang, make, the libcurl headers, `nsis`, PyYAML and `osslsigncode`;
 - unpacks the two llvm-mingw releases into `~/toolchains`:
   - the Linux-hosted cross compiler, for `make windows`;
   - the Windows-hosted zip, for `make sdk`.
@@ -506,9 +508,14 @@ GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
   version.
 - builds the Linux driver in an `ubuntu:22.04` container (clang 14), so the
   packages need only glibc 2.34 (see [Building the packages](#building-the-packages));
-- runs `make windows sdk dist LINUX_CSTAR=<that driver>`, then the same
-  packages under `UPGRADE_FROM` (`0.3.99-upgradetest`, in `dist-old/`) for the
-  upgrade checks;
+- runs `make windows sdk build-win/pathedit.exe`, then signs in two rounds
+  around `make dist LINUX_CSTAR=<that driver>` and finishes with `make sums`
+  ([Code signing](code-signing.md#how-ci-signs)):
+  - through SignPath Foundation when the repository has the
+    `SIGNPATH_API_TOKEN` secret;
+  - else with a throwaway test certificate (`tools/dist/windows/sign-test.sh`).
+- builds the same packages under `UPGRADE_FROM` (`0.3.99-upgradetest`, in
+  `dist-old/`, setup unsigned) for the upgrade checks;
 - fails on any compiler warning in either build, on a missing or extra file in
   `dist/`, on a checksum that does not match, and on a `.deb` that does not
   depend on glibc 2.34;
@@ -543,8 +550,9 @@ the `.tar.gz` over the older tarball's install, uses it and uninstalls it.
 **`windows-install`** runs [`tests/dist/test_windows_setup.ps1`](#install-tests-for-the-packages)
 on Windows Server 2022 and 2025. It upgrades from the older setup (another
 folder, the same folder, while cstar runs), then installs the setup silently,
-uses cstar from a new terminal, reinstalls, uninstalls, and checks the zip
-against the SDK. On Server 2025 it also runs `winget validate` on the
+uses cstar from a new terminal, checks the signatures (`-ExpectSigner`, the
+job output `signer`), reinstalls, uninstalls, and checks the zip against the
+SDK. On Server 2025 it also runs `winget validate` on the
 manifests (installing winget first if the image has none).
 
 The install jobs change the system they run on, so they run only on CI's

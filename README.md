@@ -225,6 +225,25 @@ error, `2` usage error. Full reference: [CLI](docs/guide/cli.md).
 | `docs/` | all documentation ([index](docs/README.md)) |
 | `build/` | build outputs created by `make` |
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+- **What is signed:** cstar's own Windows programs: `cstar.exe`, the setup's
+  PATH helper `pathedit.exe`, and the setup program. The bundled
+  [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) compiler is shipped as
+  its project releases it.
+- **How:** only GitHub Actions builds of this public repository are signed
+  (`.github/workflows/ci.yml`, job `dist`). Release builds are signed only from
+  a `v*` tag, after the maintainer approves the signing request.
+- **Roles:** committers and reviewers, and approvers of release signing: the
+  maintainer, [Lord-hiren](https://github.com/Lord-hiren).
+- **Privacy:** cstar sends nothing over the network by itself. A cstar program
+  connects only where it calls `http_get` or `http_post`.
+
+Details, and what isn't signed: [code signing](docs/development/code-signing.md).
+
 ## Roadmap
 
 Next is **v0.4, a cross-platform SDK**: install once on Windows or Linux and run

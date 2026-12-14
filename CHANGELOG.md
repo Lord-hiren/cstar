@@ -31,6 +31,12 @@ the Unreleased section use the names of their time. For the narrative see
   (`cstar.cstar`, format 1.9.0, a per-user `nullsoft` install), ready for the
   release to publish and submit, and checks them against the setup. CI also
   runs `winget validate` on them.
+- **Code signing through SignPath Foundation** ([policy](README.md#code-signing-policy),
+  [details](docs/development/code-signing.md)). CI signs `cstar.exe` and
+  `pathedit.exe` before packing them, then the setup. `SHA256SUMS` and the
+  winget hash are made after signing. Until the SignPath project is set up,
+  CI signs with a throwaway test certificate, and the install test checks the
+  signatures on Windows.
 - **Upgrades are tested.** CI builds the packages a second time under an older
   version and installs the real ones over them:
   - the Windows setup into another folder, into the same folder (stray files

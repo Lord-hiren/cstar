@@ -11,8 +11,9 @@ How to install cstar `0.4.0-preview.1` on Windows and Linux.
 | macOS | not supported |
 
 > **This is a preview.** `0.4.0-preview.1` is the first version that runs
-> natively on Windows. The files are not signed yet, so Windows warns before
-> running the setup program (see below). Signed installers come with `0.4.0`.
+> natively on Windows. The preview files are not signed, so Windows warns
+> before running the setup program (see below). From `0.4.0` the setup is
+> signed through SignPath Foundation once its signing is set up.
 
 ## The files
 
