@@ -247,8 +247,29 @@ git-ignored. Every name comes from the version string in `src/main.cpp`:
 from apt, in WSL or on Linux:
 
 ```bash
-sudo apt-get install nsis p7zip-full debootstrap
+sudo apt-get install nsis p7zip-full debootstrap python3-yaml
 ```
+
+**The same packages under another version.** `VERSION` and `DIST` can be
+overridden: `make dist-windows dist-linux VERSION=0.3.99-upgradetest DIST=dist-old`
+writes the same packages, renamed and versioned 0.3.99-upgradetest, which the
+install tests upgrade from (below). Only a version ending in `-upgradetest`
+may carry a driver that reports another version.
+
+**winget manifests.** `make winget` (after `make dist-windows`) writes the
+three manifests winget needs for the setup (`tools/dist/winget/make-manifests.py`,
+format 1.9.0) to `dist/winget/manifests/c/cstar/cstar/<v>/`. They name the
+setup at `$(WINGET_URL)/<setup file>`; the default `WINGET_URL` is the GitHub
+release `v<v>`, where the release pipeline will publish it. The target then
+runs `tests/dist/check_winget_manifests.py --self-test`, which checks the
+manifests against the setup:
+- the hash and the file name;
+- the identifiers and the version;
+- the values that must match `cstar.nsi`: nullsoft, per user, `/S`,
+  `ProductCode` `cstar`, the Apps entry, exit codes 2 and 3.
+
+The self-test then makes sure five corrupted copies each fail. `dist/winget/`
+is not in `SHA256SUMS`.
 
 `p7zip-full` lists the setup program's contents (`7z l`); `debootstrap` builds
 the portable Linux driver (below).
@@ -265,9 +286,15 @@ the portable Linux driver (below).
   installed: the files, the PATH entry if the setup added it, its registry keys
   and the program cache.
 - **Folders it refuses:** one that already holds other files, or a path longer
-  than 150 characters. Installing over an earlier install upgrades it in place.
+  than 150 characters.
+- **Upgrades:** installing over an earlier install upgrades it in place: `bin\`
+  and `toolchain\` are replaced whole, so no file of the older version stays.
   If the earlier install is in another folder, that one is uninstalled first.
-- **Silent use:** `setup.exe /S [/D=<folder>]` and `uninstall.exe /S`.
+  While `cstar.exe`, `clang.exe` or `ld.lld.exe` runs from either folder (a
+  running program can't be replaced), the setup changes nothing. It offers
+  Retry/Cancel, or exits with code 3 when silent.
+- **Silent use:** `setup.exe /S [/D=<folder>]` and `uninstall.exe /S`. Exit
+  codes: 0 installed, 2 the folder can't be used, 3 cstar is running.
 - **Not signed yet,** so SmartScreen warns. Signing comes with Phase 10.
 
 **The Linux driver for the packages.** A driver needs the glibc of the system
@@ -320,11 +347,13 @@ or `FAIL <name>` with indented details, then a summary line. Each script exits
 
 | Script | Checks |
 |---|---|
-| `test_linux_packages.sh <dist>` | the `.deb`: apt install (pulls in clang and the libcurl headers), `--version`, the whole suite through `/usr/bin/cstar`, purge; the `.tar.gz`: `install.sh --prefix`, `run` and `build`, `--uninstall` |
-| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip>` | the setup: silent install into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, the VS Code extension's CLI lookup finding the installed `cstar.exe` (`extension_finds_cli`), reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
+| `test_linux_packages.sh <dist> [<old dist>]` | the `.deb`: apt install (pulls in clang and the libcurl headers) over the older `.deb` (`deb_upgrade`: dpkg lists the new version), `--version`, the whole suite through `/usr/bin/cstar`, purge; the `.tar.gz`: `install.sh --prefix` over the older tarball's install (`tgz_upgrade`: only `bin/cstar` left), `run` and `build`, `--uninstall` |
+| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip> [-OldSetup <exe>]` | upgrades from the older setup: into another folder (`upgrade_other_folder`: the old folder and its PATH entry gone), into the same folder with stray files planted (`upgrade_same_folder`: files equal to the SDK), while `cstar.exe` runs (`upgrade_while_running`: exit 3, nothing changed, then success), then uninstall (`upgrade_cleanup`); then the setup: silent install into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, the VS Code extension's CLI lookup finding the installed `cstar.exe` (`extension_finds_cli`), reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
 
-Both scripts install software and change the system, so run them only on a
-throwaway system:
+The older packages come from `make dist-windows dist-linux VERSION=0.3.99-upgradetest DIST=dist-old`
+(above). Without them the upgrade checks print `SKIP`, which fails the run
+under `CI=true`. Both scripts install software and change the system, so run
+them only on a throwaway system:
 - **The Linux script** must run as root, in a checkout with no `build/` of its
   own, because it points `build/cstar` at the installed driver. Use a fresh
   container (`docker run --rm -v "$PWD:/src" ubuntu:22.04`, then copy `/src`
@@ -468,7 +497,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
 
 **`dist`** (Ubuntu 24.04) builds every package the way a release is built:
 
-- installs clang, make, the libcurl headers and `nsis`;
+- installs clang, make, the libcurl headers, `nsis` and PyYAML;
 - unpacks the two llvm-mingw releases into `~/toolchains`:
   - the Linux-hosted cross compiler, for `make windows`;
   - the Windows-hosted zip, for `make sdk`.
@@ -477,14 +506,19 @@ GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
   version.
 - builds the Linux driver in an `ubuntu:22.04` container (clang 14), so the
   packages need only glibc 2.34 (see [Building the packages](#building-the-packages));
-- runs `make windows sdk dist LINUX_CSTAR=<that driver>`;
+- runs `make windows sdk dist LINUX_CSTAR=<that driver>`, then the same
+  packages under `UPGRADE_FROM` (`0.3.99-upgradetest`, in `dist-old/`) for the
+  upgrade checks;
 - fails on any compiler warning in either build, on a missing or extra file in
   `dist/`, on a checksum that does not match, and on a `.deb` that does not
   depend on glibc 2.34;
 - uploads two artifacts:
   - `cstar-windows-sdk`: `build-win/sdk/`, kept one day;
   - `cstar-<version>-packages`: the five files in `dist/`, kept seven days.
-    It is the file set a release would attach.
+    It is the file set a release would attach;
+  - `cstar-upgrade-from`: `dist-old/`, kept one day;
+  - `cstar-<version>-winget`: the manifests `make winget` wrote and checked,
+    kept seven days.
 
 **`windows-test`** (Windows Server 2022):
 
@@ -502,14 +536,16 @@ end-to-end check runs on real Windows.
 
 **`linux-install`** runs [`tests/dist/test_linux_packages.sh`](#install-tests-for-the-packages)
 on the packages in clean `ubuntu:22.04`, `debian:12` and `ubuntu:24.04`
-containers. Each container installs the `.deb` with apt and runs the whole
-suite through it, then purges it. It then installs and uninstalls the
-`.tar.gz`.
+containers. Each container installs the older `.deb`, then the new one over it
+with apt, runs the whole suite through it, then purges it. It then installs
+the `.tar.gz` over the older tarball's install, uses it and uninstalls it.
 
 **`windows-install`** runs [`tests/dist/test_windows_setup.ps1`](#install-tests-for-the-packages)
-on Windows Server 2022 and 2025. It installs the setup silently, uses cstar
-from a new terminal, reinstalls, uninstalls, and checks the zip against the
-SDK.
+on Windows Server 2022 and 2025. It upgrades from the older setup (another
+folder, the same folder, while cstar runs), then installs the setup silently,
+uses cstar from a new terminal, reinstalls, uninstalls, and checks the zip
+against the SDK. On Server 2025 it also runs `winget validate` on the
+manifests (installing winget first if the image has none).
 
 The install jobs change the system they run on, so they run only on CI's
 throwaway runners and containers. The suites and install tests print `FAIL`

@@ -32,6 +32,7 @@ make clean                             # rm -rf build build-win dist
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
 make sdk                               # build-win/sdk/: bin/cstar.exe + toolchain/ (the bundled clang), README.txt, LICENSE.txt
 make dist                              # dist/: Windows setup + zip, Linux .deb + .tar.gz, SHA256SUMS (needs nsis; LINUX_CSTAR= for a portable driver)
+make winget                            # dist/winget/: winget manifests for the setup, then checked (needs python3-yaml; WINGET_URL=)
 make test-windows                      # every case through the SDK's cstar.exe and clang from WSL (~20 s; TEST_JOBS=N)
 
 build/cstar run  prog.cst [args]       # compile (content-hash cached) and run
@@ -52,10 +53,10 @@ Before a change lands, `make && make test` and `node editors/vscode/test/smoke.j
 
 **CI:** `.github/workflows/ci.yml` runs on pushes to `main`/`phase-*` and on PRs to `main`, in five jobs:
 - `linux` (Ubuntu 24.04): four gates — a warning-free `make`, `make test`, the smoke test, `check_docs.py`;
-- `dist`: the Linux driver built in an `ubuntu:22.04` container, then `make windows sdk dist` from cached llvm-mingw downloads, all warning-free; checks the five files, their sums and the `.deb`'s glibc 2.34 dependency, and uploads the SDK (1 day) and the packages (7 days) as artifacts;
+- `dist`: the Linux driver built in an `ubuntu:22.04` container, then `make windows sdk dist` from cached llvm-mingw downloads, all warning-free; checks the five files, their sums and the `.deb`'s glibc 2.34 dependency; also builds the same packages as `VERSION=$UPGRADE_FROM` (`dist-old/`, for the upgrade checks) and runs `make winget`; uploads the SDK, both package sets and the manifests as artifacts;
 - `windows-test` (Windows runner): `bash tests/run_tests_windows.sh` natively in Git Bash against that SDK, then the editor smoke test and `tests/editor/test_run_command_windows.ps1` (the ▶ Run command in pwsh, powershell, cmd and Git Bash); under `CI=true` a skipped check fails;
-- `linux-install`: `tests/dist/test_linux_packages.sh` in clean `ubuntu:22.04`, `debian:12` and `ubuntu:24.04` containers (the `.deb` with the whole suite through it, then the `.tar.gz`);
-- `windows-install`: `tests/dist/test_windows_setup.ps1` on Windows Server 2022 and 2025 (silent install, a new terminal, the editor's CLI lookup, reinstall, uninstall, the user PATH restored, the zip).
+- `linux-install`: `tests/dist/test_linux_packages.sh` in clean `ubuntu:22.04`, `debian:12` and `ubuntu:24.04` containers (each package installed over its older version, the `.deb` with the whole suite through it, then the `.tar.gz`);
+- `windows-install`: `tests/dist/test_windows_setup.ps1` on Windows Server 2022 and 2025 (upgrades from the older setup — another folder, the same folder, refused with exit 3 while cstar runs — then silent install, a new terminal, the editor's CLI lookup, reinstall, uninstall, the user PATH restored, the zip); on Server 2025 also `winget validate` on the manifests.
 
 The three jobs after `dist` use its artifacts. The `tests/dist/` scripts install software and edit the user PATH, so run them only on throwaway systems (CI runners, containers, VMs), never on a development PC. `.github/ci-annotate.sh` turns `FAIL` blocks into annotations. The Windows harness also runs from WSL (`make test-windows`) and natively in Git Bash on any Windows machine. Keep local commands and the workflow in sync.
 

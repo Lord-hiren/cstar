@@ -6,8 +6,9 @@
 #                 only glibc 2.34), then cstar.exe, the Windows SDK and
 #                 `make dist` (setup, zip, .deb, .tar.gz, SHA256SUMS), all
 #                 warning-free; also the same packages under an older version
-#                 ($UPGRADE_FROM, dist-old/) for the upgrade checks; uploads
-#                 the SDK and both package sets as artifacts;
+#                 ($UPGRADE_FROM, dist-old/) for the upgrade checks, and the
+#                 winget manifests (make winget, checked); uploads the SDK,
+#                 both package sets and the manifests as artifacts;
 # - windows-test: the Windows suite (tests/run_tests_windows.sh) run natively
 #                 in Git Bash on a Windows runner against that SDK;
 # - linux-install: each package upgraded over its older version, then the .deb
@@ -17,10 +18,10 @@
 #                 (tests/dist/test_linux_packages.sh);
 # - windows-install: upgrades over the older setup (same folder, another
 #                 folder, refused while cstar runs), then the setup installed
-#                 silently, used from a new terminal,
-#                 reinstalled and uninstalled on Windows Server 2022 and 2025,
-#                 and the zip checked against the SDK
-#                 (tests/dist/test_windows_setup.ps1).
+#                 silently, used from a new terminal, reinstalled and
+#                 uninstalled on Windows Server 2022 and 2025, and the zip
+#                 checked against the SDK (tests/dist/test_windows_setup.ps1);
+#                 on 2025 also `winget validate` on the manifests.
 # Each job that runs a suite or an install test turns its FAIL lines into
 # annotations (.github/ci-annotate.sh), so a failure reads on the run's page.
 name: CI
@@ -97,10 +98,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install host tools (clang, make, libcurl dev headers, NSIS)
+      - name: Install host tools (clang, make, libcurl dev headers, NSIS, PyYAML)
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make libcurl4-openssl-dev nsis
+          sudo apt-get install -y clang make libcurl4-openssl-dev nsis python3-yaml
 
       - name: Cache the llvm-mingw downloads
         id: llvm-mingw-cache
@@ -213,6 +214,19 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      # After the packages' upload, so the packages artifact holds the five
+      # files only.
+      - name: winget manifests for the setup (written, then checked and self-tested)
+        run: make winget
+
+      - name: Upload the winget manifests
+        uses: actions/upload-artifact@v7
+        with:
+          name: cstar-${{ steps.check.outputs.version }}-winget
+          path: dist/winget
+          retention-days: 7
+          if-no-files-found: error
+
   windows-test:
     needs: dist
     runs-on: windows-2022
@@ -323,3 +337,30 @@ jobs:
           rc=${PIPESTATUS[0]}
           bash .github/ci-annotate.sh install.log "Windows setup (${{ matrix.os }})" '^install:'
           exit "$rc"
+
+      - name: Download the winget manifests
+        if: matrix.os == 'windows-2025'
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-${{ needs.dist.outputs.version }}-winget
+          path: winget
+
+      # winget's own validator (the setup's URL isn't published yet, so this
+      # checks the manifests, not a download). If the image has no winget, it
+      # is installed; a missing winget fails the job rather than skipping.
+      - name: winget validate (Windows Server 2025)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-PackageProvider -Name NuGet -Force -Scope CurrentUser | Out-Null
+            Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser -Repository PSGallery
+            Repair-WinGetPackageManager -Latest -Force
+          }
+          winget --version
+          $d = (Get-ChildItem winget/manifests -Recurse -Filter '*.installer.yaml' | Select-Object -First 1).DirectoryName
+          winget validate --manifest $d --disable-interactivity
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::error title=winget validate::exit code $LASTEXITCODE for $d"
+            exit 1
+          }

@@ -92,7 +92,14 @@ removes the program folder, the PATH entry the setup added and the program
 cache. Your `.cst` files are not touched. For a silent install or uninstall:
 `setup.exe /S`, and `"%LOCALAPPDATA%\Programs\cstar\uninstall.exe" /S`.
 
-**Updating:** run the newer setup program. It replaces the old version in place.
+**Updating:** run the newer setup program; there is no need to uninstall first.
+It replaces the old version in place, with no file of it left behind, or
+removes it first if it was installed in another folder. Close programs that use
+cstar first: while `cstar.exe` or its compiler is running, the setup asks you
+to close them and retry (a silent install exits with code 3 instead).
+
+Once cstar 0.4.0 is published to winget, `winget install cstar.cstar` installs it
+and `winget upgrade cstar.cstar` updates it. Until then, use the setup program.
 
 ## Windows: zip (no install)
 
@@ -130,6 +137,9 @@ cstar build hello.cst    # writes ./hello
 ./hello
 ```
 
+**Updating:** `sudo apt install ./<newer>.deb` installs it over the old version;
+no need to remove it first.
+
 **Uninstalling:** `sudo apt remove cstar`. The program cache stays in
 `~/.cache/cstar` until you delete it.
 
@@ -156,6 +166,9 @@ cd cstar-0.4.0-preview.1-linux-x86_64
 `sudo ./install.sh --prefix /usr/local` installs it for every user instead. If
 `~/.local/bin` is not on your PATH, `install.sh` says so and shows the line to
 add. You can also run `bin/cstar` from the unpacked folder without installing.
+
+**Updating:** run the newer tarball's `./install.sh`, with the same `--prefix`
+if you gave one. It replaces `bin/cstar`.
 
 **Uninstalling:** `./install.sh --uninstall`, with the same `--prefix` if you
 gave one. Delete `~/.cache/cstar` too if you like (the program cache).

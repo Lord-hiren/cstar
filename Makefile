@@ -179,6 +179,18 @@ $(DIST)/$(WIN_NAME).zip: $(SDK_FILES)
 	cd build-win && python3 -m zipfile -c $(CURDIR)/$@ $(WIN_NAME)
 	rm -rf build-win/$(WIN_NAME)
 
+# winget manifests for the setup (tools/dist/winget/make-manifests.py), in
+# dist/winget/manifests/c/cstar/cstar/<version>/, checked against the setup
+# by tests/dist/check_winget_manifests.py (needs python3-yaml). WINGET_URL is
+# where the setup will be published; the manifests name <WINGET_URL>/<setup>.
+# Not part of dist: SHA256SUMS lists the five packages only.
+WINGET_URL ?= https://github.com/Lord-hiren/cstar/releases/download/v$(VERSION)
+
+winget: $(DIST)/$(WIN_NAME)-setup.exe
+	rm -rf $(DIST)/winget
+	python3 tools/dist/winget/make-manifests.py $< $(VERSION) $(WINGET_URL) $(DIST)/winget
+	python3 tests/dist/check_winget_manifests.py --self-test $(DIST)/winget $<
+
 test: build/cstar
 	bash tests/run_tests.sh
 
@@ -191,6 +203,6 @@ test-windows: build/cstar sdk
 clean:
 	rm -rf build build-win $(DIST)
 
-.PHONY: all windows sdk dist dist-windows dist-linux test test-windows clean
+.PHONY: all windows sdk dist dist-windows dist-linux winget test test-windows clean
 
 -include $(DEP) $(WIN_OBJ:.o=.d)

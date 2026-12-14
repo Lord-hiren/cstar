@@ -27,6 +27,21 @@ the Unreleased section use the names of their time. For the narrative see
   if the entry file declares an `env`. cstar now has 80 builtins, 78 of them
   reserved. Ten new cases and the `argenv` check (the suite is now
   403 = 387 cases + 16 checks).
+- **winget manifests for the Windows setup.** `make winget` writes them
+  (`cstar.cstar`, format 1.9.0, a per-user `nullsoft` install), ready for the
+  release to publish and submit, and checks them against the setup. CI also
+  runs `winget validate` on them.
+- **Upgrades are tested.** CI builds the packages a second time under an older
+  version and installs the real ones over them:
+  - the Windows setup into another folder, into the same folder (stray files
+    must disappear), and while cstar runs;
+  - the `.deb` with apt, and the `.tar.gz` with `install.sh`.
+
+### Changed
+- **The Windows setup no longer upgrades over a running cstar.** If
+  `cstar.exe` or its compiler is running from the install folder, the setup
+  changes nothing: it offers Retry/Cancel, or exits with code 3 when silent.
+  Before, the old version's files could stay behind next to the new ones.
 
 ### Fixed
 - **The VS Code extension works on Windows without settings.**
