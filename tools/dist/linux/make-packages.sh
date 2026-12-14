@@ -27,8 +27,11 @@ debv=${version//-/\~}
 name="cstar-$version-linux-x86_64"
 deb="cstar_${debv}_amd64.deb"
 
+# The driver must report the package's version. The one exception is a version
+# ending in -upgradetest: an "older" package for the install tests' upgrade
+# checks (Makefile, VERSION override), which carries the current driver.
 got=$("$cstar" --version)
-if [ "$got" != "cstar $version" ]; then
+if [ "$got" != "cstar $version" ] && [ "${version%-upgradetest}" = "$version" ]; then
   echo "make-packages: $cstar reports '$got', expected 'cstar $version'" >&2
   exit 1
 fi

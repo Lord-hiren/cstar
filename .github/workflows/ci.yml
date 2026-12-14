@@ -269,10 +269,16 @@ jobs:
           name: cstar-${{ needs.dist.outputs.version }}-packages
           path: dist
 
-      - name: Install, use and remove the .deb and the .tar.gz
+      - name: Download the older packages
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-upgrade-from
+          path: dist-old
+
+      - name: Upgrade, install, use and remove the .deb and the .tar.gz
         run: |
           set +e
-          bash tests/dist/test_linux_packages.sh dist 2>&1 | tee install.log
+          bash tests/dist/test_linux_packages.sh dist dist-old 2>&1 | tee install.log
           rc=${PIPESTATUS[0]}
           bash .github/ci-annotate.sh install.log "Linux packages (${{ matrix.image }})" '^(suite|install):'
           exit "$rc"

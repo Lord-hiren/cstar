@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# tests/dist/test_linux_packages.sh <dist dir> — install-tests the Linux packages.
+# tests/dist/test_linux_packages.sh <dist dir> [<old dist dir>] — install-tests
+# the Linux packages.
 #
 # It installs and removes packages with apt and points this checkout's
 # build/cstar at the installed driver, so run it as root on a throwaway system
@@ -8,27 +9,37 @@
 # (.github/workflows/ci.yml, job linux-install).
 #
 # <dist dir> holds the files `make dist` writes; the .deb and the .tar.gz are
-# used. Each check prints PASS <name> or FAIL <name> followed by indented
+# used. <old dist dir> holds the same packages under a lower version (make
+# dist-linux VERSION=... DIST=dist-old; CI passes it): they are installed
+# first, so the new ones install as upgrades. Without it the two upgrade checks
+# print SKIP, which counts as a failure when CI=true. Each check prints PASS <name> or FAIL <name> followed by indented
 # detail lines; the last lines are summaries. Exit 0 when every check passed,
 # 1 otherwise, 2 on wrong usage.
 #
 #   deb_install    apt-get install ./cstar_<version>_amd64.deb also installs
-#                  clang and the libcurl headers
+#                  clang and the libcurl headers (over the older .deb, if given)
+#   deb_upgrade    the older .deb was installed first, and dpkg now lists the
+#                  new version
 #   deb_version    /usr/bin/cstar --version names the version in the file name
 #   deb_suite      tests/run_tests.sh passes, cases and checks, with
 #                  build/cstar pointing at /usr/bin/cstar
 #   deb_purge      apt-get purge cstar leaves neither /usr/bin/cstar nor
 #                  /usr/share/doc/cstar
-#   tgz_install    install.sh --prefix <dir> installs <dir>/bin/cstar
+#   tgz_install    install.sh --prefix <dir> installs <dir>/bin/cstar (over the
+#                  older tarball's install, if given)
+#   tgz_upgrade    the older tarball was installed there first, and <dir>/bin
+#                  now holds only cstar, which runs
 #   tgz_use        that cstar runs a program and builds one that runs
 #   tgz_uninstall  install.sh --uninstall --prefix <dir> leaves nothing in <dir>/bin
 set -u
 
-if [ $# -ne 1 ] || [ ! -d "$1" ]; then
-  echo "usage: test_linux_packages.sh <dist dir>" >&2
+if [ $# -lt 1 ] || [ $# -gt 2 ] || [ ! -d "$1" ] || { [ $# -eq 2 ] && [ ! -d "$2" ]; }; then
+  echo "usage: test_linux_packages.sh <dist dir> [<old dist dir>]" >&2
   exit 2
 fi
 dist=$(cd "$1" && pwd)
+old=""
+[ $# -eq 2 ] && old=$(cd "$2" && pwd)
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$repo" || exit 2
 
@@ -52,6 +63,22 @@ deb=${debs[0]} tgz=${tgzs[0]}
 version=$(basename "$tgz")
 version=${version#cstar-}
 version=${version%-linux-x86_64.tar.gz}
+debversion=$(basename "$deb")
+debversion=${debversion#cstar_}
+debversion=${debversion%_amd64.deb}
+old_deb="" old_tgz=""
+if [ -n "$old" ]; then
+  debs=("$old"/cstar_*_amd64.deb)
+  tgzs=("$old"/cstar-*-linux-x86_64.tar.gz)
+  if [ "${#debs[@]}" -ne 1 ] || [ "${#tgzs[@]}" -ne 1 ]; then
+    echo "test_linux_packages: $old needs exactly one .deb and one .tar.gz" >&2
+    exit 2
+  fi
+  old_deb=${debs[0]} old_tgz=${tgzs[0]}
+  old_debversion=$(basename "$old_deb")
+  old_debversion=${old_debversion#cstar_}
+  old_debversion=${old_debversion%_amd64.deb}
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -73,10 +100,29 @@ report() {
   fi
 }
 
+# skip <name> <reason>: SKIP, which CI=true counts as a failure
+skip() {
+  if [ "${CI:-}" = true ]; then
+    report "$1" "skipped under CI=true: $2"$'\n'
+  else
+    echo "SKIP $1 ($2)"
+  fi
+}
+
 # ---- the .deb ---------------------------------------------------------------
+apt-get update -q > "$work/apt.log" 2>&1
+old_deb_problem=""
+if [ -n "$old_deb" ]; then
+  if ! apt-get install -y -q "$old_deb" >> "$work/apt.log" 2>&1; then
+    old_deb_problem="apt-get install of the older .deb failed:"$'\n'"$(tail -n 15 "$work/apt.log")"$'\n'
+  else
+    got=$(dpkg-query -W -f '${Version}' cstar 2>&1)
+    [ "$got" = "$old_debversion" ] || old_deb_problem="after the older .deb dpkg lists '$got', expected '$old_debversion'"$'\n'
+  fi
+fi
+
 d=""
-if ! apt-get update -q > "$work/apt.log" 2>&1 ||
-   ! apt-get install -y -q "$deb" python3 >> "$work/apt.log" 2>&1; then
+if ! apt-get install -y -q "$deb" python3 >> "$work/apt.log" 2>&1; then
   d+="apt-get install failed:"$'\n'"$(tail -n 15 "$work/apt.log")"$'\n'
 else
   command -v clang > /dev/null || d+="clang was not installed with the package"$'\n'
@@ -85,6 +131,15 @@ else
 fi
 report deb_install "$d"
 installed=$([ -z "$d" ] && echo yes || echo no)
+
+if [ -n "$old_deb" ]; then
+  d=$old_deb_problem
+  got=$(dpkg-query -W -f '${Version}' cstar 2>&1)
+  [ "$got" = "$debversion" ] || d+="after the upgrade dpkg lists '$got', expected '$debversion'"$'\n'
+  report deb_upgrade "$d"
+else
+  skip deb_upgrade "no older packages given"
+fi
 
 d=""
 got=$(/usr/bin/cstar --version 2>&1) || true
@@ -127,6 +182,18 @@ report deb_purge "$d"
 prefix="$work/prefix"
 top="$work/tgz/cstar-$version-linux-x86_64"
 mkdir -p "$work/tgz"
+old_tgz_problem=""
+if [ -n "$old_tgz" ]; then
+  mkdir -p "$work/oldtgz"
+  if ! tar -xzf "$old_tgz" -C "$work/oldtgz"; then
+    old_tgz_problem="tar could not unpack $(basename "$old_tgz")"$'\n'
+  else
+    old_top=("$work"/oldtgz/cstar-*-linux-x86_64)
+    "${old_top[0]}/install.sh" --prefix "$prefix" > "$work/install-old.log" 2>&1 ||
+      old_tgz_problem="the older install.sh --prefix failed:"$'\n'"$(cat "$work/install-old.log")"$'\n'
+    [ -x "$prefix/bin/cstar" ] || old_tgz_problem+="the older tarball installed no $prefix/bin/cstar"$'\n'
+  fi
+fi
 d=""
 if ! tar -xzf "$tgz" -C "$work/tgz"; then
   d+="tar could not unpack $(basename "$tgz")"$'\n'
@@ -137,6 +204,17 @@ else
   [ "$got" = "cstar $version" ] || d+="$prefix/bin/cstar --version printed '$got'"$'\n'
 fi
 report tgz_install "$d"
+
+if [ -n "$old_tgz" ]; then
+  d=$old_tgz_problem
+  left=$(ls -A "$prefix/bin" 2> /dev/null | tr '\n' ' ')
+  [ "$left" = "cstar " ] || d+="$prefix/bin holds: $left (expected only cstar)"$'\n'
+  got=$("$prefix/bin/cstar" --version 2>&1) || true
+  [ "$got" = "cstar $version" ] || d+="after the upgrade cstar --version printed '$got'"$'\n'
+  report tgz_upgrade "$d"
+else
+  skip tgz_upgrade "no older packages given"
+fi
 
 d=""
 printf 'print("hello from the tarball")\n' > "$work/hello.cst"
