@@ -16,22 +16,22 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Planning
-Plan: 10-02 created (the editor on Windows: shell-aware Run, CLI found in the setup's folder, CSTAR_PATH separator), awaiting approval
-Status: PLAN created, ready for APPLY (10-01 complete; its CI run still open)
-Last activity: 2026-12-14 — Created .paul/phases/10-installers-release/10-02-PLAN.md
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — In progress
+Plan: 10-02 complete (Run per shell, CLI found in the setup's folder, CSTAR_PATH separator) — CI for 10-01/10-02 and the 10-02 VS Code check on Windows still open
+Status: Ready for next PLAN (10-03)
+Last activity: 2026-12-14 — UNIFY of 10-02: .paul/phases/10-installers-release/10-02-SUMMARY.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [████████░░] 87% (5 of 6 phases; 11 plans done)
-- Phase 10: [██░░░░░░░░] 20% (1 of ~5 plans: 10-01 legacy names, 10-02 editor on Windows, 10-03 installers/winget, 10-04 signing, 10-05 release pipeline + v0.4.0)
+- v0.4 Cross-platform SDK: [█████████░] 90% (5 of 6 phases; 12 plans done)
+- Phase 10: [████░░░░░░] 40% (2 of ~5 plans: 10-01 legacy names, 10-02 editor on Windows, 10-03 installers/winget, 10-04 signing, 10-05 release pipeline + v0.4.0)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 10-02 created, awaiting approval]
+  ✓        ✓        ✓     [Loop complete — ready for next PLAN (10-03)]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-14 (10-02 apply): Run reads the shell from `vscode.env.shell` (engine ^1.75; unknown → PowerShell on Windows); `src/shell.js`/`src/cli.js` have no vscode dependency; on Windows the default name `cstar` also tries `<InstallDir>\bin\cstar.exe` (HKCU\Software\cstar, via `reg query`) and `%LOCALAPPDATA%\Programs\cstar\bin\cstar.exe`; CSTAR_PATH uses `path.delimiter`. Checkpoint answered "next" → recorded as "later" | Phase 10 | 10-03 must keep writing HKCU\Software\cstar InstallDir |
 | 2026-12-14 (10-01 apply): a `.pen`/`.pent` path → exit 2 with `source path must end with '.cst': '<p>'` + `rename it to '<p minus ext>.cst' (the .pen/.pent extensions were removed in cstar 0.4)`; the no-alias check asks `make -n` (a stale build/pentest doesn't fail it); bench runners keep the internal `pen` labels/`compile-pen.txt` so new output lines up with recorded results; `bench/run.sh` gives pentest-m1 `.pen` copies in bench/bin/m1src/ | Phase 10 | One name; recorded bench results untouched |
 | 2026-12-12 (09-02): CI job `dist` builds the Linux driver with clang 14 in an ubuntu:22.04 container, then one `make windows sdk dist`; `linux-install` (ubuntu:22.04, debian:12, ubuntu:24.04: the installed `.deb` runs the whole suite) and `windows-install` (Server 2022/2025) test those exact files; `.github/ci-annotate.sh` shared; actions on their Node 24 majors. UNIFY ran 2026-12-13 on the Linux machine (STATE wasn't updated after APPLY on your PC) | Phase 9 | Run 48931696352: all 8 jobs green; Phase 10 only attaches files CI already tested |
 | 2026-12-09 (09-01): the Windows harness runs from WSL or natively in Git Bash (uname; wslpath/cygpath); a check that cannot run is SKIP and CI=true fails on any skip; the harness provides `<drive>:\tmp` for the /tmp cases; CI = linux + windows-build (cached llvm-mingw downloads, SDK artifact) + windows-test (windows-2022, Python 3.12); results as public annotations | Phase 9 | Every push is tested on real Windows (run 48360877143: 387/387 + 8/8) |
@@ -88,11 +89,11 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; memory-access scope; "freely code in app" meaning | Init | S | v0.8 / v0.5 / v0.4 planning |
 | Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01; the setup refuses install folders over 150 characters since 07-02, the SDK's longest path being 80.) | 05-02 | S | Phase 10 |
-| VS Code ▶ Run on Windows fails in a PowerShell terminal (the default): `extension.js:718` sends `"cstar" run "…"`, which needs `& ` in PowerShell; Command Prompt works; diagnostics work. Documented in the Installing guide | 07-02 | S | Phase 10 (editor) |
 | lintian on the `.deb`: `malformed-contact` (no e-mail by choice), `no-changelog`, `no-manual-page` | 07-02 | S | Phase 10 |
 | Windows speed: allocation-heavy code runs ~3× slower than Linux (UCRT malloc vs glibc; 1M small lists 81 ms vs 28 ms; 07-01 benchmark 125 vs 45 ms; arithmetic equal). Candidates: a bundled allocator (e.g. mimalloc) or a runtime arena | 06-01 | M | A later speed phase |
 | gen.py writes M1 syntax (`function`) but the checked-in M1 cases are current syntax, so `bench/run.sh` rewrites 7 tracked files; `bench/tools/pentest-m1` is stored 100644 (not executable) | 10-01 | S | Any bench plan |
-| CI for 10-01 (all 8 jobs incl. windows-test, install jobs) and `make windows`: need the branch pushed | 10-01 | S | When GitHub credentials are on this machine |
+| CI for 10-01 and 10-02 (all 8 jobs; 10-02 adds the Run command in pwsh/powershell/cmd/Git Bash and `extension_finds_cli`, never run yet) and `make windows`: need the branch pushed | 10-01/10-02 | S | When GitHub credentials are on this machine |
+| 10-02 checkpoint: ▶ Run (PowerShell terminal) and squiggles in real VS Code on Windows with no settings — answered "later" | 10-02 | S | Next session on the Windows PC |
 | v0.4 open choices (`cstar.exe` built with llvm-mingw — 05-02; HTTP = WinHTTP — 06-02; bundled compiler = trimmed llvm-mingw, 74 MB zipped — 07-01; preview setup = NSIS — 07-02): an embedded precompiled Windows runtime object (first run 1.6 s today); MSI or NSIS for winget; code signing | v0.4 create | M | Phase 10 |
 
 ### Blockers/Concerns
@@ -108,7 +109,7 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Last commit: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
 Branch: phase-10-v04-release (from main 7100b83)
 main — fast-forwarded locally to phase-9-windows-ci 7100b83 on 2026-12-13 (your request); NOT pushed: this Linux machine has no GitHub credentials. On GitHub main is still 755837f and phase-9-windows-ci 1ddefc5. Push with `git push origin phase-9-windows-ci main` once credentials are set up
 phase-9-windows-ci: Phase 9 complete at 7100b83 (transition commit local only)
@@ -123,9 +124,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: Plan 10-02 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/10-installers-release/10-02-PLAN.md; separately, push main + phase-9 + phase-10 for CI once credentials are set up (your approval)
-Resume file: .paul/phases/10-installers-release/10-02-PLAN.md
+Stopped at: Plan 10-02 loop closed (phase-10-v04-release, not pushed)
+Next action: /paul:plan for 10-03 (release-grade installers: upgrade, winget; NSIS vs MSI); separately, push main + phase-9 + phase-10 for CI (your approval, credentials), and the 10-02 VS Code check on the Windows PC
+Resume file: .paul/phases/10-installers-release/10-02-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
