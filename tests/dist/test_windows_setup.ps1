@@ -1,4 +1,5 @@
 # tests/dist/test_windows_setup.ps1 -Setup <setup.exe> -Sdk <folder> -Zip <zip>
+#                                   [-OldSetup <older setup.exe>]
 #
 # Install-tests the cstar setup program for Windows (tools/dist/windows/cstar.nsi).
 # It really installs cstar for the current user, edits the user PATH and
@@ -8,10 +9,26 @@
 # the end, the snapshot is written back and the check fails.
 #
 # -Sdk is the SDK folder the setup was built from (build-win/sdk) and -Zip the
-# portable zip built with it. Each check prints PASS <name> or FAIL <name>
+# portable zip built with it. -OldSetup is the same setup built under a lower
+# version (make dist-windows VERSION=... DIST=dist-old; CI passes it): the
+# upgrade checks run first and leave the machine as they found it. Without it
+# they print SKIP, which counts as a failure when CI=true. Each check prints PASS <name> or FAIL <name>
 # followed by indented detail lines; the last line is a summary. Exit code 0
 # when every check passed, 1 otherwise, 2 when the machine is not suitable.
 #
+#   upgrade_other_folder
+#                  the older setup in folder A, then this one in B: A is gone
+#                  (files and PATH entry), B is on PATH once, InstallDir and
+#                  the Apps entry name B and this version
+#   upgrade_same_folder
+#                  the older setup, plus a stray file in bin\ and toolchain\,
+#                  then this one in the same folder: the files equal the SDK,
+#                  PATH holds the folder once, the version is this one
+#   upgrade_while_running
+#                  with cstar.exe running from the folder the setup exits with
+#                  3 and changes nothing; once it has ended the setup succeeds
+#   upgrade_cleanup
+#                  the uninstaller leaves no folder and the user PATH as before
 #   install        the setup runs silently into a new folder whose name has a
 #                  space and an e-acute, and exits with 0
 #   files          the installed files are byte-identical to the SDK, plus
@@ -39,7 +56,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Setup,
     [Parameter(Mandatory = $true)][string]$Sdk,
-    [Parameter(Mandatory = $true)][string]$Zip
+    [Parameter(Mandatory = $true)][string]$Zip,
+    [string]$OldSetup = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -52,18 +70,29 @@ $version = $Matches[1]
 $Setup = (Resolve-Path -LiteralPath $Setup).Path
 $Sdk = (Resolve-Path -LiteralPath $Sdk).Path
 $Zip = (Resolve-Path -LiteralPath $Zip).Path
+$oldVersion = ''
+if ($OldSetup) {
+    $oldLeaf = Split-Path -Leaf $OldSetup
+    if ($oldLeaf -notmatch '^cstar-(.+)-windows-x64-setup\.exe$') {
+        Write-Output "error: cannot read the version from the older setup's name: $oldLeaf"
+        exit 2
+    }
+    $oldVersion = $Matches[1]
+    $OldSetup = (Resolve-Path -LiteralPath $OldSetup).Path
+}
 
 $eAcute = [string][char]0x00E9
 $dir = Join-Path $env:LOCALAPPDATA ('Programs\cstar test ' + $eAcute)
 $bin = Join-Path $dir 'bin'
+$dirOld = Join-Path $env:LOCALAPPDATA ('Programs\cstar old ' + $eAcute)
 $appKey = 'HKCU:\Software\cstar'
 $uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\cstar'
 $cache = Join-Path $env:LOCALAPPDATA 'cstar'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('cstar-setup-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
-if ((Test-Path $uninstKey) -or (Test-Path -LiteralPath $dir)) {
-    Write-Output "error: cstar is already installed here (or $dir exists); run this on a throwaway machine"
+if ((Test-Path $uninstKey) -or (Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $dirOld)) {
+    Write-Output "error: cstar is already installed here (or $dir or $dirOld exists); run this on a throwaway machine"
     exit 2
 }
 New-Item -ItemType Directory -Path $work | Out-Null
@@ -74,6 +103,17 @@ $script:timing = ''
 
 # Check <name> { param($p) ... $p.Add('problem') ... }: PASS when the block
 # adds no problem and throws nothing, else FAIL with the problems.
+# Skip <name> <reason>: SKIP, which CI=true counts as a failure.
+function Skip([string]$name, [string]$reason) {
+    if ($env:CI -eq 'true') {
+        $script:failed++
+        Write-Output "FAIL $name"
+        Write-Output "  skipped under CI=true: $reason"
+    } else {
+        Write-Output "SKIP $name ($reason)"
+    }
+}
+
 function Check([string]$name, [scriptblock]$body) {
     $problems = New-Object System.Collections.Generic.List[string]
     try { & $body $problems | Out-Null } catch { $problems.Add('error: ' + $_.Exception.Message) }
@@ -161,14 +201,138 @@ function Invoke-NewTerminal([string]$command) {
     }
 }
 
-function Run-Setup {
-    $proc = Start-Process -FilePath $Setup -ArgumentList ('/S /D=' + $dir) -Wait -PassThru
+function Run-SetupAt([string]$exe, [string]$folder) {
+    $proc = Start-Process -FilePath $exe -ArgumentList ('/S /D=' + $folder) -Wait -PassThru
     return $proc.ExitCode
+}
+
+function Run-Setup { return Run-SetupAt $Setup $dir }
+
+# Runs <folder>\uninstall.exe /S and waits until it has finished; returns
+# the problems (what is left).
+function Uninstall-At([string]$folder) {
+    $left = New-Object System.Collections.Generic.List[string]
+    # The NSIS uninstaller copies itself to %TEMP% and returns at once; the
+    # copy does the work, deleting the registry keys last.
+    Start-Process -FilePath (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait | Out-Null
+    $deadline = (Get-Date).AddSeconds(120)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Test-Path -LiteralPath $folder) -and -not (Test-Path $uninstKey) -and -not (Test-Path $appKey)) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (Test-Path -LiteralPath $folder) {
+        $files = @(Get-ChildItem -LiteralPath $folder -Recurse -Force | Select-Object -First 5 | ForEach-Object { $_.FullName })
+        $left.Add("$folder is still there: $($files -join ', ')")
+    }
+    if (Test-Path $uninstKey) { $left.Add("the Apps entry $uninstKey is still there") }
+    if (Test-Path $appKey) { $left.Add("$appKey is still there") }
+    return ,$left
+}
+
+# Apps entries whose DisplayName starts with cstar (there must be one at most).
+function Count-AppsEntries {
+    $n = 0
+    foreach ($k in Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue) {
+        $name = (Get-ItemProperty -Path $k.PSPath -ErrorAction SilentlyContinue).DisplayName
+        if ($name -and $name -like 'cstar*') { $n++ }
+    }
+    return $n
+}
+
+# Problems when the install in <folder> isn't this version, alone on PATH.
+function Check-Installed($p, [string]$folder) {
+    $entry = Get-ItemProperty -Path $uninstKey
+    if ($entry.DisplayVersion -ne $version) { $p.Add("DisplayVersion is '$($entry.DisplayVersion)', expected '$version'") }
+    if ($entry.InstallLocation -ne $folder) { $p.Add("InstallLocation is '$($entry.InstallLocation)', expected '$folder'") }
+    $recorded = (Get-ItemProperty -Path $appKey).InstallDir
+    if ($recorded -ne $folder) { $p.Add("HKCU\Software\cstar InstallDir is '$recorded', expected '$folder'") }
+    $n = Count-Entry (Get-UserPath).Value (Join-Path $folder 'bin')
+    if ($n -ne 1) { $p.Add("the user PATH names $folder\bin $n times") }
+    $n = Count-AppsEntries
+    if ($n -ne 1) { $p.Add("$n Apps entries start with cstar") }
+    $out = (& (Join-Path $folder 'bin\cstar.exe') --version) -join "`n"
+    if ($out -ne "cstar $version") { $p.Add("cstar --version says '$out'") }
 }
 
 $snapshot = Get-UserPath
 Write-Output "cstar $version setup test; user PATH before: $($snapshot.Kind), $(if ($snapshot.Exists) { $snapshot.Value.Length } else { 0 }) characters"
 $sdkHashes = Get-TreeHashes $Sdk
+
+if (-not $OldSetup) {
+    foreach ($n in 'upgrade_other_folder', 'upgrade_same_folder', 'upgrade_while_running', 'upgrade_cleanup') {
+        Skip $n 'no -OldSetup'
+    }
+} else {
+    Check 'upgrade_other_folder' {
+        param($p)
+        $code = Run-SetupAt $OldSetup $dirOld
+        if ($code -ne 0) { $p.Add("the older setup exited with $code"); return }
+        $old = (Get-ItemProperty -Path $uninstKey).DisplayVersion
+        if ($old -ne $oldVersion) { $p.Add("the older setup's DisplayVersion is '$old', expected '$oldVersion'") }
+        $code = Run-Setup
+        if ($code -ne 0) { $p.Add("the setup exited with $code"); return }
+        if (Test-Path -LiteralPath $dirOld) { $p.Add("the older folder $dirOld is still there") }
+        $n = Count-Entry (Get-UserPath).Value (Join-Path $dirOld 'bin')
+        if ($n -ne 0) { $p.Add("the user PATH still names $dirOld\bin $n times") }
+        Check-Installed $p $dir
+    }
+
+    Check 'upgrade_same_folder' {
+        param($p)
+        foreach ($l in (Uninstall-At $dir)) { $p.Add("before the older install: $l") }
+        $code = Run-SetupAt $OldSetup $dir
+        if ($code -ne 0) { $p.Add("the older setup exited with $code"); return }
+        [IO.File]::WriteAllText((Join-Path $bin 'stale.dll'), "left by an older version`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $dir 'toolchain\stale.txt'), "left by an older version`n", $utf8)
+        $code = Run-Setup
+        if ($code -ne 0) { $p.Add("the setup exited with $code"); return }
+        Compare-Trees $sdkHashes (Get-TreeHashes $dir) $p @('uninstall.exe')
+        Check-Installed $p $dir
+    }
+
+    Check 'upgrade_while_running' {
+        param($p)
+        [IO.File]::WriteAllText((Join-Path $work 'hold.cst'), "line = input()`nprint(`"got `" + line)`n", $utf8)
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = Join-Path $bin 'cstar.exe'
+        $psi.Arguments = 'run hold.cst'
+        $psi.WorkingDirectory = $work
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $proc = [Diagnostics.Process]::Start($psi)
+        $out = $proc.StandardOutput.ReadToEndAsync()
+        $err = $proc.StandardError.ReadToEndAsync()
+        try {
+            Start-Sleep -Seconds 2
+            if ($proc.HasExited) { $p.Add("cstar run ended early: exit $($proc.ExitCode) $($err.Result)"); return }
+            $before = Get-TreeHashes $dir
+            $code = Run-Setup
+            if ($code -ne 3) { $p.Add("with cstar.exe running the setup exited with $code, expected 3") }
+            $after = Get-TreeHashes $dir
+            Compare-Trees $before $after $p @()
+        } finally {
+            $proc.StandardInput.WriteLine('done')
+            $proc.StandardInput.Close()
+            if (-not $proc.WaitForExit(120000)) { $proc.Kill(); $p.Add('cstar run did not end') }
+        }
+        $text = $out.Result -replace "`r", ''
+        if ($proc.ExitCode -ne 0 -or $text -ne "got done`n") { $p.Add("cstar run: exit $($proc.ExitCode), output '$($text.Trim())' $($err.Result.Trim())") }
+        $code = Run-Setup
+        if ($code -ne 0) { $p.Add("once cstar had ended the setup exited with $code") }
+        Check-Installed $p $dir
+    }
+
+    Check 'upgrade_cleanup' {
+        param($p)
+        foreach ($l in (Uninstall-At $dir)) { $p.Add($l) }
+        $now = Get-UserPath
+        if ($now.Exists -ne $snapshot.Exists -or $now.Kind -ne $snapshot.Kind -or -not ($now.Value -ceq $snapshot.Value)) {
+            $p.Add("the user PATH differs from the snapshot: $($now.Kind), $($now.Value)")
+        }
+    }
+}
 
 Check 'install' {
     param($p)
@@ -266,20 +430,7 @@ Check 'reinstall' {
 
 Check 'uninstall' {
     param($p)
-    # The NSIS uninstaller copies itself to %TEMP% and returns at once; the
-    # copy does the work, deleting the registry keys last.
-    Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait | Out-Null
-    $deadline = (Get-Date).AddSeconds(120)
-    while ((Get-Date) -lt $deadline) {
-        if (-not (Test-Path -LiteralPath $dir) -and -not (Test-Path $uninstKey) -and -not (Test-Path $appKey)) { break }
-        Start-Sleep -Milliseconds 500
-    }
-    if (Test-Path -LiteralPath $dir) {
-        $left = @(Get-ChildItem -LiteralPath $dir -Recurse -Force | Select-Object -First 5 | ForEach-Object { $_.FullName })
-        $p.Add("$dir is still there: $($left -join ', ')")
-    }
-    if (Test-Path $uninstKey) { $p.Add("the Apps entry $uninstKey is still there") }
-    if (Test-Path $appKey) { $p.Add("$appKey is still there") }
+    foreach ($l in (Uninstall-At $dir)) { $p.Add($l) }
     if (Test-Path -LiteralPath $cache) { $p.Add("the run cache $cache is still there") }
 }
 

@@ -5,14 +5,19 @@
 #                 driver in an ubuntu:22.04 container (so the packages need
 #                 only glibc 2.34), then cstar.exe, the Windows SDK and
 #                 `make dist` (setup, zip, .deb, .tar.gz, SHA256SUMS), all
-#                 warning-free; uploads the SDK and the packages as artifacts;
+#                 warning-free; also the same packages under an older version
+#                 ($UPGRADE_FROM, dist-old/) for the upgrade checks; uploads
+#                 the SDK and both package sets as artifacts;
 # - windows-test: the Windows suite (tests/run_tests_windows.sh) run natively
 #                 in Git Bash on a Windows runner against that SDK;
-# - linux-install: the .deb and the .tar.gz installed, used (the whole suite
+# - linux-install: each package upgraded over its older version, then the .deb
+#                 and the .tar.gz installed, used (the whole suite
 #                 through the installed cstar) and removed in clean Ubuntu
 #                 22.04, Debian 12 and Ubuntu 24.04 containers
 #                 (tests/dist/test_linux_packages.sh);
-# - windows-install: the setup installed silently, used from a new terminal,
+# - windows-install: upgrades over the older setup (same folder, another
+#                 folder, refused while cstar runs), then the setup installed
+#                 silently, used from a new terminal,
 #                 reinstalled and uninstalled on Windows Server 2022 and 2025,
 #                 and the zip checked against the SDK
 #                 (tests/dist/test_windows_setup.ps1).
@@ -28,6 +33,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The version of the "older" packages the dist job also builds, which the
+  # install tests upgrade to the real ones (lower than any real version).
+  UPGRADE_FROM: "0.3.99-upgradetest"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -147,6 +157,10 @@ jobs:
       - name: Build cstar.exe, the SDK and every package (fails on any warning)
         run: |
           make windows sdk dist LINUX_CSTAR=build/jammy/cstar 2>&1 | tee build.log
+          # An "older" set to upgrade from: the same files under a lower version
+          # (the install tests upgrade it to the real packages).
+          make dist-windows dist-linux VERSION=$UPGRADE_FROM DIST=dist-old \
+            LINUX_CSTAR=build/jammy/cstar 2>&1 | tee -a build.log
           if grep -q "warning:" build.log; then
             echo "::error::warnings in the Windows build or the packages (they build warning-free)"
             exit 1
@@ -189,6 +203,14 @@ jobs:
           name: cstar-${{ steps.check.outputs.version }}-packages
           path: dist
           retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload the older packages (upgrade tests only)
+        uses: actions/upload-artifact@v7
+        with:
+          name: cstar-upgrade-from
+          path: dist-old
+          retention-days: 1
           if-no-files-found: error
 
   windows-test:
@@ -278,13 +300,20 @@ jobs:
           name: cstar-windows-sdk
           path: build-win/sdk
 
-      - name: Install, use and uninstall the setup; check the zip
+      - name: Download the older packages
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-upgrade-from
+          path: dist-old
+
+      - name: Upgrade, install, use and uninstall the setup; check the zip
         run: |
           set +e
           v="${{ needs.dist.outputs.version }}"
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/dist/test_windows_setup.ps1 \
             -Setup "dist/cstar-$v-windows-x64-setup.exe" -Sdk build-win/sdk \
-            -Zip "dist/cstar-$v-windows-x64.zip" 2>&1 | tr -d '\r' | tee install.log
+            -Zip "dist/cstar-$v-windows-x64.zip" \
+            -OldSetup "dist-old/cstar-$UPGRADE_FROM-windows-x64-setup.exe" 2>&1 | tr -d '\r' | tee install.log
           rc=${PIPESTATUS[0]}
           bash .github/ci-annotate.sh install.log "Windows setup (${{ matrix.os }})" '^install:'
           exit "$rc"

@@ -134,6 +134,11 @@ $(SDK)/LICENSE.txt: LICENSE
 # ubuntu:22.04 container and runs the same make dist. make-packages.sh reads
 # the glibc version the driver needs and writes it into the .deb's Depends and
 # the README.
+#
+# VERSION and DIST can be overridden to build the same packages under another
+# version, e.g. the older set CI's install tests upgrade from:
+#   make dist-windows dist-linux VERSION=0.3.99-upgradetest DIST=dist-old
+# (the files are renamed and versioned; the cstar inside is the same build).
 LINUX_CSTAR ?= build/cstar
 VERSION := $(shell sed -n 's/^constexpr const char kVersion\[\] = "\(.*\)";$$/\1/p' src/main.cpp)
 DEB_VERSION = $(subst -,~,$(VERSION))

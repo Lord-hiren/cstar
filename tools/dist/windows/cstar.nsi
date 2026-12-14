@@ -17,8 +17,16 @@
 ; holds other files is refused, so removing bin\ and toolchain\ can never touch
 ; anyone else's files.
 ;
+;
+; An upgrade runs the new setup over the old install: in the same folder bin\
+; and toolchain\ are replaced whole, and an install in another folder is
+; uninstalled first. Neither starts while cstar.exe or its compiler is running
+; from the folder (a running program can't be replaced, and a half-replaced
+; install must never happen): interactively Retry/Cancel, silently exit code 3.
+;
 ; Silent use: setup.exe /S [/D=<folder>]   (/D last, unquoted)
 ;             uninstall.exe /S
+; Exit codes: 0 installed, 2 the folder can't be used, 3 cstar is running.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -99,6 +107,51 @@ Function CheckInstallDir
   FindClose $R7
 FunctionEnd
 
+; Sets $R1 to the first of cstar's programs in folder $R0 that is running, or
+; to "". A running .exe can't be opened for writing, so that is the test; a file
+; that isn't there is skipped (FileOpen would create it).
+Function FindRunning
+  StrCpy $R1 ""
+  ${ForEach} $R3 0 2 + 1
+    ${If} $R3 == 0
+      StrCpy $R4 "$R0\bin\cstar.exe"
+    ${ElseIf} $R3 == 1
+      StrCpy $R4 "$R0\toolchain\bin\clang.exe"
+    ${Else}
+      StrCpy $R4 "$R0\toolchain\bin\ld.lld.exe"
+    ${EndIf}
+    ${If} ${FileExists} "$R4"
+      ClearErrors
+      FileOpen $R2 "$R4" a
+      ${If} ${Errors}
+        StrCpy $R1 "$R4"
+        ${Break}
+      ${EndIf}
+      FileClose $R2
+    ${EndIf}
+  ${Next}
+FunctionEnd
+
+; Stops the install while FindRunning finds something in folder $R0:
+; Retry/Cancel interactively, exit code 3 when silent.
+Function EnsureNotRunning
+  ${Do}
+    Call FindRunning
+    ${If} $R1 == ""
+      Return
+    ${EndIf}
+    ${If} ${Silent}
+      DetailPrint "Cannot upgrade: $R1 is running. Close every cstar program and command, then run the setup again."
+      SetErrorLevel 3
+      Abort
+    ${EndIf}
+    MessageBox MB_ICONEXCLAMATION|MB_RETRYCANCEL "$R1 is running, so it can't be replaced.$\r$\n$\r$\nClose every cstar program and terminal command that uses it, then choose Retry." IDRETRY retry
+    SetErrorLevel 3
+    Abort
+    retry:
+  ${Loop}
+FunctionEnd
+
 Function DirectoryLeave
   Call CheckInstallDir
   ${If} $R9 == "long"
@@ -121,12 +174,18 @@ Section "cstar (required)" SecMain
     Abort
   ${EndIf}
 
+  ; Nothing is removed while cstar runs from this folder or the earlier one.
+  StrCpy $R0 "$INSTDIR"
+  Call EnsureNotRunning
+
   ; An earlier install in another folder is uninstalled first, so an old
   ; cstar can never stay on PATH ahead of this one.
   ReadRegStr $0 HKCU "${APP_KEY}" "InstallDir"
   ${If} $0 != ""
   ${AndIf} $0 != "$INSTDIR"
   ${AndIf} ${FileExists} "$0\uninstall.exe"
+    StrCpy $R0 "$0"
+    Call EnsureNotRunning
     DetailPrint "Removing the earlier install in $0"
     ExecWait '"$0\uninstall.exe" /S _?=$0'
     Delete "$0\uninstall.exe"
