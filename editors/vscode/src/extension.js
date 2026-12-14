@@ -39,6 +39,8 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { shellKind, runCommand } = require('./shell');
+const cli = require('./cli');
 
 /** @type {vscode.DiagnosticCollection} */
 let diagCollection;
@@ -634,20 +636,16 @@ function cliNames() {
   return [(setting('executable', 'cstar') || 'cstar').trim()];
 }
 
-// Where a bare CLI name is looked for: PATH, ~/.local/bin, and the
-// developer checkout's build folder.
+// Where a bare CLI name is looked for (src/cli.js): PATH, then per OS —
+// ~/.local/bin and the developer checkout on Linux; the folder the Windows
+// setup recorded and its default folder on Windows.
 function cliLocations(name) {
-  const home = os.homedir();
-  return [
-    name,
-    path.join(home, '.local', 'bin', name),
-    path.join(home, 'Projects', 'Pentest', 'build', name),
-  ];
+  return cli.cliLocations(name);
 }
 
 function resolveRunCli() {
   const names = cliNames();
-  if (names[0].includes('/')) return names[0]; // explicit path — run as-is
+  if (cli.isExplicitPath(names[0])) return names[0]; // explicit path — run as-is
   for (const name of names) {
     for (const loc of cliLocations(name).slice(1)) {
       if (fs.existsSync(loc)) return loc;
@@ -656,10 +654,15 @@ function resolveRunCli() {
   return names[0]; // last resort: whatever the terminal's PATH finds
 }
 
-// Double-quote a path for the user's shell so spaces and the usual
-// metacharacters stay literal.
-function shellQuote(s) {
-  return '"' + String(s).replace(/([\\$"`])/g, '\\$1') + '"';
+// The Run command for a terminal running `shellPath` (src/shell.js): `& '…'
+// run '…'` in PowerShell, `"…" run "…"` in cmd, POSIX quoting in bash & co.
+function runCommandFor(shellPath, platform, cliPath, file) {
+  return runCommand(shellKind(shellPath, platform), cliPath, file);
+}
+
+// The shell VS Code starts new terminals with (the cstar terminal included).
+function runShell() {
+  return (vscode.env && vscode.env.shell) || '';
 }
 
 // Runs THE FILE THE DEVELOPER IS ON: the resource the ▶ button / context
@@ -712,8 +715,8 @@ async function runActiveFile(resource) {
       return;
     }
   }
-  const cli = resolveRunCli();
-  const command = shellQuote(cli) + ' run ' + shellQuote(doc.uri.fsPath);
+  const command = runCommandFor(runShell(), process.platform, resolveRunCli(),
+    doc.uri.fsPath);
   let term = ensureRunTerminal();
   try {
     term.show();
@@ -909,7 +912,7 @@ function resolveModule(spec, docDir) {
   const base = spec.replace(/\./g, '/');
   const dirs = [docDir];
   if (process.env.CSTAR_PATH) {
-    for (const d of String(process.env.CSTAR_PATH).split(':')) {
+    for (const d of String(process.env.CSTAR_PATH).split(path.delimiter)) {
       if (d) dirs.push(d);
     }
   }
@@ -1234,7 +1237,7 @@ function clearPending(doc) {
 
 function cliCandidates() {
   const names = cliNames();
-  if (names[0].includes('/')) return [names[0]];
+  if (cli.isExplicitPath(names[0])) return [names[0]];
   const list = [].concat(...names.map(cliLocations));
   return list.filter((v, i) => list.indexOf(v) === i);
 }
@@ -1281,9 +1284,10 @@ function runCheck(doc) {
       const child = spawn(candidates[i], ['check', tmpFile], {
         cwd: docDir,
         env: Object.assign({}, process.env, {
+          // ';' on Windows, ':' elsewhere (SPEC §14.2).
           CSTAR_PATH: [docDir, process.env.CSTAR_PATH]
             .filter(Boolean)
-            .join(':'),
+            .join(path.delimiter),
         }),
       });
       child.stdout.on('data', () => {});
@@ -1486,5 +1490,5 @@ module.exports = {
   activate,
   deactivate,
   // Internal helpers, exported only for test/smoke.js.
-  _test: { setting, cliNames, cliCandidates, resolveModule },
+  _test: { setting, cliNames, cliCandidates, resolveModule, runCommandFor },
 };

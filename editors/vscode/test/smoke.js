@@ -1525,11 +1525,11 @@ check('no pentest.* command contributed (removed in 0.4)',
 }
 check('run implementation spawns `<cli> run` in a cstar terminal',
   extSrc.indexOf("createTerminal('cstar')") !== -1
-  && extSrc.indexOf("' run '") !== -1);
+  && fs.readFileSync(path.join(EXT_ROOT, 'src', 'shell.js'), 'utf8').indexOf("' run '") !== -1);
 check('run implementation saves dirty documents first',
   extSrc.indexOf('doc.save()') !== -1);
-check('run paths are shell-quoted',
-  extSrc.indexOf('shellQuote(doc.uri.fsPath)') !== -1);
+check('run paths are quoted for the terminal\'s shell',
+  extSrc.indexOf('runCommandFor(') !== -1 && extSrc.indexOf('doc.uri.fsPath') !== -1);
 // Invoking with no active editor must not throw (info message + return).
 check('cstar.run is safe with no active editor', (() => {
   try {
@@ -2230,7 +2230,7 @@ section('cstar rename: only cstar names (the Pentest names were removed in 0.4)'
   const cands = T.cliCandidates();
   check('default CLI candidates are cstar locations only',
     cands[0] === 'cstar' && cands.length >= 2 &&
-    cands.every((c) => path.basename(c) === 'cstar'));
+    cands.every((c) => /^cstar(\.exe)?$/.test(c.split(/[\\/]/).pop())));
   fakeVscode.workspace.getConfiguration = origGetConfiguration;
 
   // Diagnostics: .cst temp copy, CSTAR_PATH only.
@@ -2269,6 +2269,118 @@ section('cstar rename: only cstar names (the Pentest names were removed in 0.4)'
     extSrc.indexOf('not available in Pentest') === -1);
   check('code fences use the cstar language tag',
     extSrc.indexOf('```pentest') === -1 && extSrc.indexOf('```cstar') !== -1);
+}
+
+// ===========================================================================
+section('the editor on Windows: Run per shell, CLI discovery, CSTAR_PATH separator (10-02)');
+{
+  const tryRequire = (p) => {
+    try { return require(path.join(EXT_ROOT, 'src', p)); } catch (e) { return null; }
+  };
+  const S = tryRequire('shell.js');
+  const C = tryRequire('cli.js');
+  check('src/shell.js loads without vscode', !!S && typeof S.shellKind === 'function' &&
+    typeof S.runCommand === 'function');
+  check('src/cli.js loads without vscode', !!C && typeof C.cliLocations === 'function' &&
+    typeof C.isExplicitPath === 'function');
+  const sk = S ? S.shellKind : () => null;
+  const rc = S ? S.runCommand : () => null;
+
+  // Which shell the terminal runs.
+  check('pwsh.exe is PowerShell', sk('C:\\Program Files\\PowerShell\\7\\pwsh.exe', 'win32') === 'pwsh');
+  check('powershell.exe is PowerShell',
+    sk('C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'win32') === 'pwsh');
+  check('cmd.exe is cmd', sk('C:\\WINDOWS\\System32\\cmd.exe', 'win32') === 'cmd');
+  check('Git Bash is POSIX', sk('C:\\Program Files\\Git\\bin\\bash.exe', 'win32') === 'posix');
+  check('/bin/zsh is POSIX', sk('/bin/zsh', 'linux') === 'posix');
+  check('pwsh on Linux is PowerShell', sk('/usr/bin/pwsh', 'linux') === 'pwsh');
+  check('unknown shell on Windows defaults to PowerShell', sk('', 'win32') === 'pwsh' &&
+    sk(undefined, 'win32') === 'pwsh');
+  check('unknown shell on Linux defaults to POSIX', sk('', 'linux') === 'posix');
+
+  // The command for each shell.
+  const wcli = 'C:\\Users\\a b\\AppData\\Local\\Programs\\cstar\\bin\\cstar.exe';
+  const wfile = "C:\\tmp\\it's a test & co\\hello.cst";
+  check('PowerShell: call operator, single quotes, quote doubled',
+    rc('pwsh', wcli, wfile) ===
+      "& 'C:\\Users\\a b\\AppData\\Local\\Programs\\cstar\\bin\\cstar.exe' run " +
+      "'C:\\tmp\\it''s a test & co\\hello.cst'");
+  check('PowerShell: $ stays literal (single quotes)',
+    rc('pwsh', 'cstar', 'C:\\$x\\y.cst') === "& 'cstar' run 'C:\\$x\\y.cst'");
+  check('cmd: double quotes, backslashes kept as they are',
+    rc('cmd', wcli, wfile) ===
+      '"C:\\Users\\a b\\AppData\\Local\\Programs\\cstar\\bin\\cstar.exe" run ' +
+      '"C:\\tmp\\it\'s a test & co\\hello.cst"');
+  check('POSIX: the Linux command for a plain path is unchanged',
+    rc('posix', 'cstar', '/home/u/proj/x.cst') === '"cstar" run "/home/u/proj/x.cst"');
+  check('POSIX: $, `, " and \\ are escaped inside double quotes',
+    rc('posix', '/opt/cstar', '/p/a$b`c"d\\e.cst') ===
+      '"/opt/cstar" run "/p/a\\$b\\`c\\"d\\\\e.cst"');
+
+  // Explicit paths in cstar.executable.
+  const iep = C ? C.isExplicitPath : () => null;
+  check('C:\\tools\\cstar.exe is an explicit path', iep('C:\\tools\\cstar.exe') === true);
+  check('/opt/cstar/bin/cstar is an explicit path', iep('/opt/cstar/bin/cstar') === true);
+  check('tools\\cstar.exe (relative, backslash) is an explicit path', iep('tools\\cstar.exe') === true);
+  check('cstar is a name, not a path', iep('cstar') === false);
+
+  // Candidate list per platform.
+  const cl = C ? C.cliLocations : () => [];
+  const linux = cl('cstar', { platform: 'linux', env: {}, homedir: '/home/u' });
+  check('Linux candidates unchanged: PATH name, ~/.local/bin, the developer checkout',
+    JSON.stringify(linux) === JSON.stringify(['cstar', '/home/u/.local/bin/cstar',
+      '/home/u/Projects/Pentest/build/cstar']));
+  const wenv = { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' };
+  const wdef = cl('cstar', { platform: 'win32', env: wenv, homedir: 'C:\\Users\\u',
+    readInstallDir: () => null });
+  check('Windows: PATH name first, then the setup\'s default folder',
+    wdef[0] === 'cstar' &&
+    wdef.indexOf('C:\\Users\\u\\AppData\\Local\\Programs\\cstar\\bin\\cstar.exe') === 1);
+  check('Windows: no ~/.local/bin candidate', wdef.every((c) => c.indexOf('.local') === -1));
+  const wcus = cl('cstar', { platform: 'win32', env: wenv, homedir: 'C:\\Users\\u',
+    readInstallDir: () => 'D:\\Tools\\cstar' });
+  check('Windows: the folder the setup recorded comes before the default one',
+    wcus[1] === 'D:\\Tools\\cstar\\bin\\cstar.exe' &&
+    wcus[2] === 'C:\\Users\\u\\AppData\\Local\\Programs\\cstar\\bin\\cstar.exe');
+  const wsame = cl('cstar', { platform: 'win32', env: wenv, homedir: 'C:\\Users\\u',
+    readInstallDir: () => 'C:\\Users\\u\\AppData\\Local\\Programs\\cstar' });
+  check('Windows: duplicate candidates removed',
+    wsame.length === new Set(wsame.map((c) => c.toLowerCase())).size);
+  let threw = false;
+  let wfail = [];
+  try {
+    wfail = cl('cstar', { platform: 'win32', env: wenv, homedir: 'C:\\Users\\u',
+      readInstallDir: () => { throw new Error('reg failed'); } });
+  } catch (e) { threw = true; }
+  check('Windows: a registry failure is skipped, not an error',
+    !threw && wfail[0] === 'cstar' && wfail.length >= 2);
+  const wnoenv = cl('cstar', { platform: 'win32', env: {}, homedir: 'C:\\Users\\u',
+    readInstallDir: () => null });
+  check('Windows: no LOCALAPPDATA falls back to <home>\\AppData\\Local',
+    wnoenv.indexOf('C:\\Users\\u\\AppData\\Local\\Programs\\cstar\\bin\\cstar.exe') !== -1);
+  const wother = cl('mycstar', { platform: 'win32', env: wenv, homedir: 'C:\\Users\\u',
+    readInstallDir: () => 'D:\\Tools\\cstar' });
+  check('Windows: a non-default name is only looked up on PATH',
+    JSON.stringify(wother) === JSON.stringify(['mycstar']));
+
+  // The extension uses them.
+  check('extension builds Run for vscode.env.shell with shellKind/runCommand',
+    extSrc.indexOf('vscode.env.shell') !== -1 && extSrc.indexOf('runCommandFor(runShell()') !== -1 &&
+    extSrc.indexOf('runCommand(shellKind(') !== -1);
+  check('extension treats cstar.executable with isExplicitPath', extSrc.indexOf('isExplicitPath(') !== -1 &&
+    extSrc.indexOf("includes('/')") === -1);
+  check('CSTAR_PATH uses path.delimiter (no ":" join/split left)',
+    extSrc.indexOf("CSTAR_PATH).split(':')") === -1 && extSrc.indexOf(".join(':')") === -1 &&
+    extSrc.indexOf('path.delimiter') !== -1);
+
+  // Run end to end through the fake terminal: PowerShell on Windows.
+  if (S && typeof ext._test.runCommandFor === 'function') {
+    check('extension Run command for a Windows PowerShell terminal',
+      ext._test.runCommandFor('C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'win32',
+        'cstar', 'C:\\p\\x.cst') === "& 'cstar' run 'C:\\p\\x.cst'");
+  } else {
+    check('extension exposes runCommandFor on _test', false);
+  }
 }
 
 // ===========================================================================
