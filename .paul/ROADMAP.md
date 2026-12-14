@@ -180,7 +180,7 @@ winget submission.
   and move the bench tooling to `.cst` / `build/cstar` (D-11) — planned 2026-12-13.
 - [x] 10-02 (2026-12-14; CI and the VS Code check on Windows pending): the editor on Windows — Run in a PowerShell terminal, the extension finds the SDK by itself.
 - [x] 10-03 (2026-12-14; Windows checks and winget validate pending CI): release-grade installers — upgrades tested on both OSes, the setup refuses while cstar runs, winget manifests (NSIS kept, no MSI).
-- [ ] 10-04: code signing (e.g. SignPath Foundation; needs your account).
+- [ ] 10-04: code signing through SignPath Foundation (your choice) — two-round CI signing, a test certificate until your account exists, the code-signing policy — planned 2026-12-14.
 - [ ] 10-05: release pipeline (CI attaches the tested packages to a GitHub Release), INSTALL.md, v0.4.0.
 
 ## Completed Milestones

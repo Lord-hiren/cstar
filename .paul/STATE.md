@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — In progress
-Plan: 10-03 complete (upgrades tested on both OSes, setup refuses while cstar runs, winget manifests) — Windows upgrade checks and winget validate pending CI
-Status: Ready for next PLAN (10-04 signing)
-Last activity: 2026-12-14 — UNIFY of 10-03: .paul/phases/10-installers-release/10-03-SUMMARY.md
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Planning
+Plan: 10-04 created (code signing via SignPath Foundation: two-round pipeline, test certificate until your account exists, the code-signing policy; checkpoint: your SignPath setup), awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-14 — Created .paul/phases/10-installers-release/10-04-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — ready for next PLAN (10-04)]
+  ✓        ○        ○     [Plan 10-04 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-14 (10-04 planning, your choice): code signing through SignPath Foundation (free for OSS; publisher shown "SignPath Foundation"); CI signs with a throwaway test certificate until the secret exists | Phase 10 | You apply at signpath.org and add SIGNPATH_API_TOKEN + two variables |
 | 2026-12-14 (10-03 plan approval): NSIS kept for winget (InstallerType nullsoft, Scope user); no MSI/WiX. 10-03 apply: the setup refuses to touch a folder whose cstar.exe/clang.exe/ld.lld.exe is running (write-open test; Retry/Cancel, silent exit 3); upgrade checks use packages rebuilt as `VERSION=0.3.99-upgradetest` (make-packages.sh accepts a mismatched driver only for `-upgradetest`); winget id `cstar.cstar`, manifests 1.9.0 via `make winget` (not in SHA256SUMS) | Phase 10 | 10-05 fills the real URL, publishes and submits to winget-pkgs |
 | 2026-12-14 (10-02 apply): Run reads the shell from `vscode.env.shell` (engine ^1.75; unknown → PowerShell on Windows); `src/shell.js`/`src/cli.js` have no vscode dependency; on Windows the default name `cstar` also tries `<InstallDir>\bin\cstar.exe` (HKCU\Software\cstar, via `reg query`) and `%LOCALAPPDATA%\Programs\cstar\bin\cstar.exe`; CSTAR_PATH uses `path.delimiter`. Checkpoint answered "next" → recorded as "later" | Phase 10 | 10-03 must keep writing HKCU\Software\cstar InstallDir |
 | 2026-12-14 (10-01 apply): a `.pen`/`.pent` path → exit 2 with `source path must end with '.cst': '<p>'` + `rename it to '<p minus ext>.cst' (the .pen/.pent extensions were removed in cstar 0.4)`; the no-alias check asks `make -n` (a stale build/pentest doesn't fail it); bench runners keep the internal `pen` labels/`compile-pen.txt` so new output lines up with recorded results; `bench/run.sh` gives pentest-m1 `.pen` copies in bench/bin/m1src/ | Phase 10 | One name; recorded bench results untouched |
@@ -125,9 +126,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: Plan 10-03 loop closed (phase-10-v04-release, not pushed)
-Next action: /paul:plan for 10-04 (code signing; needs your SignPath/certificate account), or push first so CI checks 10-01–10-03 (your approval, credentials); the 10-02 VS Code check on the Windows PC
-Resume file: .paul/phases/10-installers-release/10-03-SUMMARY.md
+Stopped at: Plan 10-04 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/10-installers-release/10-04-PLAN.md; separately, push for CI (your approval, credentials) and the 10-02 VS Code check on the Windows PC
+Resume file: .paul/phases/10-installers-release/10-04-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
