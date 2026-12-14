@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — In progress
-Plan: 10-01 complete (legacy Pentest names removed; D-11 closed) — AC-6's CI run still open (branch not pushed)
-Status: Ready for next PLAN (10-02)
-Last activity: 2026-12-14 — UNIFY of 10-01: .paul/phases/10-installers-release/10-01-SUMMARY.md
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Planning
+Plan: 10-02 created (the editor on Windows: shell-aware Run, CLI found in the setup's folder, CSTAR_PATH separator), awaiting approval
+Status: PLAN created, ready for APPLY (10-01 complete; its CI run still open)
+Last activity: 2026-12-14 — Created .paul/phases/10-installers-release/10-02-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — ready for next PLAN (10-02)]
+  ✓        ○        ○     [Plan 10-02 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -123,9 +123,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: Plan 10-01 loop closed (phase-10-v04-release, not pushed)
-Next action: /paul:plan for 10-02 (the editor on Windows); separately, push main + phase-9 + phase-10 for CI once credentials are set up (your approval)
-Resume file: .paul/phases/10-installers-release/10-01-SUMMARY.md
+Stopped at: Plan 10-02 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/10-installers-release/10-02-PLAN.md; separately, push main + phase-9 + phase-10 for CI once credentials are set up (your approval)
+Resume file: .paul/phases/10-installers-release/10-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
