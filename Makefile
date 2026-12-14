@@ -150,8 +150,25 @@ DEB_NAME = cstar_$(DEB_VERSION)_amd64.deb
 WINCC ?= $(firstword $(wildcard $(HOME)/toolchains/llvm-mingw/bin/x86_64-w64-mingw32-clang) x86_64-w64-mingw32-clang)
 
 dist: dist-windows dist-linux
+	$(MAKE) --no-print-directory sums
+
+# The checksums of the four packages. A release signs the setup after
+# make dist, so it runs make sums again afterwards (order below).
+sums:
 	cd $(DIST) && sha256sum $(WIN_NAME)-setup.exe $(WIN_NAME).zip $(DEB_NAME) $(LINUX_NAME).tar.gz > SHA256SUMS
 	@cat $(DIST)/SHA256SUMS
+
+# ---- Signing (docs/development/code-signing.md) -------------------------------
+# What ships for Windows is signed in two rounds, because the setup and the
+# zip pack their files compressed:
+#   make windows sdk build-win/pathedit.exe
+#   sign build-win/sdk/bin/cstar.exe build-win/pathedit.exe   (round 1)
+#   make dist                     (packs the signed files; rebuilds nothing,
+#                                  as signing keeps each file's mtime)
+#   sign dist/<setup>.exe                                      (round 2)
+#   make sums winget              (hash the signed setup)
+# CI signs through SignPath Foundation when the repository has its secret,
+# otherwise with a throwaway test certificate: tools/dist/windows/sign-test.sh.
 
 dist-linux: $(DIST)/$(LINUX_NAME).tar.gz $(DIST)/$(DEB_NAME)
 
@@ -203,6 +220,6 @@ test-windows: build/cstar sdk
 clean:
 	rm -rf build build-win $(DIST)
 
-.PHONY: all windows sdk dist dist-windows dist-linux winget test test-windows clean
+.PHONY: all windows sdk dist dist-windows dist-linux sums winget test test-windows clean
 
 -include $(DEP) $(WIN_OBJ:.o=.d)
