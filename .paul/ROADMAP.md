@@ -54,7 +54,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
 | 8 | Program arguments and environment | 2/2 | ✅ Complete | 2026-12-08 |
 | 9 | Cross-platform tests and CI | 2/2 | ✅ Complete | 2026-12-13 |
-| 10 | Installers, legacy-name removal and the v0.4.0 release | 2/5 | In progress | - |
+| 10 | Installers, legacy-name removal and the v0.4.0 release | 3/5 | In progress | - |
 
 ## Phase Details
 
@@ -179,7 +179,7 @@ winget submission.
 - [x] 10-01 (2026-12-14; CI pending push): remove the legacy Pentest names (`pentest` command, `.pen`/`.pent`, `$PENTEST_PATH`, editor `pentest.*`)
   and move the bench tooling to `.cst` / `build/cstar` (D-11) — planned 2026-12-13.
 - [x] 10-02 (2026-12-14; CI and the VS Code check on Windows pending): the editor on Windows — Run in a PowerShell terminal, the extension finds the SDK by itself.
-- [ ] 10-03: release-grade installers — upgrade over an older version, a winget manifest (NSIS kept, no MSI) — planned 2026-12-14.
+- [x] 10-03 (2026-12-14; Windows checks and winget validate pending CI): release-grade installers — upgrades tested on both OSes, the setup refuses while cstar runs, winget manifests (NSIS kept, no MSI).
 - [ ] 10-04: code signing (e.g. SignPath Foundation; needs your account).
 - [ ] 10-05: release pipeline (CI attaches the tested packages to a GitHub Release), INSTALL.md, v0.4.0.
 
@@ -285,4 +285,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-14 (10-01 and 10-02 complete; 10-03 next)*
+*Last updated: 2026-12-14 (10-01 to 10-03 complete; 10-04 next)*
