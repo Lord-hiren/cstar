@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — In progress
-Plan: 10-02 complete (Run per shell, CLI found in the setup's folder, CSTAR_PATH separator) — CI for 10-01/10-02 and the 10-02 VS Code check on Windows still open
-Status: Ready for next PLAN (10-03)
-Last activity: 2026-12-14 — UNIFY of 10-02: .paul/phases/10-installers-release/10-02-SUMMARY.md
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Planning
+Plan: 10-03 created (release-grade installers: upgrades on Windows and Linux proven, winget manifests; NSIS kept), awaiting approval
+Status: PLAN created, ready for APPLY (CI for 10-01/10-02 and the 10-02 VS Code check still open)
+Last activity: 2026-12-14 — Created .paul/phases/10-installers-release/10-03-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — ready for next PLAN (10-03)]
+  ✓        ○        ○     [Plan 10-03 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -124,9 +124,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: Plan 10-02 loop closed (phase-10-v04-release, not pushed)
-Next action: /paul:plan for 10-03 (release-grade installers: upgrade, winget; NSIS vs MSI); separately, push main + phase-9 + phase-10 for CI (your approval, credentials), and the 10-02 VS Code check on the Windows PC
-Resume file: .paul/phases/10-installers-release/10-02-SUMMARY.md
+Stopped at: Plan 10-03 created
+Next action: Review and approve the plan (approving keeps NSIS, no MSI), then /paul:apply .paul/phases/10-installers-release/10-03-PLAN.md; separately, push for CI (your approval, credentials) and the 10-02 VS Code check on the Windows PC
+Resume file: .paul/phases/10-installers-release/10-03-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

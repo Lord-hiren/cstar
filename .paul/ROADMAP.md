@@ -179,7 +179,7 @@ winget submission.
 - [x] 10-01 (2026-12-14; CI pending push): remove the legacy Pentest names (`pentest` command, `.pen`/`.pent`, `$PENTEST_PATH`, editor `pentest.*`)
   and move the bench tooling to `.cst` / `build/cstar` (D-11) — planned 2026-12-13.
 - [x] 10-02 (2026-12-14; CI and the VS Code check on Windows pending): the editor on Windows — Run in a PowerShell terminal, the extension finds the SDK by itself.
-- [ ] 10-03: release-grade installers — upgrade over an older version, a winget manifest (NSIS vs MSI).
+- [ ] 10-03: release-grade installers — upgrade over an older version, a winget manifest (NSIS kept, no MSI) — planned 2026-12-14.
 - [ ] 10-04: code signing (e.g. SignPath Foundation; needs your account).
 - [ ] 10-05: release pipeline (CI attaches the tested packages to a GitHub Release), INSTALL.md, v0.4.0.
 
