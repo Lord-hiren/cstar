@@ -336,8 +336,8 @@ function makeDoc(text) {
     // The method-completion branch resolves imported modules relative to
     // the document's folder (document.uri.fsPath) — the fake doc needs one.
     uri: {
-      fsPath: path.join(EXT_ROOT, 'smoke-fake.pen'),
-      toString: () => 'file://' + path.join(EXT_ROOT, 'smoke-fake.pen'),
+      fsPath: path.join(EXT_ROOT, 'smoke-fake.cst'),
+      toString: () => 'file://' + path.join(EXT_ROOT, 'smoke-fake.cst'),
     },
     getText: (range) => {
       if (!range) return text;  // no range: the whole document (userDecls)
@@ -729,8 +729,9 @@ check('activation event onLanguage:cstar',
 const lang = pkg.contributes.languages && pkg.contributes.languages[0];
 check('language id is cstar', !!lang && lang.id === 'cstar');
 check('language has .cst', !!lang && lang.extensions.indexOf('.cst') !== -1);
-check('language keeps legacy .pen', !!lang && lang.extensions.indexOf('.pen') !== -1);
-check('language keeps legacy .pent', !!lang && lang.extensions.indexOf('.pent') !== -1);
+check('language has no .pen (removed in 0.4)', !!lang && lang.extensions.indexOf('.pen') === -1);
+check('language has no .pent (removed in 0.4)', !!lang && lang.extensions.indexOf('.pent') === -1);
+check('language has only .cst', !!lang && lang.extensions.length === 1);
 check('language configuration path', !!lang && fileExists(lang.configuration.replace('./', '')));
 const gr = pkg.contributes.grammars && pkg.contributes.grammars[0];
 check('grammar contribution scope source.cstar', !!gr && gr.scopeName === 'source.cstar');
@@ -1486,15 +1487,17 @@ check('README mentions 2C snippets', readme.indexOf('`init`') !== -1);
 // ===========================================================================
 section('post-2C basics: run button + input/time/clock');
 
-// Run command (TODO.txt: "run button not working for .pen").
+// Run command (TODO.txt: "run button not working").
 check('extension registers cstar.run command',
   typeof captured.commands['cstar.run'] === 'function');
 check('extension registers cstar.toggleLineComment',
   typeof captured.commands['cstar.toggleLineComment'] === 'function');
-check('legacy pentest.run alias still registered (until v0.4)',
-  typeof captured.commands['pentest.run'] === 'function');
-check('legacy pentest.toggleLineComment alias still registered (until v0.4)',
-  typeof captured.commands['pentest.toggleLineComment'] === 'function');
+check('no pentest.* command registered (removed in 0.4)',
+  Object.keys(captured.commands).every((c) => !c.startsWith('pentest.')));
+check('no pentest.* command contributed (removed in 0.4)',
+  (pkg.contributes.commands || []).every((c) => !c.command.startsWith('pentest.')) &&
+  JSON.stringify(pkg.contributes.menus || {}).indexOf('pentest.') === -1 &&
+  JSON.stringify(pkg.contributes.keybindings || []).indexOf('pentest.') === -1);
 {
   const cmds = (pkg.contributes.commands || []);
   const run = cmds.find((c) => c.command === 'cstar.run');
@@ -2185,20 +2188,24 @@ check('extension source documents every vector builtin',
 }
 
 // ===========================================================================
-section('cstar rename: settings, CLI and module fallbacks (legacy until v0.4)');
+section('cstar rename: only cstar names (the Pentest names were removed in 0.4)');
 {
   const props = (pkg.contributes.configuration || {}).properties || {};
   for (const k of ['executable', 'diagnostics', 'diagnosticsDelay']) {
     check(`cstar.${k} is contributed`, !!props['cstar.' + k]);
-    check(`legacy pentest.${k} is contributed and marked deprecated`,
-      !!props['pentest.' + k] && typeof props['pentest.' + k].deprecationMessage === 'string');
   }
+  check('no pentest.* setting contributed',
+    Object.keys(props).every((k) => !k.startsWith('pentest.')));
   check('cstar.executable defaults to cstar',
     !!props['cstar.executable'] && props['cstar.executable'].default === 'cstar');
+  check('cstar.executable no longer mentions a pentest fallback',
+    !!props['cstar.executable'] && props['cstar.executable'].description.indexOf('pentest') === -1);
 
-  // Settings resolution: cstar.* wins when set, else the legacy pentest.*.
+  // Settings resolution: only cstar.* is read; pentest.* values are ignored.
   const values = { cstar: {}, pentest: {} };
+  const asked = [];
   const fakeCfg = (section) => {
+    asked.push(section);
     const v = values[section] || {};
     return {
       get: (k, d) => (k in v ? v[k] : d),
@@ -2210,42 +2217,50 @@ section('cstar rename: settings, CLI and module fallbacks (legacy until v0.4)');
   const T = ext._test;
   check('no settings: executable defaults to cstar', T.setting('executable', 'cstar') === 'cstar');
   values.pentest = { executable: '/opt/old/pentest', diagnosticsDelay: 900, diagnostics: false };
-  check('legacy pentest.executable honoured when cstar.executable is unset',
-    T.setting('executable', 'cstar') === '/opt/old/pentest');
-  check('legacy pentest.diagnosticsDelay honoured', T.setting('diagnosticsDelay', 400) === 900);
-  check('legacy pentest.diagnostics honoured', T.setting('diagnostics', true) === false);
+  check('a pentest.executable value is ignored', T.setting('executable', 'cstar') === 'cstar');
+  check('a pentest.diagnosticsDelay value is ignored', T.setting('diagnosticsDelay', 400) === 400);
+  check('a pentest.diagnostics value is ignored', T.setting('diagnostics', true) === true);
+  check('the pentest configuration section is never read', asked.indexOf('pentest') === -1);
   values.cstar = { executable: '/opt/new/cstar' };
-  check('cstar.executable wins over the legacy key', T.setting('executable', 'cstar') === '/opt/new/cstar');
+  check('cstar.executable is honoured', T.setting('executable', 'cstar') === '/opt/new/cstar');
   check('an explicit executable path is the only candidate',
     T.cliCandidates().length === 1 && T.cliCandidates()[0] === '/opt/new/cstar');
   values.cstar = {};
   values.pentest = {};
   const cands = T.cliCandidates();
-  const lastCstar = cands.map((c) => path.basename(c)).lastIndexOf('cstar');
-  const firstPentest = cands.map((c) => path.basename(c)).indexOf('pentest');
-  check('default CLI candidates try every cstar location before the legacy pentest',
-    cands[0] === 'cstar' && lastCstar >= 2 && firstPentest > lastCstar);
+  check('default CLI candidates are cstar locations only',
+    cands[0] === 'cstar' && cands.length >= 2 &&
+    cands.every((c) => path.basename(c) === 'cstar'));
   fakeVscode.workspace.getConfiguration = origGetConfiguration;
 
-  // Diagnostics: .cst temp copy, CSTAR_PATH (plus the legacy PENTEST_PATH).
+  // Diagnostics: .cst temp copy, CSTAR_PATH only.
   check('diagnostics check a .cst temp copy',
     extSrc.indexOf('cstar-check-') !== -1 && /cstar-check-[^`]*\.cst`/.test(extSrc));
-  check('diagnostics pass CSTAR_PATH and the legacy PENTEST_PATH',
-    extSrc.indexOf('CSTAR_PATH: [docDir') !== -1 && extSrc.indexOf('PENTEST_PATH: [docDir') !== -1);
+  check('diagnostics pass CSTAR_PATH',
+    extSrc.indexOf('CSTAR_PATH: [docDir') !== -1);
+  check('no PENTEST_PATH anywhere in the extension', extSrc.indexOf('PENTEST_PATH') === -1);
 
-  // Module resolution for hover/completion: .cst first, legacy .pen still found.
+  // Module resolution for hover/completion: .cst only; a .pen module is not found.
   const os = require('os');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cstar-smoke-'));
+  const savedPentestPath = process.env.PENTEST_PATH;
   try {
     fs.mkdirSync(path.join(tmp, 'lib'));
+    fs.mkdirSync(path.join(tmp, 'old'));
     fs.writeFileSync(path.join(tmp, 'lib', 'tool.cst'), 'tag():\n    return 1\n');
     fs.writeFileSync(path.join(tmp, 'lib', 'tool.pen'), 'tag():\n    return 2\n');
     fs.writeFileSync(path.join(tmp, 'lib', 'old.pen'), 'tag():\n    return 3\n');
+    fs.writeFileSync(path.join(tmp, 'lib', 'old2.pent'), 'tag():\n    return 4\n');
+    fs.writeFileSync(path.join(tmp, 'old', 'viaenv.cst'), 'tag():\n    return 5\n');
     const r1 = T.resolveModule('lib.tool', tmp);
-    check('module resolution prefers .cst over .pen', !!r1 && /tool\.cst$/.test(r1));
-    const r2 = T.resolveModule('lib.old', tmp);
-    check('module resolution still finds legacy .pen', !!r2 && /old\.pen$/.test(r2));
+    check('module resolution finds .cst', !!r1 && /tool\.cst$/.test(r1));
+    check('a .pen module is not found', T.resolveModule('lib.old', tmp) === null);
+    check('a .pent module is not found', T.resolveModule('lib.old2', tmp) === null);
+    process.env.PENTEST_PATH = path.join(tmp, 'old');
+    check('$PENTEST_PATH is not searched', T.resolveModule('viaenv', tmp) === null);
   } finally {
+    if (savedPentestPath === undefined) delete process.env.PENTEST_PATH;
+    else process.env.PENTEST_PATH = savedPentestPath;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 

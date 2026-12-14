@@ -128,9 +128,9 @@ echo
 echo "Reload VS Code to activate it:"
 echo "  Ctrl+Shift+P  →  Developer: Reload Window"
 echo
-echo "The extension activates for .cst files (and legacy .pen/.pent until v0.4) and"
-echo "provides syntax highlighting, snippets, autocomplete, hover docs, live"
-echo "diagnostics (cstar check) and a Run button."
+echo "The extension activates for .cst files and provides syntax highlighting,"
+echo "snippets, autocomplete, hover docs, live diagnostics (cstar check) and a"
+echo "Run button."
 if [[ -n "$ON_WINDOWS" ]]; then
     echo
     echo "On Windows, diagnostics and Run need the cstar CLI, which is Linux-only until"

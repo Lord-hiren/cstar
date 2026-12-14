@@ -1,7 +1,7 @@
 {
   "name": "cstar-lang",
   "displayName": "cstar Language",
-  "description": "Syntax highlighting, snippets, autocomplete, and live error diagnostics for the cstar programming language (.cst; legacy .pen / .pent until v0.4)",
+  "description": "Syntax highlighting, snippets, autocomplete, and live error diagnostics for the cstar programming language (.cst)",
   "version": "0.3.0",
   "publisher": "cstar-lang",
   "license": "MIT",
@@ -36,9 +36,7 @@
           "cstar"
         ],
         "extensions": [
-          ".cst",
-          ".pen",
-          ".pent"
+          ".cst"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -107,7 +105,7 @@
           "type": "string",
           "default": "cstar",
           "scope": "machine",
-          "description": "Path to the cstar CLI used for live diagnostics and Run. The default 'cstar' searches PATH, ~/.local/bin, and common install locations, then falls back to the legacy 'pentest' command."
+          "description": "Path to the cstar CLI used for live diagnostics and Run. The default 'cstar' searches PATH, ~/.local/bin, and common install locations."
         },
         "cstar.diagnostics": {
           "type": "boolean",
@@ -121,28 +119,6 @@
           "minimum": 0,
           "scope": "resource",
           "description": "Milliseconds to wait after typing before re-checking the document."
-        },
-        "pentest.executable": {
-          "type": "string",
-          "default": "cstar",
-          "scope": "machine",
-          "deprecationMessage": "Renamed to 'cstar.executable' (still read until v0.4 when cstar.executable is not set).",
-          "description": "Legacy name of cstar.executable."
-        },
-        "pentest.diagnostics": {
-          "type": "boolean",
-          "default": true,
-          "scope": "resource",
-          "deprecationMessage": "Renamed to 'cstar.diagnostics' (still read until v0.4 when cstar.diagnostics is not set).",
-          "description": "Legacy name of cstar.diagnostics."
-        },
-        "pentest.diagnosticsDelay": {
-          "type": "number",
-          "default": 400,
-          "minimum": 0,
-          "scope": "resource",
-          "deprecationMessage": "Renamed to 'cstar.diagnosticsDelay' (still read until v0.4 when cstar.diagnosticsDelay is not set).",
-          "description": "Legacy name of cstar.diagnosticsDelay."
         }
       }
     }

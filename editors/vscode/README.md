@@ -1,8 +1,7 @@
 # cstar Language — VSCode extension
 
 Syntax highlighting, Tab-selectable autocomplete, snippets, and live error
-squiggles for cstar source files (`.cst`; the legacy `.pen` / `.pent` are
-still recognised until v0.4).
+squiggles for cstar source files (`.cst`).
 
 ## Features
 
@@ -65,11 +64,10 @@ code 0 means every check passed (currently 1363).
 | `cstar.diagnostics` | `true` | Toggle live error squiggles |
 | `cstar.diagnosticsDelay` | `400` | Debounce in ms before re-checking |
 
-The pre-rename settings `pentest.executable`, `pentest.diagnostics` and
-`pentest.diagnosticsDelay` still work until v0.4 and show as deprecated: each
-is used only when the matching `cstar.*` setting is not set. Keybindings that
-use the old command ids `pentest.run` and `pentest.toggleLineComment` keep
-working too.
+The pre-rename Pentest names were removed in cstar 0.4: the `pentest.*`
+settings and command ids are no longer read, and `.pen` / `.pent` files are no
+longer associated with cstar. Rename such settings and keybindings to `cstar.*`
+and such files to `.cst`.
 
 ### Finding the CLI
 
@@ -79,9 +77,7 @@ up as:
 
 1. a path given in `cstar.executable` (if it contains `/`), used as-is;
 2. otherwise that name on `PATH`, then `~/.local/bin/<name>`, then a hard-coded
-   `~/Projects/Pentest/build/<name>` developer fallback;
-3. while `cstar.executable` is left at its default, the same three places for
-   the legacy `pentest` name.
+   `~/Projects/Pentest/build/<name>` developer fallback.
 
 If none is found, a warning is shown once ("cstar CLI not found — live error
 diagnostics are disabled") and highlighting, completion, hover and snippets

@@ -120,7 +120,7 @@ const KEYWORD_DOCS = {
   'is': 'Object-identity operator (Stage 2C): `a is b` / `a is not b` at comparison precedence. True iff the same heap object (instances, lists, …), shared storage for text/bytes, or equal non-heap values (`1 is 1` → True, `1 is 1.0` → False, `None is None` → True). Never a runtime error; never constant-folded.',
   '->': 'Retired — `->` is **not an operator** in v0.3. It spelled the call in pre-0.3 releases (and, before that, the `for` binder), but calls are now written `f(args)`, zero-argument calls `f()`, and declarations `name(args):` or `name():`.\n\n```cstar\nprint("hi")\nf(x, y)\np.step(i)\n```\nThe parser rejects it with \'->\' is not an operator; call with \'f(args)\'`.',
   'in': 'Membership / loop-binding operator. Membership — usable in `if`/`while` headers and mid-expression, returning `Bool` (a string target tests byte-substring containment):\n\n```cstar\nif x in range(5):\n    print("in range"\n)```\n\nBinding form in a `for` header:\n\n```cstar\nfor item in collection:\n    print(item\n)```\n',
-  'import': 'Module import (Stage 2D): `import m` / `import m as x`. `m` may be dotted (`import lib.toolkit`). Imports resolve relative to the importing file, then the current working directory, then each `$CSTAR_PATH` entry (then the legacy `$PENTEST_PATH`) — and are top-level only. Binding the last dotted component as the module name.\n\n```cstar\nimport lib.toolkit\nimport lib.toolkit as tk\n```',
+  'import': 'Module import (Stage 2D): `import m` / `import m as x`. `m` may be dotted (`import lib.toolkit`). Imports resolve relative to the importing file, then the current working directory, then each `$CSTAR_PATH` entry — and are top-level only. Binding the last dotted component as the module name.\n\n```cstar\nimport lib.toolkit\nimport lib.toolkit as tk\n```',
   'from': 'Selective module import (Stage 2D): `from m import a` / `from m import a as b` / `from m import a, b as c`. Imported names bind exactly like local declarations. Top-level only.\n\n```cstar\nfrom lib.ports import probe\nfrom AI import jev\n```',
 };
 
@@ -609,7 +609,7 @@ function isMethodAccess(linePrefix) {
 }
 
 // ---------------------------------------------------------------------------
-// Run (TODO.txt: working Run button for .pen)
+// Run (TODO.txt: working Run button)
 // ---------------------------------------------------------------------------
 
 // Lazily created and reused across runs so history and scrollback live in
@@ -623,32 +623,15 @@ function ensureRunTerminal() {
   return runTerminal;
 }
 
-// Settings live under `cstar.*`. The legacy `pentest.*` keys (kept until
-// v0.4) are still honoured for any key the user has not set under cstar.
-function settingIsSet(info) {
-  return !!info && [
-    'globalValue', 'workspaceValue', 'workspaceFolderValue',
-    'globalLanguageValue', 'workspaceLanguageValue',
-    'workspaceFolderLanguageValue',
-  ].some((k) => info[k] !== undefined);
-}
-
+// Settings live under `cstar.*` (the pre-rename Pentest keys were removed in
+// cstar 0.4).
 function setting(key, def, scope) {
-  const cfg = vscode.workspace.getConfiguration('cstar', scope);
-  if (typeof cfg.inspect !== 'function') return cfg.get(key, def);
-  if (settingIsSet(cfg.inspect(key))) return cfg.get(key, def);
-  const legacy = vscode.workspace.getConfiguration('pentest', scope);
-  if (typeof legacy.inspect === 'function' && settingIsSet(legacy.inspect(key))) {
-    return legacy.get(key, def);
-  }
-  return def;
+  return vscode.workspace.getConfiguration('cstar', scope).get(key, def);
 }
 
-// The configured CLI name (default `cstar`), plus the legacy `pentest`
-// command as a fallback when the default is in use.
+// The configured CLI name (default `cstar`).
 function cliNames() {
-  const exe = (setting('executable', 'cstar') || 'cstar').trim();
-  return exe === 'cstar' ? ['cstar', 'pentest'] : [exe];
+  return [(setting('executable', 'cstar') || 'cstar').trim()];
 }
 
 // Where a bare CLI name is looked for: PATH, ~/.local/bin, and the
@@ -707,7 +690,7 @@ async function runActiveFile(resource) {
   }
   if (doc.languageId !== 'cstar') {
     vscode.window.showInformationMessage(
-      'cstar: Run File works on .cst documents (and legacy .pen/.pent).'
+      'cstar: Run File works on .cst documents.'
     );
     return;
   }
@@ -774,16 +757,12 @@ function activate(context) {
     )
   );
 
-  // `cstar.*` commands, plus the legacy `pentest.*` ids as aliases (until
-  // v0.4) so existing keybindings keep working.
-  for (const prefix of ['cstar', 'pentest']) {
-    context.subscriptions.push(
-      vscode.commands.registerCommand(prefix + '.toggleLineComment', toggleLineComment)
-    );
-    context.subscriptions.push(
-      vscode.commands.registerCommand(prefix + '.run', runActiveFile)
-    );
-  }
+  context.subscriptions.push(
+    vscode.commands.registerCommand('cstar.toggleLineComment', toggleLineComment)
+  );
+  context.subscriptions.push(
+    vscode.commands.registerCommand('cstar.run', runActiveFile)
+  );
 
   // A closed "cstar" terminal must not leave a dangling handle behind —
   // the next Run click then recreates it (ensureRunTerminal + the sendText
@@ -929,23 +908,18 @@ function importLines(text) {
 function resolveModule(spec, docDir) {
   const base = spec.replace(/\./g, '/');
   const dirs = [docDir];
-  // $CSTAR_PATH first, then the legacy $PENTEST_PATH (until v0.4).
-  for (const v of ['CSTAR_PATH', 'PENTEST_PATH']) {
-    if (!process.env[v]) continue;
-    for (const d of String(process.env[v]).split(':')) {
+  if (process.env.CSTAR_PATH) {
+    for (const d of String(process.env.CSTAR_PATH).split(':')) {
       if (d) dirs.push(d);
     }
   }
   dirs.push(process.cwd());
   for (const d of dirs) {
-    // `.cst` first; the legacy `.pen` / `.pent` spellings until v0.4.
-    for (const ext of ['.cst', '.pen', '.pent']) {
-      try {
-        const p = path.join(d, base + ext);
-        if (fs.existsSync(p)) return p;
-      } catch (e) {
-        /* ignore unreadable/unsafe path */
-      }
+    try {
+      const p = path.join(d, base + '.cst');
+      if (fs.existsSync(p)) return p;
+    } catch (e) {
+      /* ignore unreadable/unsafe path */
     }
   }
   return null;
@@ -1261,7 +1235,6 @@ function clearPending(doc) {
 function cliCandidates() {
   const names = cliNames();
   if (names[0].includes('/')) return [names[0]];
-  // cstar locations first, then the legacy `pentest` ones.
   const list = [].concat(...names.map(cliLocations));
   return list.filter((v, i) => list.indexOf(v) === i);
 }
@@ -1272,8 +1245,7 @@ function runCheck(doc) {
   const text = doc.getText();
   // The temp copy lives outside the project, so module imports must still
   // resolve as if the file were in its real folder. Run the check from the
-  // document's own directory and put that directory first on $CSTAR_PATH
-  // (and on the legacy $PENTEST_PATH, for an older pentest CLI).
+  // document's own directory and put that directory first on $CSTAR_PATH.
   const docDir = path.dirname(doc.uri.fsPath);
   const tmpFile = path.join(
     os.tmpdir(),
@@ -1310,9 +1282,6 @@ function runCheck(doc) {
         cwd: docDir,
         env: Object.assign({}, process.env, {
           CSTAR_PATH: [docDir, process.env.CSTAR_PATH]
-            .filter(Boolean)
-            .join(':'),
-          PENTEST_PATH: [docDir, process.env.PENTEST_PATH]
             .filter(Boolean)
             .join(':'),
         }),

@@ -1,7 +1,7 @@
 # Editor extension (VSCode)
 
 `editors/vscode/` is a dependency-free VSCode extension for cstar source files
-(`.cst`, plus the legacy `.pen` / `.pent` until v0.4). Users read its
+(`.cst`). Users read its
 [own README](../../editors/vscode/README.md) (features, settings, install).
 This page is for people changing it.
 
@@ -16,7 +16,7 @@ executes code except through the explicit **Run** command.
 
 | File | Role | Size |
 |---|---|---|
-| `package.json` | manifest: id `cstar-lang.cstar-lang`, language id `cstar` for `.cst`/`.pen`/`.pent`, the `cstar.run` command and menus, settings (`cstar.executable`, `cstar.diagnostics`, `cstar.diagnosticsDelay`, plus the deprecated `pentest.*` three), editor defaults for `[cstar]` (4-space indent, tab completion) | version `0.3.0` |
+| `package.json` | manifest: id `cstar-lang.cstar-lang`, language id `cstar` for `.cst`, the `cstar.run` command and menus, settings (`cstar.executable`, `cstar.diagnostics`, `cstar.diagnosticsDelay`), editor defaults for `[cstar]` (4-space indent, tab completion) | version `0.3.0` |
 | `src/extension.js` | activation, completion, hover, diagnostics runner, Run terminal, comment toggle | ~1,500 lines |
 | `syntaxes/cstar.tmLanguage.json` | the TextMate grammar (`source.cstar`; every scope ends in `.cstar`) | ~200 lines |
 | `snippets/cstar.json` | snippets | 27 prefixes |
@@ -63,17 +63,13 @@ For each language change, check the matching extension surface:
 The smoke test asserts on these lists, so a forgotten update usually fails a
 check rather than going unnoticed.
 
-## Settings and the legacy names
+## Settings
 
-Settings are read through one helper, `setting(key, default)`: a `cstar.*`
-setting wins when the user has set it (at any level, checked with
-`inspect()`); otherwise the matching legacy `pentest.*` setting is used if
-set; otherwise the default. The `pentest.*` settings stay in `package.json`
-with a `deprecationMessage`, and the commands are registered under both
-prefixes (`cstar.run` / `pentest.run`, `cstar.toggleLineComment` /
-`pentest.toggleLineComment`), so existing settings and keybindings keep
-working. All legacy names go away in v0.4, together with the `.pen` / `.pent`
-associations.
+Settings are read through one helper, `setting(key, default)`, which reads the
+`cstar.*` section. The commands are `cstar.run` and `cstar.toggleLineComment`.
+The pre-rename names (the `pentest.*` settings and command ids, the `.pen` /
+`.pent` associations, the `pentest` CLI fallback and `PENTEST_PATH`) were
+removed in cstar 0.4; the smoke test checks that they stay gone.
 
 ## How diagnostics work
 
@@ -81,16 +77,13 @@ The extension runs `cstar check <file>` when a document is opened, after edits
 (debounced by `cstar.diagnosticsDelay`, default 400 ms), and immediately on
 save, then parses stderr lines of the form `file:line:col: error: message` into
 VSCode diagnostics. The check runs on a temporary `cstar-check-….cst` copy, with
-the file's folder added to `CSTAR_PATH` (and to `PENTEST_PATH`, for older CLIs)
-so its imports still resolve.
+the file's folder added to `CSTAR_PATH` so its imports still resolve.
 
 The CLI is located as follows: if `cstar.executable` contains a `/` it is used
 as-is; otherwise the candidates are tried in order — the bare name on `PATH`,
 `~/.local/bin/<name>`, and a **hard-coded** `~/Projects/Pentest/build/<name>`
 (a developer-machine convenience; clone elsewhere and set
-`cstar.executable`, or symlink into `~/.local/bin`). While the setting is at
-its default, the same three places are then tried for the legacy `pentest`
-name. If none works the user is warned once and highlighting, snippets and
+`cstar.executable`, or symlink into `~/.local/bin`). If none works the user is warned once and highlighting, snippets and
 completion keep working.
 
 The toolchain is Linux-only until v0.4, so on Windows that warning is the
