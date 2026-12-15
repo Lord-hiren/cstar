@@ -171,7 +171,7 @@ Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
 ## On Windows
 
 `cstar.exe` runs natively on Windows since `0.4.0-preview.1`: install it with
-the setup program or the zip ([Installing guide](../../Installing%20guide.md)),
+the setup program or the zip ([INSTALL.md](../../INSTALL.md)),
 or [build it](../development/building-and-testing.md#building-cstarexe-for-windows).
 Every command works as on Linux, and every test program gives the same output.
 The Windows SDK folder carries its own compiler: llvm-mingw's clang in

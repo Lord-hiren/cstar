@@ -4,7 +4,7 @@ From a fresh checkout to a compiled native executable in a few steps.
 
 > **Only want to use cstar?** Install a ready-made package instead: a Windows
 > setup program or zip, a Linux `.deb` or `.tar.gz`
-> ([Installing guide](../../Installing%20guide.md)). This page builds cstar from
+> ([INSTALL.md](../../INSTALL.md)). This page builds cstar from
 > source.
 
 ## Requirements

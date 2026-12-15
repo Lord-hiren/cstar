@@ -1,51 +1,59 @@
 # Installing cstar
 
-How to install cstar `0.4.0-preview.1` on Windows and Linux.
+How to install cstar `0.4.0` on Windows and Linux.
 
 | Platform | How |
 |---|---|
-| **Windows** 10/11 x64 | the [setup program](#windows-setup-program) (recommended) or the [zip](#windows-zip-no-install). Nothing else to install: cstar brings its own C compiler |
+| **Windows** 10/11 x64 | the [setup program](#windows-setup-program) (recommended), [winget](#windows-winget) once cstar is accepted there, or the [zip](#windows-zip-no-install). Nothing else to install: cstar brings its own C compiler |
 | **Linux** x86_64, Ubuntu or Debian | the [`.deb` package](#linux-deb-package) |
 | **Linux** x86_64, other distributions | the [`.tar.gz`](#linux-targz) with its install script |
 | Any (for development) | [build from source](#building-from-source) |
 | macOS | not supported |
 
-> **This is a preview.** `0.4.0-preview.1` is the first version that runs
-> natively on Windows. The preview files are not signed, so Windows warns
-> before running the setup program (see below). From `0.4.0` the setup is
-> signed through SignPath Foundation once its signing is set up.
+> **cstar 0.4.0 is the first release that runs natively on Windows.** Its
+> Windows files are **not signed** yet, so Windows warns before running the
+> setup program ([see below](#windows-setup-program)). Signing through
+> SignPath Foundation is prepared ([code signing policy](README.md#code-signing-policy));
+> releases after it is set up will be signed.
 
 ## The files
 
 | File | For |
 |---|---|
-| `cstar-0.4.0-preview.1-windows-x64-setup.exe` | Windows: installs cstar for your account |
-| `cstar-0.4.0-preview.1-windows-x64.zip` | Windows: the same files, without installing |
-| `cstar_0.4.0~preview.1_amd64.deb` | Ubuntu 22.04+, Debian 12+ |
-| `cstar-0.4.0-preview.1-linux-x86_64.tar.gz` | other x86-64 Linux with glibc 2.34 or newer |
+| `cstar-0.4.0-windows-x64-setup.exe` | Windows: installs cstar for your account |
+| `cstar-0.4.0-windows-x64.zip` | Windows: the same files, without installing |
+| `cstar_0.4.0_amd64.deb` | Ubuntu 22.04+, Debian 12+ |
+| `cstar-0.4.0-linux-x86_64.tar.gz` | other x86-64 Linux with glibc 2.34 or newer |
 | `SHA256SUMS` | the checksums of the four files |
+| `cstar-0.4.0-winget-manifests.zip` | the winget manifests (for winget maintainers; not needed to install) |
 
-Get them from the project's
-[Releases page](https://github.com/Lord-hiren/cstar/releases), or from whoever
-shared them with you. To check that a download is intact, compare its checksum
-with the line in `SHA256SUMS`:
+Get them from the [cstar 0.4.0 release](https://github.com/Lord-hiren/cstar/releases/tag/v0.4.0)
+on GitHub. Every file there was built by the project's CI from the tagged
+source and install-tested on clean Windows and Linux systems before it was
+published.
+
+**Check your download.** Its SHA-256 checksum must equal the line for it in
+`SHA256SUMS`. On Windows (PowerShell), compare the printed hash by eye:
 
 ```powershell
-Get-FileHash cstar-0.4.0-preview.1-windows-x64-setup.exe   # Windows (PowerShell)
+Get-FileHash cstar-0.4.0-windows-x64-setup.exe
+Get-Content SHA256SUMS
 ```
 
+On Linux, with `SHA256SUMS` in the same folder as the download:
+
 ```bash
-sha256sum -c --ignore-missing SHA256SUMS                    # Linux
+sha256sum -c --ignore-missing SHA256SUMS   # prints "<file>: OK"
 ```
 
 ---
 
 ## Windows: setup program
 
-1. **Run `cstar-0.4.0-preview.1-windows-x64-setup.exe`.**
+1. **Run `cstar-0.4.0-windows-x64-setup.exe`.**
    - If Windows shows **"Windows protected your PC"**, click **More info**,
-     then **Run anyway**. The preview is not signed, so SmartScreen does not
-     know it yet.
+     then **Run anyway**. cstar 0.4.0 is not signed, so SmartScreen does not
+     know its publisher. Check the download first (above).
    - No administrator rights are needed. cstar is installed for your account
      only, by default in `%LOCALAPPDATA%\Programs\cstar`.
    - Keep **Add cstar to PATH** ticked, so you can type `cstar` in any terminal.
@@ -56,7 +64,7 @@ sha256sum -c --ignore-missing SHA256SUMS                    # Linux
    cstar --version
    ```
 
-   It prints `cstar 0.4.0-preview.1`.
+   It prints `cstar 0.4.0`.
 3. **Run your first program.** Create `hello.cst` in an editor (VS Code,
    Notepad), or from the terminal:
 
@@ -99,16 +107,28 @@ removes it first if it was installed in another folder. Close programs that use
 cstar first: while `cstar.exe` or its compiler is running, the setup asks you
 to close them and retry (a silent install exits with code 3 instead).
 
-Once cstar 0.4.0 is published to winget, `winget install cstar.cstar` installs it
-and `winget upgrade cstar.cstar` updates it. Until then, use the setup program.
+## Windows: winget
+
+cstar's winget package is `cstar.cstar`. It installs the same setup program,
+for your account only:
+
+```bat
+winget install cstar.cstar
+winget upgrade cstar.cstar
+winget uninstall cstar.cstar
+```
+
+winget lists a package only after it has been accepted into
+[winget-pkgs](https://github.com/microsoft/winget-pkgs). If `winget install`
+says no package was found, use the setup program above.
 
 ## Windows: zip (no install)
 
-Unzip `cstar-0.4.0-preview.1-windows-x64.zip` anywhere and run
+Unzip `cstar-0.4.0-windows-x64.zip` anywhere and run
 `bin\cstar.exe` from the unzipped folder:
 
 ```bat
-cstar-0.4.0-preview.1-windows-x64\bin\cstar.exe run hello.cst
+cstar-0.4.0-windows-x64\bin\cstar.exe run hello.cst
 ```
 
 To type just `cstar`, add that `bin` folder to your PATH yourself. The folder
@@ -123,8 +143,8 @@ cache).
 For Ubuntu 22.04 or newer and Debian 12 or newer, on x86-64:
 
 ```bash
-sudo apt install ./cstar_0.4.0~preview.1_amd64.deb
-cstar --version          # cstar 0.4.0-preview.1
+sudo apt install ./cstar_0.4.0_amd64.deb
+cstar --version          # cstar 0.4.0
 ```
 
 The `./` matters: it tells apt to install the file instead of looking for a
@@ -159,8 +179,8 @@ First install cstar's two requirements: clang, and the libcurl headers.
 Then:
 
 ```bash
-tar -xzf cstar-0.4.0-preview.1-linux-x86_64.tar.gz
-cd cstar-0.4.0-preview.1-linux-x86_64
+tar -xzf cstar-0.4.0-linux-x86_64.tar.gz
+cd cstar-0.4.0-linux-x86_64
 ./install.sh                     # into ~/.local/bin (no sudo)
 ```
 
@@ -236,7 +256,7 @@ Then, in VS Code, run **Developer: Reload Window** (Ctrl+Shift+P).
 
 | Problem | Fix |
 |---|---|
-| "Windows protected your PC" when starting the setup | Click **More info** → **Run anyway**. The preview is not signed yet |
+| "Windows protected your PC" when starting the setup | Click **More info** → **Run anyway**. cstar 0.4.0 is not signed yet; check the download against `SHA256SUMS` first |
 | `'cstar' is not recognized` (Windows) | Open a **new** terminal after installing. Or run `%LOCALAPPDATA%\Programs\cstar\bin\cstar.exe` directly |
 | `error: source file is UTF-16; save it as UTF-8` | The file was written by PowerShell's `>` or `Out-File`. Save it as UTF-8 (see [above](#windows-setup-program)) |
 | `error: unexpected character` at line 1, column 1, in `0.4.0-preview.1` | The file is UTF-16 or starts with a byte-order mark. Save it as UTF-8 without one |

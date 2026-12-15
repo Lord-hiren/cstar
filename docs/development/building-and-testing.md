@@ -232,7 +232,7 @@ private to the run, under `build-win/test-run/`.
 ## Building the packages
 
 `make dist` writes the files people install (the
-[Installing guide](../../Installing%20guide.md) says how) to `dist/`, which is
+[INSTALL.md](../../INSTALL.md) says how) to `dist/`, which is
 git-ignored. Every name comes from the version string in `src/main.cpp`:
 
 | File | Made by | What it holds |

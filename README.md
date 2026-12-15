@@ -18,7 +18,7 @@ builtins; Windows uses its own WinHTTP).
 > program's arguments and environment.
 > **New in `0.4.0-preview.1`:** native Windows support with its own C compiler,
 > and ready-made packages: a Windows setup program and zip, a Linux `.deb` and
-> `.tar.gz` ([Installing guide](Installing%20guide.md)).
+> `.tar.gz` ([INSTALL.md](INSTALL.md)).
 > **New in `0.3.0`:** the cstar name (`cstar`, `.cst`), multi-file programs —
 > `import`/`from` with selective loading ([guide](docs/guide/modules.md), SPEC
 > §14) — the HTTP client and SIMD vector builtins, and the `()` call-syntax
@@ -31,7 +31,7 @@ builtins; Windows uses its own WinHTTP).
 ## Quick start
 
 **To install a ready-made build** (a Windows setup program or zip, a Linux
-`.deb` or `.tar.gz`), see **[Installing guide.md](Installing%20guide.md)**.
+`.deb` or `.tar.gz`), see **[INSTALL.md](INSTALL.md)**.
 
 To build from source: Linux x86_64, `clang`/`clang++` (developed with clang 21;
 14+ is the stated minimum), GNU `make` and the libcurl dev headers. More detail
@@ -186,7 +186,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 
 | | |
 |---|---|
-| [Install](Installing%20guide.md) | the Windows and Linux packages, building from source, the editor extension, updating |
+| [Install](INSTALL.md) | the Windows and Linux packages, building from source, the editor extension, updating |
 | [Getting started](docs/guide/getting-started.md) | install, first program, where files go |
 | [Language tour](docs/guide/language-tour.md) | the language, with executed examples |
 | [Modules and imports](docs/guide/modules.md) | multi-file programs, selective loading, zero runtime cost |

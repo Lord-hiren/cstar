@@ -54,6 +54,10 @@ the Unreleased section use the names of their time. For the narrative see
   `cstar.exe` or its compiler is running from the install folder, the setup
   changes nothing: it offers Retry/Cancel, or exits with code 3 when silent.
   Before, the old version's files could stay behind next to the new ones.
+- **`Installing guide.md` is now [INSTALL.md](INSTALL.md)**, rewritten for
+  the release: where the files come from and how to check them against
+  `SHA256SUMS`, the setup, winget (`cstar.cstar`), the zip, the `.deb` and the
+  `.tar.gz`, upgrading and uninstalling.
 
 ### Fixed
 - **The VS Code extension works on Windows without settings.**
@@ -118,7 +122,7 @@ compiler, and comes as files you can install on Windows and Linux. Highlights:
 - **Linux:** a `.deb` package and a `.tar.gz` with an install script.
 - **Not yet:** signed installers, winget and the removal of the legacy
   `pentest` names come with 0.4.0. See the
-  [Installing guide](Installing%20guide.md) for what works in the preview.
+  [Installing guide](INSTALL.md) for what works in the preview.
 
 ### Added
 - **Packages you can install** (`make dist`). The setup program, the zip,
@@ -138,7 +142,7 @@ compiler, and comes as files you can install on Windows and Linux. Highlights:
 
   Each was tested by installing it, running programs and uninstalling it. See
   [building the packages](docs/development/building-and-testing.md#building-the-packages)
-  and the [Installing guide](Installing%20guide.md).
+  and the [Installing guide](INSTALL.md).
 - **A self-contained Windows SDK folder with its own compiler.** `make sdk`
   builds `build-win/sdk/`, holding `bin\cstar.exe` and `toolchain\`. The
   toolchain is llvm-mingw's clang, trimmed to x86-64 C: 300 MB, or 74 MB zipped,
@@ -217,7 +221,7 @@ compiler, and comes as files you can install on Windows and Linux. Highlights:
   test programs give byte-identical output.
 
 ### Documentation
-- New [Installing guide.md](Installing%20guide.md), rewritten for the preview
+- New [Installing guide.md](INSTALL.md), rewritten for the preview
   packages:
   - each download, with its requirements, updating and uninstalling;
   - the SmartScreen warning;
