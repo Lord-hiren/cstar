@@ -1,7 +1,7 @@
-; tools/dist/windows/cstar.nsi — the cstar setup program for Windows (preview).
+; tools/dist/windows/cstar.nsi — the cstar setup program for Windows.
 ;
 ; Built in WSL by `make dist-windows` (makensis -WX), which defines:
-;   VERSION     the version string, e.g. 0.4.0-preview.1
+;   VERSION     the version string, e.g. 0.4.0
 ;   VI_VERSION  its numeric X.X.X.X form for the file properties, e.g. 0.4.0.0
 ;   SDK         the folder to install: build-win/sdk (make sdk)
 ;   PATHEDIT    build-win/pathedit.exe (tools/dist/windows/pathedit.c)
@@ -60,7 +60,7 @@ VIAddVersionKey "CompanyName" "cstar project"
 VIAddVersionKey "LegalCopyright" "MIT License"
 
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "This installs cstar ${VERSION}, a preview of the Windows SDK: the cstar command and the C compiler it uses.$\r$\n$\r$\nNothing else needs to be installed, and no administrator rights are needed: cstar is installed for your account only."
+!define MUI_WELCOMEPAGE_TEXT "This installs cstar ${VERSION} for Windows: the cstar command and the C compiler it uses.$\r$\n$\r$\nNothing else needs to be installed, and no administrator rights are needed: cstar is installed for your account only."
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_TEXT "cstar ${VERSION} is installed.$\r$\n$\r$\nOpen a new terminal (Command Prompt or PowerShell) and run:$\r$\n$\r$\n    cstar --version$\r$\n    cstar run hello.cst$\r$\n$\r$\nThe first program compiles cstar's runtime for your CPU, which takes a second or two."
 !define MUI_FINISHPAGE_LINK "Documentation: ${REPO_URL}"

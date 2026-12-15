@@ -94,7 +94,7 @@ Description: Python-like language compiled to native code through C
  The cstar command translates a .cst program into one C file, compiles it with
  clang and runs it (cstar run), or writes a native executable (cstar build).
  .
- This is cstar $version, a preview of version ${version%%-*}.
+ This is cstar $version.
 EOF
 chmod 644 "$p/DEBIAN/control"
 dpkg-deb --root-owner-group -Zxz --build "$p" "$out/$deb" > /dev/null

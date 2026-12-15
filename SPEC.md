@@ -1,4 +1,4 @@
-# cstar Language Specification (version 0.4.0-preview.1)
+# cstar Language Specification (version 0.4.0)
 
 > **Where this fits.** This is the normative language specification. For a
 > gentle introduction start with the [language tour](docs/guide/language-tour.md);
@@ -10,13 +10,13 @@
 
 **Normative status:** This document specifies the cstar language (called
 Pentest before v0.3; the legacy Pentest names were removed in 0.4.0) as of
-version `0.4.0-preview.1` (`cstar --version` prints
-`cstar 0.4.0-preview.1`): Milestone 2 Stages 2A + 2B + 2C, the `0.2.1`
+version `0.4.0` (`cstar --version` prints
+`cstar 0.4.0`): Milestone 2 Stages 2A + 2B + 2C, the `0.2.1`
 performance push and cross-scope variable access; new in `0.3.0`, the
 Stage 2D modules/imports work (§14), the network and SIMD vector builtins
 (§5.11.8, §5.11.9) and the v0.3 surface-syntax overhaul (`()` calls, `in`
 membership/binding, `name():`/`name(params):` declarations, `main:`); and,
-new in the `0.4.0` previews, the native Windows toolchain (§10). It is derived from
+new in `0.4.0`, the native Windows toolchain (§10). It is derived from
 [docs/contracts/m2c-semantics.md](docs/contracts/m2c-semantics.md) (the Stage 2C contract),
 [docs/contracts/m2b-semantics.md](docs/contracts/m2b-semantics.md) (the Stage 2B contract),
 [docs/contracts/m2a-semantics.md](docs/contracts/m2a-semantics.md) (the Stage 2A contract),
@@ -2352,7 +2352,7 @@ cstar run [<file.cst> [args...]]        # compile (cached) + exec, pass [args] t
 cstar build [<file.cst>] [-o out]       # native executable, default: ./<base>
 cstar check [<file.cst>]                # parse + semantic only; silent on success
 cstar --help | -h
-cstar --version | -v                    # prints: cstar 0.4.0-preview.1
+cstar --version | -v                    # prints: cstar 0.4.0
 ```
 
 - `cstar <file.cst>` with no subcommand is shorthand for `run`. Bare `cstar`
@@ -2413,8 +2413,8 @@ cstar --version | -v                    # prints: cstar 0.4.0-preview.1
   the program reads them with `args()` (§5.11.10), which leaves out
   `argv[0]`. A program made by `build` gets the arguments it is started
   with in the same way.
-- Linux x86_64 and Windows x64 (Windows since the `0.4.0` previews).
-- **On Windows** (`cstar.exe`; since the `0.4.0` previews — everything above applies;
+- Linux x86_64 and Windows x64 (Windows since `0.4.0`).
+- **On Windows** (`cstar.exe`; since `0.4.0` — everything above applies;
   the Windows SDK bundles its compiler — llvm-mingw's clang, trimmed to
   x86-64 C — in `toolchain\`, so `run` and `build` need nothing on `PATH`; a
   `cstar.exe` outside the SDK layout needs an llvm-mingw `clang` on `PATH`):
@@ -2699,7 +2699,7 @@ cannot change results, and how it is validated. In brief:
   and code generation, so their bodies cost nothing at compile time or
   run time (§14.4).
 
-## 12. Known limitations (as of `0.4.0-preview.1`)
+## 12. Known limitations (as of `0.4.0`)
 
 - **The collector is non-moving, mark & sweep, with no finalizers or weak
   references.** Reclamation timing is observable only through `collect()`
@@ -2713,8 +2713,8 @@ cannot change results, and how it is validated. In brief:
   guaranteed catch; a controlled runtime failure is acceptable (§7.1).
 - **Mutating a collection during its own iteration is undefined** (no
   error is guaranteed, §5.8).
-- **Linux x86_64 and Windows x64 only** (Windows since the `0.4.0`
-  previews, §10). No other host/target is supported or tested.
+- **Linux x86_64 and Windows x64 only** (Windows since `0.4.0`,
+  §10). No other host/target is supported or tested.
 - **File I/O and HTTP only.** File I/O exists only through `open()` and
   the file methods (§5.11.3); network I/O is limited to the HTTP client
   builtins (§5.11.8); the program's arguments and environment are

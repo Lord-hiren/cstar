@@ -1,5 +1,5 @@
-cstar for Linux (preview)
-=========================
+cstar for Linux
+===============
 
 cstar @VERSION@ for x86-64 Linux with glibc @GLIBC@ or newer (see your
 version with: ldd --version).

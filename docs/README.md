@@ -2,7 +2,7 @@
 
 cstar is a Python-like language for security tooling that compiles to native
 Linux and Windows executables (through C). This is the map of everything
-written about it. Current version: **0.4.0-preview.1** (`cstar --version`).
+written about it. Current version: **0.4.0** (`cstar --version`).
 
 ## Start here
 

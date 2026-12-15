@@ -9,6 +9,34 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-15
+
+cstar runs natively on Windows as well as Linux, and installs from ready-made
+packages. This is the first published 0.4 release: it includes everything in
+[0.4.0-preview.1](#040-preview1--2026-11-26) below (never published on its
+own), plus the changes in this section. Highlights since 0.3.0:
+
+- **Windows x64, natively:** `cstar.exe` with its own bundled C compiler
+  (llvm-mingw's clang), a per-user setup program (no administrator rights;
+  adds cstar to PATH and removes it again cleanly) and a portable zip. Programs
+  behave byte for byte as on Linux; HTTP uses WinHTTP, so nothing extra is
+  installed.
+- **Linux packages:** a `.deb` for Ubuntu 22.04+ and Debian 12+, and a
+  `.tar.gz` with an install script for any x86-64 Linux with glibc 2.34+.
+- **Installing and upgrading:** [INSTALL.md](INSTALL.md); upgrades over an
+  older version are tested on both systems; winget manifests (`cstar.cstar`).
+- **Language:** `args()` and `env()`; UTF-8 sources with a byte-order mark
+  are accepted, and UTF-16/UTF-32 sources get a clear error.
+- **Editor:** the VS Code extension finds the installed cstar by itself on
+  Windows, and its ▶ Run button works in PowerShell, Command Prompt and Git
+  Bash.
+- **Removed:** the legacy Pentest names (`pentest`, `.pen`/`.pent`,
+  `$PENTEST_PATH`, the editor's `pentest.*` settings).
+- **Built and tested by CI:** every push runs the suite on Linux and Windows
+  and install-tests the packages on clean systems; a release tag publishes
+  exactly those files. The Windows files of 0.4.0 are not signed yet
+  (SmartScreen warns); signing through SignPath Foundation is prepared.
+
 ### Added
 - **`args()` and `env(name[, default])`: programs can read their command-line
   arguments and environment variables** (SPEC §5.11.10).

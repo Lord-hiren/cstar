@@ -1,5 +1,5 @@
-cstar for Windows (preview)
-===========================
+cstar for Windows
+=================
 
 This folder is a complete cstar toolchain for Windows 10 and 11 (x64).
 Nothing else needs to be installed.

@@ -6,9 +6,9 @@ usage: release-notes.py <version> [CHANGELOG.md]
 The notes are the body of CHANGELOG.md's "## [<version>] ..." section (the
 heading itself left out), with links relative to the repository made absolute
 (pointing at the tag v<version>, as the release page is not in the
-repository), followed by a short "Install" footer. Exits 1 when the section is
-missing or empty. CI's release job runs it (.github/workflows/ci.yml); it uses
-only the standard library.
+repository; a bare #anchor points into CHANGELOG.md), followed by a short
+"Install" footer. Exits 1 when the section is missing or empty. CI's release
+job runs it (.github/workflows/ci.yml); it uses only the standard library.
 """
 
 import os
@@ -30,11 +30,13 @@ def section(text, version):
 
 
 def absolute_links(body, version):
-    """](path) -> ](https://github.com/.../blob/v<version>/path); URLs and anchors stay."""
+    """](path) -> ](https://github.com/.../blob/v<version>/path); #anchor -> CHANGELOG.md#anchor; URLs stay."""
     def fix(m):
         target = m.group(1)
-        if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target):
             return m.group(0)
+        if target.startswith("#"):  # an anchor in CHANGELOG.md itself
+            target = "CHANGELOG.md" + target
         return "](" + REPO + "/blob/v" + version + "/" + target.lstrip("./") + ")"
     return re.sub(r"\]\(([^)\s]+)\)", fix, body)
 

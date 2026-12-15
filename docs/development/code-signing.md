@@ -122,5 +122,6 @@ terms, forms and screens can change: check each step against
    it in SignPath, and `windows-install` expects "SignPath Foundation" with a
    Valid signature.
 
-Until then, every build is signed with the test certificate only. Windows
-treats such files as unsigned: SmartScreen warns, as it did for the preview.
+Until then, branch builds are signed with the test certificate only and
+releases are not signed at all (cstar 0.4.0). Windows trusts neither:
+SmartScreen warns before the setup runs.

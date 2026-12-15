@@ -69,7 +69,7 @@ recompiling the runtime (see [optimization §5](../performance/optimization.md#5
 Check it works:
 
 ```bash
-build/cstar --version     # cstar 0.4.0-preview.1
+build/cstar --version     # cstar 0.4.0
 ```
 
 Optionally put it on your `PATH` (the VSCode extension also looks in

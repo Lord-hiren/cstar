@@ -2,7 +2,7 @@
 
 Every feature of the language on one page: how to declare variables, declare
 and call functions, use collections, classes, exceptions, imports, and every
-builtin. It covers version `0.4.0-preview.1`, imports, HTTP builtins and SIMD
+builtin. It covers version `0.4.0`, imports, HTTP builtins and SIMD
 vectors included.
 
 > **Name.** The language was called Pentest before v0.3. The command is `cstar`

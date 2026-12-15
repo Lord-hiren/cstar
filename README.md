@@ -8,7 +8,7 @@ blocks, functions, collections, classes, exceptions, a `main:` block); the
 executable, so your tools run fast and ship as a single file with no
 interpreter to install.
 
-**Version `0.4.0-preview.1`** · Linux x86_64 and Windows x64 · toolchain in
+**Version `0.4.0`** · Linux x86_64 and Windows x64 · toolchain in
 C++17, runtime in C11 · one third-party library on Linux (libcurl, for the HTTP
 builtins; Windows uses its own WinHTTP).
 
@@ -16,9 +16,11 @@ builtins; Windows uses its own WinHTTP).
 > text/bytes, functions and closures, classes, exceptions, garbage collection,
 > cross-scope variable access and 80 builtins (43 Python-parity), including `args()` and `env()` for the
 > program's arguments and environment.
-> **New in `0.4.0-preview.1`:** native Windows support with its own C compiler,
-> and ready-made packages: a Windows setup program and zip, a Linux `.deb` and
-> `.tar.gz` ([INSTALL.md](INSTALL.md)).
+> **New in `0.4.0`:** native Windows support with its own C compiler,
+> and ready-made packages: a Windows setup program and zip (winget id
+> `cstar.cstar`), a Linux `.deb` and `.tar.gz` ([INSTALL.md](INSTALL.md));
+> `args()` and `env()`; source files saved by Windows tools (UTF-8 with a BOM)
+> are accepted.
 > **New in `0.3.0`:** the cstar name (`cstar`, `.cst`), multi-file programs —
 > `import`/`from` with selective loading ([guide](docs/guide/modules.md), SPEC
 > §14) — the HTTP client and SIMD vector builtins, and the `()` call-syntax
@@ -207,7 +209,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 | `cstar <file>` / `cstar run <file> [args…]` | compile (content-hash cached) and execute |
 | `cstar build <file> [-o out]` | emit a native executable (default `./<basename>`: the source name without its extension, in the current directory) |
 | `cstar check <file>` | parse + semantic analysis only, including every imported declaration (strict); silent on success |
-| `cstar --help`, `--version` | usage; prints `cstar 0.4.0-preview.1` |
+| `cstar --help`, `--version` | usage; prints `cstar 0.4.0` |
 
 Source files end in `.cst` (the old `.pen`/`.pent` were removed in 0.4: rename them). Exit codes: `0` success, `1` compile/runtime
 error, `2` usage error. Full reference: [CLI](docs/guide/cli.md).
