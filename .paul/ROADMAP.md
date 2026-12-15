@@ -23,7 +23,7 @@ unlocks the next:
 | # | Version | Name | Phases | Status |
 |---|---------|------|--------|--------|
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
-| 2 | v0.4 | Cross-platform SDK | 5–10 | 🚧 In Progress |
+| 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
 | 3 | v0.5 | Native Interop | 11–14 | 📋 Planned |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | 📋 Planned |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
@@ -34,8 +34,8 @@ unlocks the next:
 ## Current Milestone
 
 **v0.4 Cross-platform SDK** (v0.4.0)
-Status: 🚧 In Progress
-Phases: 5 of 6 complete
+Status: ✅ All phases complete — publishing v0.4.0 pending your push
+Phases: 6 of 6 complete
 
 **Goal:** Anyone can install cstar on Windows (or Linux) with one installer and run `cstar run hello.cst` — no
 WSL, no separately installed C compiler. Windows is the focus; Linux keeps working at every step.
@@ -54,7 +54,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
 | 8 | Program arguments and environment | 2/2 | ✅ Complete | 2026-12-08 |
 | 9 | Cross-platform tests and CI | 2/2 | ✅ Complete | 2026-12-13 |
-| 10 | Installers, legacy-name removal and the v0.4.0 release | 4/5 | In progress | - |
+| 10 | Installers, legacy-name removal and the v0.4.0 release | 5/5 | ✅ Complete | 2026-12-15 |
 
 ## Phase Details
 
@@ -181,7 +181,12 @@ winget submission.
 - [x] 10-02 (2026-12-14; CI and the VS Code check on Windows pending): the editor on Windows — Run in a PowerShell terminal, the extension finds the SDK by itself.
 - [x] 10-03 (2026-12-14; Windows checks and winget validate pending CI): release-grade installers — upgrades tested on both OSes, the setup refuses while cstar runs, winget manifests (NSIS kept, no MSI).
 - [x] 10-04 (2026-12-15; CI run pending a push, SignPath account "later"): code signing — two-round CI signing (exes, then the setup; sums and winget after), a test certificate until your SignPath project exists, the code-signing policy.
-- [ ] 10-05: release pipeline (CI attaches the tested packages to a GitHub Release), INSTALL.md, v0.4.0 — planned 2026-12-15 (tags unsigned until SignPath).
+- [x] 10-05 (2026-12-15; publish pending your push): release pipeline — a `v*` tag makes CI rebuild, test and publish the GitHub Release; tags unsigned until SignPath; INSTALL.md; cstar 0.4.0 committed (2c5a001) and tagged `v0.4.0` locally.
+
+**Result:** ✅ Complete 2026-12-15. The legacy names are gone, the editor works on Windows, the installers upgrade
+cleanly and have winget manifests, CI can sign and publishes releases from the files it tested. cstar 0.4.0 is
+committed and tagged; it is published when you push the branches, `main` and the tag. Open: the first CI run of
+10-01–10-05, SignPath, the VS Code check on Windows.
 
 ## Completed Milestones
 
@@ -285,4 +290,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-15 (10-01 to 10-04 complete; 10-05 next)*
+*Last updated: 2026-12-15 (Phase 10 complete; v0.4 code-complete, publish pending)*

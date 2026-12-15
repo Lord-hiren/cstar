@@ -17,19 +17,17 @@ phases = 6
 [phase]
 number = 10
 name = "Installers, legacy-name removal and the v0.4.0 release"
-status = "in_progress"
-plans_completed = 4
+status = "complete"
+plans_completed = 5
 
 [loop]
-position = "APPLY"
-plan = "10-05"
-plan_path = "phases/10-installers-release/10-05-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 25
+total_plans = 26
 total_phases = 36
-phases_completed = 9
-last_activity = "2026-12-15T14:30:00Z"
+phases_completed = 10
+last_activity = "2026-12-15T15:00:00Z"

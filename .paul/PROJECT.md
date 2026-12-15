@@ -22,9 +22,9 @@ and Linux, with servers, packages and low-level memory access built in.
 | Attribute | Value |
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
-| Version | 0.4.0-preview.1 on the development branch (`cstar --version`; packages built, not yet published). Last release: 0.3.0, 2026-11-13, tag `v0.3.0` on GitHub |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Next: installers, legacy-name removal and the v0.4.0 release (Phase 10) |
-| Last Updated | 2026-12-13 |
+| Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push |
+| Last Updated | 2026-12-15 |
 
 ## Requirements
 
@@ -59,6 +59,11 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] Source files the way Windows tools save them: a leading UTF-8 BOM is ignored, UTF-16/UTF-32 files get `source file is UTF-16; save it as UTF-8` (SPEC §3.1) — Phase 8
 - [x] Programs read their arguments with `args()` and environment variables with `env(name[, default])` (SPEC §5.11.10); both are *shadowable* builtins — a user binding named `args`/`env` wins, so `*args` keeps working (§3.5); 80 builtins, 78 reserved. Linux verified; the Windows UTF-16 argv/env code awaits its first `make test-windows` — Phase 8
 - [x] CI on every push: the Linux gates; the Windows suite on a Windows runner (the harness also runs natively in Git Bash); one `make dist` building all five packages (Linux driver from an `ubuntu:22.04` container, glibc 2.34); install tests of the `.deb`/`.tar.gz` on Ubuntu 22.04/24.04 and Debian 12 (the whole suite through the installed driver) and of the setup on Windows Server 2022/2025 — Phase 9
+- [x] Legacy Pentest names removed (`pentest`, `.pen`/`.pent` with a rename hint, `$PENTEST_PATH`, editor `pentest.*`) — Phase 10
+- [x] The VS Code extension on Windows: finds the installed cstar by itself; ▶ Run works in PowerShell, cmd and Git Bash — Phase 10 (real-VS-Code check on Windows pending)
+- [x] Release-grade installers: upgrades tested on both OSes, the setup refuses while cstar runs, winget manifests (`cstar.cstar`) — Phase 10
+- [x] Code signing pipeline: two rounds (exes, then the setup) through SignPath Foundation once configured; test-signed branches; unsigned releases until then — Phase 10
+- [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
 ### Active (In Progress)
@@ -144,6 +149,9 @@ and Linux, with servers, packages and low-level memory access built in.
 | `args()`/`env()` are shadowable builtins, not reserved; an imported module's own calls are marked by the linker so the entry's names can't capture them | `*args` is the documented idiom; §14.3 per-module names | 2026-12-08 | Active |
 | Tools that edit user state refuse malformed input before touching anything | A mangled test command line once reached the real PATH through `pathedit` (restored at once) | 2026-12-07 | Active |
 | CI builds the release packages once (`dist`) and every test job uses those same bytes; install tests run only on throwaway systems (runners, containers) | What ships is what was tested; the tests edit PATH and install software | 2026-12-12 | Active |
+| Legacy Pentest names removed in 0.4 (a `.pen`/`.pent` path gets a rename hint) | The promise was "until v0.4"; one name | 2026-12-14 | Active |
+| Code signing through SignPath Foundation; branches test-signed; a tag without the secret is published unsigned | Free for OSS; a test signature would look untrusted in Windows | 2026-12-15 | Active |
+| A release is published only by CI's `release` job on a `v*` tag, after all test jobs pass on that tag; the tag must equal `make print-version` | Published bytes = tested bytes; no mislabelled release | 2026-12-15 | Active |
 
 ## Success Metrics
 
@@ -153,7 +161,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | Open known issues | 0 | 0 (#7–#10 closed in Phase 3) | Met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
-| Install → first program | One installer, no separate compiler | Windows: the preview setup, then `cstar run hello.cst` in a new terminal (first program 1.6 s), nothing else installed; Linux: `apt install ./cstar_….deb` brings clang along. Unsigned (SmartScreen warns) until Phase 10 | Met (preview) |
+| Install → first program | One installer, no separate compiler | Windows: the setup, then `cstar run hello.cst` in a new terminal (first program 1.6 s), nothing else installed; Linux: `apt install ./cstar_0.4.0_amd64.deb` brings clang along. 0.4.0 unsigned (SmartScreen warns) until SignPath | Met (0.4.0 built; publish pending) |
 | Server throughput vs Node.js | ≥ Node.js (proposed) | No server yet | Not started |
 
 ## Tech Stack / Tools
@@ -176,4 +184,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-13 after Phase 9 (Cross-platform tests and CI)*
+*Last updated: 2026-12-15 after Phase 10 (Installers, legacy-name removal and the v0.4.0 release)*

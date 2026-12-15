@@ -8,30 +8,30 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
+See: .paul/PROJECT.md (updated 2026-12-15 — after Phase 10)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.4 Cross-platform SDK — next, Phase 10: installers, legacy-name removal and the v0.4.0 release
+**Current focus:** v0.4 Cross-platform SDK — all phases complete; publish v0.4.0 (your push), then complete the milestone
 
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — In progress
-Plan: 10-05 tasks 1–3 applied (cdfde78 CI release job + unsigned tags; 46e3ec0 INSTALL.md; 2c5a001 release: cstar 0.4.0, tag v0.4.0 local); waiting at the publish checkpoint
-Status: APPLY at checkpoint (human-action: push branches + main, then the tag — "pushed" or "later")
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — ✅ Complete
+Plan: 10-05 complete (release pipeline, INSTALL.md, release commit 2c5a001 + tag v0.4.0 local; publish checkpoint "later")
+Status: Milestone v0.4 code-complete — ready for /paul:complete-milestone; publishing waits on your push
 Last activity: 2026-12-15 — gates green here and in a fresh clone (0 warnings, 403/403, smoke 1419, docs 356 links + 55 samples); make windows sdk dist + winget warning-free (llvm-mingw 20261104 now in ~/toolchains)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [█████████░] 95% (5 of 6 phases; 14 plans done)
-- Phase 10: [████████░░] 80% (4 of ~5 plans: 10-01 legacy names, 10-02 editor on Windows, 10-03 installers/winget, 10-04 signing, 10-05 release pipeline + v0.4.0)
+- v0.4 Cross-platform SDK: [██████████] 100% (6 of 6 phases; 15 plans done; publish pending)
+- Phase 10: [██████████] 100% (5 of 5 plans: 10-01 legacy names, 10-02 editor on Windows, 10-03 installers/winget, 10-04 signing, 10-05 release pipeline + v0.4.0)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [10-05 tasks done; publish checkpoint open]
+  ✓        ✓        ✓     [Loop complete — Phase 10 done, milestone ready to complete]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-15 (10-05 unify): publish checkpoint answered "later" ("next"); GitHub main still 755837f, no tag there. Release = CI `release` job on a pushed v* tag; `make print-version` is the version source; cstar.nsi welcome text no longer says preview | Phase 10 | Push branches + main, wait for green CI, then push v0.4.0 |
 | 2026-12-15 (10-05 planning, your answers): a v* tag without SIGNPATH_API_TOKEN is published **unsigned** (not test-signed); branches stay test-signed; release version **0.4.0** (final), published by a CI `release` job only after every test job passes on the tag | Phase 10 | SmartScreen warns on 0.4.0 until SignPath; later tags sign automatically |
 | 2026-12-15 (10-04 unify): SignPath checkpoint answered "later" ("continue"); CI signs with the test certificate (`sign-test.sh`) until SIGNPATH_API_TOKEN exists, then SignPath with no code change; SignPath failure fails the job; uninstall.exe, llvm-mingw tools and Linux packages unsigned in v0.4 | Phase 10 | 10-05 must decide: wait for SignPath acceptance or ship v0.4.0 test-signed/unsigned |
 | 2026-12-14 (10-04 planning, your choice): code signing through SignPath Foundation (free for OSS; publisher shown "SignPath Foundation"); CI signs with a throwaway test certificate until the secret exists | Phase 10 | You apply at signpath.org and add SIGNPATH_API_TOKEN + two variables |
@@ -96,18 +97,18 @@ Full decision log: PROJECT.md → Key Decisions.
 | lintian on the `.deb`: `malformed-contact` (no e-mail by choice), `no-changelog`, `no-manual-page` | 07-02 | S | Phase 10 |
 | Windows speed: allocation-heavy code runs ~3× slower than Linux (UCRT malloc vs glibc; 1M small lists 81 ms vs 28 ms; 07-01 benchmark 125 vs 45 ms; arithmetic equal). Candidates: a bundled allocator (e.g. mimalloc) or a runtime arena | 06-01 | M | A later speed phase |
 | gen.py writes M1 syntax (`function`) but the checked-in M1 cases are current syntax, so `bench/run.sh` rewrites 7 tracked files; `bench/tools/pentest-m1` is stored 100644 (not executable) | 10-01 | S | Any bench plan |
-| 10-04 checkpoint: SignPath Foundation application + project (`exes`, `setup` configs; test/release policies) + secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID/SIGNPATH_PROJECT_SLUG (steps: docs/development/code-signing.md) — answered "later" | 10-04 | S (you) | Before the signed v0.4.0 release |
+| 10-04 checkpoint: SignPath Foundation application + project (`exes`, `setup` configs; test/release policies) + secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID/SIGNPATH_PROJECT_SLUG (steps: docs/development/code-signing.md) — answered "later"; 0.4.0 ships unsigned | 10-04 | S (you) | Before the first signed release (0.4.x/0.5) |
 | Signing uninstall.exe (NSIS `!uninstfinalize`, a third round) | 10-04 | S | After v0.4.0 |
-| CI for 10-01 … 10-04 (all 8 jobs; also the signing rounds and the `signatures` check; never run yet: the Run command in pwsh/powershell/cmd/Git Bash, `extension_finds_cli`, the four Windows upgrade checks, `winget validate` on windows-2025, which may need winget installed) and `make windows`: need the branch pushed | 10-01–10-03 | S | When GitHub credentials are on this machine |
+| Publish v0.4.0: `git push origin phase-9-windows-ci phase-10-v04-release`, fast-forward + push `main`, green CI, then `git push origin v0.4.0`; verify assets vs SHA256SUMS; optional winget-pkgs PR. If CI fails before the tag is pushed, fix and move the tag | 10-05 | S (you) | Next session with GitHub credentials |
+| CI for 10-01 … 10-05 (all jobs; also the signing rounds, the `signatures` check, the tag check and the release job; never run yet: the Run command in pwsh/powershell/cmd/Git Bash, `extension_finds_cli`, the four Windows upgrade checks, `winget validate` on windows-2025, which may need winget installed) and `make windows`: need the branch pushed | 10-01–10-03 | S | When GitHub credentials are on this machine |
 | 10-02 checkpoint: ▶ Run (PowerShell terminal) and squiggles in real VS Code on Windows with no settings — answered "later" | 10-02 | S | Next session on the Windows PC |
 | v0.4 open choices (`cstar.exe` built with llvm-mingw — 05-02; HTTP = WinHTTP — 06-02; bundled compiler = trimmed llvm-mingw, 74 MB zipped — 07-01; setup = NSIS, also for winget — 07-02/10-03): an embedded precompiled Windows runtime object (first run 1.6 s today); code signing | v0.4 create | M | Phase 10 |
 
 ### Blockers/Concerns
 
-- The `0.4.0-preview.1` packages in `dist/` predate Phase 8 (BOM/UTF-16 sources, args/env).
-- Publishing the preview is your decision: `dist/` (git-ignored) holds the setup, zip, `.deb`, `.tar.gz` and
-  `SHA256SUMS` built from `98302e4`. Publishing means pushing the branch(es), tagging `v0.4.0-preview.1`, and a
-  GitHub pre-release with the files. The Installing guide points to the Releases page.
+- v0.4.0 is not published: nothing since 10-01 is on GitHub (no credentials on this machine). Publishing is the
+  push sequence under Deferred Issues; CI then creates the release. The `0.4.0-preview.1` preview is superseded and
+  will not be published; `dist/` now holds locally built 0.4.0 files (unsigned; the published ones come from CI).
 - The GitHub Release page for `v0.3.0` is yours to create (no `gh` here); notes in the scratchpad
   (`p0401/release-notes-v0.3.0.md`).
 - `backup/phase-1-dev-environment` and `backup/phase-2-rename` (pre-rewrite history with the removed co-author
@@ -115,7 +116,7 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: 10-05 apply state (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Last commit: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
 Branch: phase-10-v04-release (from main 7100b83)
 main — fast-forwarded locally to phase-9-windows-ci 7100b83 on 2026-12-13 (your request); NOT pushed: this Linux machine has no GitHub credentials. On GitHub main is still 755837f and phase-9-windows-ci 1ddefc5. Push with `git push origin phase-9-windows-ci main` once credentials are set up
 phase-9-windows-ci: Phase 9 complete at 7100b83 (transition commit local only)
@@ -130,9 +131,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-15
-Stopped at: 10-05 publish checkpoint
-Next action: you push (phase-9-windows-ci, phase-10-v04-release, main fast-forwarded), CI green, then `git push origin v0.4.0`; then /paul:unify
-Resume file: .paul/phases/10-installers-release/10-05-PLAN.md
+Stopped at: Phase 10 complete (transition); v0.4 milestone code-complete
+Next action: /paul:complete-milestone (v0.4); separately, publish v0.4.0 (push sequence in Deferred Issues) — ideally before completing the milestone so the CI result is recorded
+Resume file: .paul/phases/10-installers-release/10-05-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
