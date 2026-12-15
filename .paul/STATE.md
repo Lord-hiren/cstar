@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 ## Current Position
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
-Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Planning
-Plan: 10-04 created (code signing via SignPath Foundation: two-round pipeline, test certificate until your account exists, the code-signing policy; checkpoint: your SignPath setup), awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-14 — Created .paul/phases/10-installers-release/10-04-PLAN.md
+Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — Applying
+Plan: 10-04 tasks 1–3 applied (sign-test.sh + make sums, CI two-round signing + signatures check, code-signing policy/docs); gates green 2026-12-15 (make 0 warnings, 403/403 + 1419 checks, smoke, check_docs); waiting at the SignPath checkpoint
+Status: APPLY at checkpoint (human-action: SignPath account + GitHub secret/variables — "done" or "later")
+Last activity: 2026-12-15 — 10-04 gates re-run green; signing pipeline re-verified on a stub PE
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 10-04 created, awaiting approval]
+  ✓        ◐        ○     [10-04 tasks done; checkpoint open]
 ```
 
 ## Accumulated Context
