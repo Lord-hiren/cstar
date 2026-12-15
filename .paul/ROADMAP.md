@@ -24,7 +24,7 @@ unlocks the next:
 |---|---------|------|--------|--------|
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
-| 3 | v0.5 | Native Interop | 11–14 | 📋 Planned |
+| 3 | v0.5 | Native Interop | 11–14 | 🚧 In Progress (Phase 11 planning) |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | 📋 Planned |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
@@ -214,7 +214,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 11 | Interop design: new SPEC section and GC safety rules | Likely |
+| 11 | Interop design: new SPEC section and GC safety rules — 11-01 planned 2026-12-15 (C functions, typed extern, buffer + other-process memory; prototypes first) | Likely |
 | 12 | Inline C blocks | Unlikely |
 | 13 | FFI: call functions in shared libraries (dlopen / LoadLibrary) | Likely |
 | 14 | Memory access: a pointer/buffer type; other-process memory if chosen | Likely |

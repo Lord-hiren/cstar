@@ -9,19 +9,21 @@ version = "1.4"
 source = "https://chrisai.cv/skool"
 
 [milestone]
-name = "v0.4 Cross-platform SDK"
-version = "0.4.0"
+name = "v0.5 Native Interop"
+version = "0.5.0"
 status = "in_progress"
-phases = 6
+phases = 4
 
 [phase]
-number = 10
-name = "Installers, legacy-name removal and the v0.4.0 release"
-status = "complete"
-plans_completed = 5
+number = 11
+name = "Interop design: SPEC §15 and GC safety rules"
+status = "in_progress"
+plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "11-01"
+plan_path = "phases/11-interop-design/11-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 26
 total_phases = 36
 phases_completed = 10
-last_activity = "2026-12-15T15:00:00Z"
+last_activity = "2026-12-15T15:30:00Z"
