@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
 Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — In progress
-Plan: 10-04 complete (code signing: two rounds, test certificate until SignPath; checkpoint answered "later")
-Status: Ready for next PLAN (10-05: release pipeline + v0.4.0)
-Last activity: 2026-12-15 — 10-04 UNIFY; gates re-run green (make 0 warnings, 403/403, smoke 1419, check_docs)
+Plan: 10-05 created, awaiting approval (release pipeline, INSTALL.md, the 0.4.0 release commit + tag; publish checkpoint)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-15 — Created .paul/phases/10-installers-release/10-05-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -56,6 +56,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-15 (10-05 planning, your answers): a v* tag without SIGNPATH_API_TOKEN is published **unsigned** (not test-signed); branches stay test-signed; release version **0.4.0** (final), published by a CI `release` job only after every test job passes on the tag | Phase 10 | SmartScreen warns on 0.4.0 until SignPath; later tags sign automatically |
 | 2026-12-15 (10-04 unify): SignPath checkpoint answered "later" ("continue"); CI signs with the test certificate (`sign-test.sh`) until SIGNPATH_API_TOKEN exists, then SignPath with no code change; SignPath failure fails the job; uninstall.exe, llvm-mingw tools and Linux packages unsigned in v0.4 | Phase 10 | 10-05 must decide: wait for SignPath acceptance or ship v0.4.0 test-signed/unsigned |
 | 2026-12-14 (10-04 planning, your choice): code signing through SignPath Foundation (free for OSS; publisher shown "SignPath Foundation"); CI signs with a throwaway test certificate until the secret exists | Phase 10 | You apply at signpath.org and add SIGNPATH_API_TOKEN + two variables |
 | 2026-12-14 (10-03 plan approval): NSIS kept for winget (InstallerType nullsoft, Scope user); no MSI/WiX. 10-03 apply: the setup refuses to touch a folder whose cstar.exe/clang.exe/ld.lld.exe is running (write-open test; Retry/Cancel, silent exit 3); upgrade checks use packages rebuilt as `VERSION=0.3.99-upgradetest` (make-packages.sh accepts a mismatched driver only for `-upgradetest`); winget id `cstar.cstar`, manifests 1.9.0 via `make winget` (not in SHA256SUMS) | Phase 10 | 10-05 fills the real URL, publishes and submits to winget-pkgs |
@@ -129,9 +130,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-15
-Stopped at: Plan 10-04 unified (SignPath checkpoint "later")
-Next action: /paul:plan for 10-05 (release pipeline + v0.4.0); separately, push for CI (your approval, credentials), SignPath setup, and the 10-02 VS Code check on the Windows PC
-Resume file: .paul/phases/10-installers-release/10-04-SUMMARY.md
+Stopped at: Plan 10-05 created
+Next action: Review and approve the plan, then /paul:apply .paul/phases/10-installers-release/10-05-PLAN.md
+Resume file: .paul/phases/10-installers-release/10-05-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

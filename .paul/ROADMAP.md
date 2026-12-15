@@ -54,7 +54,7 @@ WSL, no separately installed C compiler. Windows is the focus; Linux keeps worki
 | 7 | Bundled C compiler and preview installers | 2/2 | ✅ Complete | 2026-12-07 |
 | 8 | Program arguments and environment | 2/2 | ✅ Complete | 2026-12-08 |
 | 9 | Cross-platform tests and CI | 2/2 | ✅ Complete | 2026-12-13 |
-| 10 | Installers, legacy-name removal and the v0.4.0 release | 3/5 | In progress | - |
+| 10 | Installers, legacy-name removal and the v0.4.0 release | 4/5 | In progress | - |
 
 ## Phase Details
 
@@ -181,7 +181,7 @@ winget submission.
 - [x] 10-02 (2026-12-14; CI and the VS Code check on Windows pending): the editor on Windows — Run in a PowerShell terminal, the extension finds the SDK by itself.
 - [x] 10-03 (2026-12-14; Windows checks and winget validate pending CI): release-grade installers — upgrades tested on both OSes, the setup refuses while cstar runs, winget manifests (NSIS kept, no MSI).
 - [x] 10-04 (2026-12-15; CI run pending a push, SignPath account "later"): code signing — two-round CI signing (exes, then the setup; sums and winget after), a test certificate until your SignPath project exists, the code-signing policy.
-- [ ] 10-05: release pipeline (CI attaches the tested packages to a GitHub Release), INSTALL.md, v0.4.0.
+- [ ] 10-05: release pipeline (CI attaches the tested packages to a GitHub Release), INSTALL.md, v0.4.0 — planned 2026-12-15 (tags unsigned until SignPath).
 
 ## Completed Milestones
 
