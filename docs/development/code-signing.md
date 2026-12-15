@@ -48,9 +48,16 @@ Which signer is used:
     otherwise.
   - The job waits for SignPath and copies the signed files back in place.
   - A SignPath failure fails the job; nothing falls back to unsigned files.
-- **Without the secret** (forks, pull requests, and this repository until the
-  project is set up): `tools/dist/windows/sign-test.sh` signs the same files
-  with a throwaway certificate, "cstar test signing (not trusted)".
+- **Without the secret, on a `v*` tag** (a release before the SignPath
+  project is set up): nothing is signed. A test signature would show up in
+  Windows as untrusted, so the release is published unsigned. The job notice
+  says so, and the install test checks that the files are unsigned
+  (`-ExpectSigner unsigned`). cstar 0.4.0 is released this way; once the
+  secret exists, the next tag is signed with no code change.
+- **Without the secret, on a branch** (forks, pull requests, and this
+  repository until the project is set up): `tools/dist/windows/sign-test.sh`
+  signs the same files with a throwaway certificate, "cstar test signing (not
+  trusted)".
   - It creates the certificate on the runner and deletes it after round 2.
   - The result is not trusted by Windows. It only proves on every push that
     the signing order works and that the signed setup still installs.

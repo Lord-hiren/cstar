@@ -484,11 +484,38 @@ checker are described in the [documentation guide](documentation-guide.md).
   [optimization §9](../performance/optimization.md) and, where relevant, the bench
   runners ([benchmarking](benchmarking.md)).
 
+### Making a release
+
+1. Set the version in `src/main.cpp` (`kVersion`) and
+   `editors/vscode/package.json`. Turn CHANGELOG.md's `[Unreleased]` into
+   `## [<version>] — <date>` and add a new, empty `[Unreleased]` above it.
+2. Make sure the four gates pass ([Continuous checks](#continuous-checks-to-run-before-a-change-lands)),
+   commit, and push the branch and `main`. Wait for CI to pass.
+3. Tag the commit and push the tag:
+
+   <!-- no-run -->
+   ```bash
+   git tag -a v0.4.0 -m "cstar 0.4.0"
+   git push origin v0.4.0
+   ```
+
+4. CI builds and tests the packages again from the tag. The `release` job then
+   publishes them ([Continuous integration](#continuous-integration)).
+5. Optional: submit the winget manifests (the release's
+   `cstar-<version>-winget-manifests.zip`) to
+   [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) as a pull
+   request, following its contributing guide.
+
+`python3 tools/release/release-notes.py <version>` shows the notes the release
+will get.
+
 ### Continuous integration
 
 GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
-`main` or a `phase-*` branch and for every pull request to `main`. `linux` and
-`dist` start at once; the other three wait for `dist` and use what it uploads.
+`main` or a `phase-*` branch, for every pull request to `main` and for every
+`v*` tag. `linux` and `dist` start at once; the other three wait for `dist` and
+use what it uploads. A `v*` tag adds a sixth job, `release`
+([Making a release](#making-a-release)).
 
 **`linux`** (Ubuntu 24.04) runs the four gates:
 
@@ -499,6 +526,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
 
 **`dist`** (Ubuntu 24.04) builds every package the way a release is built:
 
+- on a `v*` tag, first checks that the tag is `v` + the version being built
+  (`make print-version`, from `kVersion` in `src/main.cpp`), and fails at
+  once otherwise;
 - installs clang, make, the libcurl headers, `nsis`, PyYAML and `osslsigncode`;
 - unpacks the two llvm-mingw releases into `~/toolchains`:
   - the Linux-hosted cross compiler, for `make windows`;
@@ -513,7 +543,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs five jobs for every push to
   ([Code signing](code-signing.md#how-ci-signs)):
   - through SignPath Foundation when the repository has the
     `SIGNPATH_API_TOKEN` secret;
-  - else with a throwaway test certificate (`tools/dist/windows/sign-test.sh`).
+  - else with a throwaway test certificate (`tools/dist/windows/sign-test.sh`)
+    on a branch, and not at all on a `v*` tag (the release is unsigned until
+    SignPath is set up).
 - builds the same packages under `UPGRADE_FROM` (`0.3.99-upgradetest`, in
   `dist-old/`, setup unsigned) for the upgrade checks;
 - fails on any compiler warning in either build, on a missing or extra file in
@@ -554,6 +586,21 @@ uses cstar from a new terminal, checks the signatures (`-ExpectSigner`, the
 job output `signer`), reinstalls, uninstalls, and checks the zip against the
 SDK. On Server 2025 it also runs `winget validate` on the
 manifests (installing winget first if the image has none).
+
+**`release`** runs only for a `v*` tag, and only after all five jobs above
+have passed. It is the only job allowed to write to the repository
+(`permissions: contents: write`). It:
+
+- downloads the `cstar-<version>-packages` and `cstar-<version>-winget`
+  artifacts, the files the other jobs tested;
+- checks them against `SHA256SUMS`;
+- zips the manifests as `cstar-<version>-winget-manifests.zip`;
+- writes the notes from CHANGELOG.md's `## [<version>]` section
+  (`tools/release/release-notes.py`, which fails if the section is missing or
+  empty);
+- creates the GitHub Release `cstar <version>` with `gh release create`,
+  marked as a pre-release when the version has a `-`. If a release with that
+  tag already exists, the job fails instead of replacing it.
 
 The install jobs change the system they run on, so they run only on CI's
 throwaway runners and containers. The suites and install tests print `FAIL`

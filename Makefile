@@ -168,7 +168,13 @@ sums:
 #   sign dist/<setup>.exe                                      (round 2)
 #   make sums winget              (hash the signed setup)
 # CI signs through SignPath Foundation when the repository has its secret,
-# otherwise with a throwaway test certificate: tools/dist/windows/sign-test.sh.
+# otherwise with a throwaway test certificate: tools/dist/windows/sign-test.sh
+# (a v* tag without the secret is not signed at all).
+
+# The version being built (src/main.cpp kVersion); CI checks a release tag
+# against it.
+print-version:
+	@echo $(VERSION)
 
 dist-linux: $(DIST)/$(LINUX_NAME).tar.gz $(DIST)/$(DEB_NAME)
 
@@ -220,6 +226,6 @@ test-windows: build/cstar sdk
 clean:
 	rm -rf build build-win $(DIST)
 
-.PHONY: all windows sdk dist dist-windows dist-linux sums winget test test-windows clean
+.PHONY: all windows sdk dist dist-windows dist-linux sums winget print-version test test-windows clean
 
 -include $(DEP) $(WIN_OBJ:.o=.d)

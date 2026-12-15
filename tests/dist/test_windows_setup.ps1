@@ -1,6 +1,6 @@
 # tests/dist/test_windows_setup.ps1 -Setup <setup.exe> -Sdk <folder> -Zip <zip>
 #                                   [-OldSetup <older setup.exe>]
-#                                   [-ExpectSigner <subject>]
+#                                   [-ExpectSigner <subject>|*|unsigned]
 #
 # Install-tests the cstar setup program for Windows (tools/dist/windows/cstar.nsi).
 # It really installs cstar for the current user, edits the user PATH and
@@ -37,6 +37,8 @@
 #                  whose signer's subject contains <subject>; '*' accepts any
 #                  signer. Unless the signer is the test certificate ("cstar
 #                  test signing") or '*', the status must also be Valid.
+#                  'unsigned' (a release tag built before SignPath is set
+#                  up) instead requires all three to have status NotSigned.
 #                  Without -ExpectSigner: SKIP (a failure when CI=true)
 #   files          the installed files are byte-identical to the SDK, plus
 #                  uninstall.exe
@@ -368,7 +370,13 @@ if (-not $ExpectSigner) {
             $sig = Get-AuthenticodeSignature -LiteralPath $f
             $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
             $label = Split-Path -Leaf $f
-            if (-not $sig.SignerCertificate) {
+            if ($ExpectSigner -eq 'unsigned') {
+                if ($sig.Status -ne 'NotSigned') {
+                    $p.Add("$label should be unsigned, but its status is $($sig.Status) (signer '$subject')")
+                } else {
+                    Write-Host "  $label is unsigned (NotSigned), as expected"
+                }
+            } elseif (-not $sig.SignerCertificate) {
                 $p.Add("$label is not signed (status $($sig.Status))")
             } elseif ($ExpectSigner -ne '*' -and $subject -notlike ('*' + $ExpectSigner + '*')) {
                 $p.Add("$label is signed by '$subject', expected '$ExpectSigner'")

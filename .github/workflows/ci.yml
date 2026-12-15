@@ -7,7 +7,9 @@
 #                 `make dist` (setup, zip, .deb, .tar.gz, SHA256SUMS), all
 #                 warning-free, with cstar.exe, pathedit.exe and the setup
 #                 signed (SignPath Foundation when the repository has its
-#                 secret, else a throwaway test certificate); also the same packages under an older version
+#                 secret, else a throwaway test certificate on branches and
+#                 nothing on a v* tag: releases stay unsigned until SignPath
+#                 is set up); also the same packages under an older version
 #                 ($UPGRADE_FROM, dist-old/) for the upgrade checks, and the
 #                 winget manifests (make winget, checked); uploads the SDK,
 #                 both package sets and the manifests as artifacts;
@@ -24,7 +26,12 @@
 #                 uninstalled on Windows Server 2022 and 2025, and the zip
 #                 checked against the SDK, and the signatures
 #                 (tests/dist/test_windows_setup.ps1);
-#                 on 2025 also `winget validate` on the manifests.
+#                 on 2025 also `winget validate` on the manifests;
+# - release:      only for a v* tag, after every job above has passed: creates
+#                 the GitHub Release with the packages, SHA256SUMS and the
+#                 winget manifests, notes from CHANGELOG.md
+#                 (tools/release/release-notes.py). It is the only job that
+#                 may write to the repository (contents: write).
 # Each job that runs a suite or an install test turns its FAIL lines into
 # annotations (.github/ci-annotate.sh), so a failure reads on the run's page.
 name: CI
@@ -32,6 +39,9 @@ name: CI
 on:
   push:
     branches: [main, "phase-*"]
+    # A release: the tag must name the version being built (vX.Y.Z); the
+    # release job publishes the tested packages once every job has passed.
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -105,6 +115,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: On a tag, the tag must name the version being built
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(make -s print-version)
+          if [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error title=Release tag::the tag $GITHUB_REF_NAME does not match the version being built, $v (src/main.cpp kVersion); expected v$v"
+            exit 1
+          fi
+          echo "::notice title=Release::building cstar $v for the release $GITHUB_REF_NAME"
+
       - name: Install host tools (clang, make, libcurl dev headers, NSIS, PyYAML, osslsigncode)
         run: |
           sudo apt-get update
@@ -174,8 +194,10 @@ jobs:
       # pathedit.exe before they are packed, round 2 the setup. Through
       # SignPath Foundation when the repository has the SIGNPATH_API_TOKEN
       # secret (release-signing on v* tags, test-signing otherwise), else with
-      # a throwaway test certificate (tools/dist/windows/sign-test.sh). A
-      # SignPath failure fails the job: there is no unsigned fallback.
+      # a throwaway test certificate (tools/dist/windows/sign-test.sh) on
+      # branches and not at all on a v* tag (mode unsigned: both rounds are
+      # skipped). A SignPath failure fails the job: there is no unsigned
+      # fallback once the secret exists.
       - name: Choose the signer
         id: signer
         env:
@@ -189,6 +211,12 @@ jobs:
             echo "mode=signpath" >> "$GITHUB_OUTPUT"
             echo "policy=$policy" >> "$GITHUB_OUTPUT"
             echo "::notice title=Signing::SignPath ($policy policy)"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # A release is never test-signed: Windows would show an untrusted
+            # signature. Until SignPath is set up it is published unsigned.
+            expect=unsigned
+            echo "mode=unsigned" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Signing::unsigned release: the repository has no SIGNPATH_API_TOKEN secret (docs/development/code-signing.md)"
           else
             expect=$(tools/dist/windows/sign-test.sh subject)
             echo "mode=test" >> "$GITHUB_OUTPUT"
@@ -504,3 +532,51 @@ jobs:
             Write-Output "::error title=winget validate::exit code $LASTEXITCODE for $d"
             exit 1
           }
+
+  # Publishes exactly the files the jobs above built and tested, only for a
+  # v* tag (docs/development/building-and-testing.md, "Making a release").
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, dist, windows-test, linux-install, windows-install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.dist.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-${{ needs.dist.outputs.version }}-packages
+          path: dist
+
+      - name: Download the winget manifests
+        uses: actions/download-artifact@v8
+        with:
+          name: cstar-${{ needs.dist.outputs.version }}-winget
+          path: winget
+
+      - name: Check the files and write the notes
+        run: |
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          (cd dist && sha256sum -c SHA256SUMS)
+          (cd winget && python3 -m zipfile -c "../dist/cstar-$VERSION-winget-manifests.zip" manifests)
+          python3 -I tools/release/release-notes.py "$VERSION" > notes.md
+          cat notes.md
+          ls -l dist
+
+      - name: Create the GitHub Release
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "::error title=Release::a release for $GITHUB_REF_NAME already exists; delete it first to publish again"
+            exit 1
+          fi
+          pre=()
+          case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "${pre[@]}" --verify-tag \
+            --title "cstar $VERSION" --notes-file notes.md dist/*
+          echo "::notice title=Release::published cstar $VERSION: $(gh release view "$GITHUB_REF_NAME" --json url -q .url)"

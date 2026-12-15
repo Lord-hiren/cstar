@@ -37,6 +37,12 @@ the Unreleased section use the names of their time. For the narrative see
   winget hash are made after signing. Until the SignPath project is set up,
   CI signs with a throwaway test certificate, and the install test checks the
   signatures on Windows.
+- **Releases are published by CI.** Pushing a `v*` tag builds and tests the
+  packages again, and only when every job has passed does the new `release`
+  job create the GitHub Release: the five files, `SHA256SUMS`, the winget
+  manifests and notes from this file (`tools/release/release-notes.py`). The
+  tag must match `cstar --version`. A tag built without the SignPath secret is
+  published unsigned rather than test-signed (the install test checks it).
 - **Upgrades are tested.** CI builds the packages a second time under an older
   version and installs the real ones over them:
   - the Windows setup into another folder, into the same folder (stray files
