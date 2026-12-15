@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-13 — after Phase 9)
 
 Milestone: v0.4 Cross-platform SDK (v0.4.0)
 Phase: 10 of 10 — 6th of 6 in v0.4 (Installers, legacy-name removal and the v0.4.0 release) — In progress
-Plan: 10-05 created, awaiting approval (release pipeline, INSTALL.md, the 0.4.0 release commit + tag; publish checkpoint)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-15 — Created .paul/phases/10-installers-release/10-05-PLAN.md
+Plan: 10-05 tasks 1–3 applied (cdfde78 CI release job + unsigned tags; 46e3ec0 INSTALL.md; 2c5a001 release: cstar 0.4.0, tag v0.4.0 local); waiting at the publish checkpoint
+Status: APPLY at checkpoint (human-action: push branches + main, then the tag — "pushed" or "later")
+Last activity: 2026-12-15 — gates green here and in a fresh clone (0 warnings, 403/403, smoke 1419, docs 356 links + 55 samples); make windows sdk dist + winget warning-free (llvm-mingw 20261104 now in ~/toolchains)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ◐        ○     [10-05 tasks done; publish checkpoint open]
 ```
 
 ## Accumulated Context
@@ -115,7 +115,7 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Last commit: 10-05 apply state (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
 Branch: phase-10-v04-release (from main 7100b83)
 main — fast-forwarded locally to phase-9-windows-ci 7100b83 on 2026-12-13 (your request); NOT pushed: this Linux machine has no GitHub credentials. On GitHub main is still 755837f and phase-9-windows-ci 1ddefc5. Push with `git push origin phase-9-windows-ci main` once credentials are set up
 phase-9-windows-ci: Phase 9 complete at 7100b83 (transition commit local only)
@@ -130,8 +130,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-15
-Stopped at: Plan 10-05 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/10-installers-release/10-05-PLAN.md
+Stopped at: 10-05 publish checkpoint
+Next action: you push (phase-9-windows-ci, phase-10-v04-release, main fast-forwarded), CI green, then `git push origin v0.4.0`; then /paul:unify
 Resume file: .paul/phases/10-installers-release/10-05-PLAN.md
 
 ---
