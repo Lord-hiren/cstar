@@ -1,0 +1,31 @@
+-- typed little-endian reads and writes
+3735928559
+-2
+65534
+1.5
+239
+-- big-endian variant and b[i]
+1
+4
+67305985
+16909060
+0.10000000149011612
+-1
+caught ValueError: read_u64() value 18446744073709551615 does not fit in int
+-- bounds and value errors
+caught IndexError: read_i32() offset 14 out of range for a buffer of length 16
+caught IndexError: read_i32() offset -1 out of range for a buffer of length 16
+caught IndexError: read_u8() offset 16 out of range for a buffer of length 16
+255
+caught ValueError: write_u8() value 300 out of range for u8
+caught TypeError: write_u8() argument 'value' must be int, got float
+caught ValueError: buffer() size must not be negative, got -1
+-- C writes in place; the pointer survives collections
+7
+collected something: yes
+same pointer: yes
+checksum: 1914408085
+-- a large buffer and bytes(b) as a copy
+1048576
+last byte: 171
+copy keeps old bytes: yes

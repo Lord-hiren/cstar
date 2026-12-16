@@ -1,0 +1,20 @@
+-- int and i32 parameters
+42
+1099511627775
+caught ValueError: add() argument 'b' out of range for i32: 3000000000
+caught TypeError: add() argument 'a' must be int, got float
+caught TypeError: add() argument 'a' must be int, got bool
+-- float, text, bytes parameters and a text result
+short|3|3.00|7
+hello|0|2.50|0
+a text longer than the sixty-four byte stack buffer goes through malloc|1|0.12|65
+caught ValueError: describe() argument 's' contains a NUL byte
+caught TypeError: describe() argument 's' must be text, got None
+caught TypeError: describe() argument 'data' must be bytes, got text
+first|0|1.00|0
+-- raising from C
+5
+caught ValueError: odd number
+-- text results: invalid UTF-8 and NULL
+caught ValueError: broken() returned invalid UTF-8
+None

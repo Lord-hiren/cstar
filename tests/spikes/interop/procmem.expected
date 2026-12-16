@@ -1,0 +1,17 @@
+-- read and write another process
+8877665544332211
+2a00000000000000
+b""
+-- errors
+caught OSError: cannot read 8 bytes at 0x0 in process PID
+caught OSError: cannot write 8 bytes at 0xADDR in process PID
+caught ValueError: read() address must not be negative, got -5
+caught ValueError: read() size must not be negative, got -1
+caught TypeError: write() argument 'data' must be bytes, got text
+caught OSError: read() on a closed process
+caught OSError: no process with id 0
+child sees: 42
+-- a process that is gone
+caught OSError: no process with id PID
+-- permission refused (unprivileged, not our descendant)
+caught OSError: permission denied for process PID

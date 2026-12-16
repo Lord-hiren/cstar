@@ -1,0 +1,15 @@
+-- calls through typed pointers
+1.0
+0.5403023058681398
+6
+7
+1.4142135623730951
+-- the pointer is resolved once; later calls are direct
+184781.759789
+-- errors
+caught OSError: function 'nosuch_function' not found in library 'm'
+caught OSError: cannot load library 'nosuch_cstar_library' (tried libnosuch_cstar_library.so, nosuch_cstar_library.so)
+caught OSError: cannot load library 'nosuch_cstar_library' (tried libnosuch_cstar_library.so, nosuch_cstar_library.so)
+caught ValueError: c_abs() argument 'n' out of range for i32: 2147483648
+caught ValueError: strlen() argument 's' contains a NUL byte
+caught TypeError: cos() argument 'x' must be float, got text
