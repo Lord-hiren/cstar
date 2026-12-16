@@ -17,11 +17,13 @@ phases = 4
 [phase]
 number = 12
 name = "C functions (cinclude, cfunc)"
-status = "not_started"
+status = "planning"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "12-01"
+plan_path = "phases/12-c-functions/12-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 27
 total_phases = 36
 phases_completed = 11
-last_activity = "2026-12-16T12:03:54Z"
+last_activity = "2026-12-16T13:33:09Z"
