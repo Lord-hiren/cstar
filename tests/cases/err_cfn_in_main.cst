@@ -1,0 +1,5 @@
+// cfunc: only at the top level, not inside main: (SPEC §4.5, §15.8)
+main:
+    cfunc inner(a: int) -> int:
+        return a;
+    print(1)

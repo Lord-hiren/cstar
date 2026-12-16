@@ -1,0 +1,3 @@
+// cinclude: only at the top level (SPEC §4.5, §15.8)
+if True:
+    cinclude "<stdio.h>"

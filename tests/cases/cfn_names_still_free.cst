@@ -1,0 +1,27 @@
+// cfunc, cinclude and extern stay ordinary names outside their declaration shapes (SPEC §3.5, §4.5)
+cinclude = "x"
+extern = [1, 2]
+print(cinclude, extern)
+
+cfunc(a):
+    return a * 2
+
+print(cfunc(21))
+
+f(cinclude, extern):
+    cfunc = cinclude + extern
+    return cfunc
+
+print(f(1, 2))
+
+g(x):
+    return x
+
+cinclude = g
+print(cinclude("y"))
+c = [cfunc]
+print(c[0](5))
+extern = {"k": 1}
+print(extern["k"])
+h = cfunc
+print(h(4))

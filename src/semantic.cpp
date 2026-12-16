@@ -52,6 +52,8 @@
 // other Binary (§3.4).
 #include "semantic.h"
 
+#include "ctypes.h"
+
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -140,6 +142,11 @@ class Checker {
     for (TopLevel& item : prog_.items) {
       if (item.kind == TopKind::Func) {
         register_global_function(item.func.get());
+      } else if (item.kind == TopKind::CInclude) {
+        // SPEC §15.3: local headers (`cinclude "file.h"`) arrive with 12-02.
+        if (!item.cinclude->system)
+          error(item.cinclude->loc, "local header '" + item.cinclude->header +
+                                        "' is not supported yet");
       } else if (item.kind == TopKind::Stmt) {
         discover_stmt_functions(item.stmt);
       } else if (item.kind == TopKind::Main) {
@@ -204,6 +211,7 @@ class Checker {
       prog_.functions.push_back(f);
     }
     check_function_params(f);
+    if (f->cfunc) check_cfunc(*f);
     global_funcs_.push_back(f);  // body is resolved even for duplicates (M1)
   }
 
@@ -253,6 +261,39 @@ class Checker {
   }
 
   // Parameter validation + min_args/max_args (M1 wording; 2B §6/§11).
+  // SPEC §15.3/§15.8: the declaration of a C function (its C body is
+  // checked by clang, at run/build time only).
+  void check_cfunc(const FuncDecl& f) {
+    const CFuncInfo& cf = *f.cfunc;
+    const std::string fname = display_ident(f.name);
+    for (size_t i = 0; i < f.params.size(); ++i) {
+      if (is_c_keyword(f.params[i]))
+        error(f.loc, "'" + f.params[i] +
+                         "' is a C keyword and cannot name a parameter");
+      const CTypeInfo* t = find_ctype(cf.ctypes[i]);
+      if (!t)
+        error(cf.ctype_locs[i], "unknown C type '" + cf.ctypes[i] + "'");
+      else if (t->kind == CTypeKind::Void)
+        error(cf.ctype_locs[i], "'None' cannot be a C parameter type");
+      else if (ctype_not_supported_yet(t->kind))
+        error(cf.ctype_locs[i],
+              "C type '" + cf.ctypes[i] + "' is not supported yet");
+    }
+    if (cf.has_result) {
+      const CTypeInfo* t = find_ctype(cf.result);
+      if (!t)
+        error(cf.result_loc, "unknown C type '" + cf.result + "'");
+      else if (t->kind == CTypeKind::Bytes || t->kind == CTypeKind::Buffer)
+        error(cf.result_loc,
+              "'" + cf.result + "' cannot be a C result type");
+      else if (ctype_not_supported_yet(t->kind))
+        error(cf.result_loc,
+              "C type '" + cf.result + "' is not supported yet");
+    }
+    if (cf.body.find_first_not_of(" \t\r\n") == std::string::npos)
+      error(f.loc, "cfunc '" + fname + "' has an empty C body");
+  }
+
   void check_function_params(FuncDecl* f) {
     std::unordered_set<std::string> seen;
     bool seen_default = false;

@@ -1,0 +1,5 @@
+// cfunc: only at the top level, not inside a function (SPEC §4.5, §15.8)
+outer():
+    cfunc inner(a: int) -> int:
+        return a;
+    return 1

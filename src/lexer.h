@@ -106,6 +106,11 @@ enum class TokKind {
   CaretAssign,      // ^=
   LtLtAssign,       // <<=
   GtGtAssign,       // >>=
+  // SPEC §15.3: the verbatim C body of a `cfunc` declaration. Emitted right
+  // after the NEWLINE that ends the `cfunc NAME(` header line; `text` is the
+  // body (every following line that is blank or indented deeper than the
+  // header line, trailing blank lines excluded), `loc` its first line.
+  RawC,
   Eof,
 };
 

@@ -1,0 +1,3 @@
+// cfunc: no default values (SPEC §15.3, §15.8)
+cfunc f(a: int = 1) -> int:
+    return a;

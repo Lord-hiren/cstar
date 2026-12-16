@@ -251,6 +251,20 @@ struct Stmt {
   std::vector<FuncDecl> class_methods;
 };
 
+// SPEC §15.3: what a `cfunc` declaration adds to its FuncDecl. A C function
+// is an ordinary function value (calls, arity, mangling, `f = g` reuse the
+// FuncDecl machinery); its `body` stays empty and codegen emits the raw C
+// body plus a converting wrapper instead.
+struct CFuncInfo {
+  std::vector<std::string> ctypes;    // parallel to FuncDecl::params, as written
+  std::vector<SourceLoc> ctype_locs;  // parallel: where each type was written
+  bool has_result = false;            // `-> type` given
+  std::string result = "None";        // the result type as written
+  SourceLoc result_loc;
+  std::string body;                   // the C body, verbatim (SPEC §15.3)
+  int body_line = 0;                  // source line of the body's first line
+};
+
 struct FuncDecl {
   std::string name;
   std::vector<std::string> params;    // positional param names (in order)
@@ -284,6 +298,9 @@ struct FuncDecl {
   // params/locals referenced through `variable.` elsewhere — those bindings
   // are "pinned" to program-lifetime static storage.
   std::vector<std::string> pinned;
+
+  // SPEC §15.3: set for a `cfunc` declaration, null for a cstar function.
+  std::unique_ptr<CFuncInfo> cfunc;
 };
 
 // A nested function declaration is a Stmt with kind Func appearing in the
@@ -316,7 +333,14 @@ struct ImportDecl {
   SourceLoc loc;
 };
 
-enum class TopKind { Stmt, Func, Main, Import };
+// SPEC §15.3: `cinclude "<header>"` / `cinclude "file.h"` (top level only).
+struct CIncludeDecl {
+  std::string header;  // as written between the quotes
+  bool system = false; // `<...>`
+  SourceLoc loc;
+};
+
+enum class TopKind { Stmt, Func, Main, Import, CInclude };
 
 struct TopLevel {
   TopKind kind = TopKind::Stmt;
@@ -324,6 +348,7 @@ struct TopLevel {
   std::unique_ptr<FuncDecl> func;
   std::unique_ptr<MainDecl> main;
   std::unique_ptr<ImportDecl> import;
+  std::unique_ptr<CIncludeDecl> cinclude;
 
   // Linker annotations (src/modules.cpp). `origin` is the canonical path of
   // the module that owns this declaration; empty = the entry file.

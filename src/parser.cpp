@@ -120,6 +120,16 @@ class Parser {
         if (!parse_import_decl(tl.import)) return false;
         prog_.items.push_back(std::move(tl));
         if (!expect(TokKind::Newline)) return false;
+      } else if (at_cinclude()) {
+        TopLevel tl;
+        tl.kind = TopKind::CInclude;
+        if (!parse_cinclude(tl.cinclude)) return false;
+        prog_.items.push_back(std::move(tl));
+      } else if (at_cfunc()) {
+        TopLevel tl;
+        tl.kind = TopKind::Func;
+        if (!parse_cfunc(tl.func)) return false;
+        prog_.items.push_back(std::move(tl));
       } else if (at(TokKind::KwMain)) {
         TopLevel tl;
         tl.kind = TopKind::Main;
@@ -256,6 +266,100 @@ class Parser {
     }
     if (!msg.empty()) return fail(cur(), msg);
     return fail(cur(), "unexpected token '" + token_display(cur()) + "'");
+  }
+
+  // ---- native interop declarations (SPEC §4.5, §15.3) -------------------
+  // The words are not reserved: each is a declaration only in its shape.
+  bool at_cfunc() const {
+    return at(TokKind::Ident) && cur().text == "cfunc" &&
+           peek(1).kind == TokKind::Ident && peek(2).kind == TokKind::LParen;
+  }
+  bool at_cinclude() const {
+    return at(TokKind::Ident) && cur().text == "cinclude" &&
+           peek(1).kind == TokKind::String &&
+           (peek(2).kind == TokKind::Newline || peek(2).kind == TokKind::Eof);
+  }
+
+  // cinclude_decl := "cinclude" STRING NL
+  bool parse_cinclude(std::unique_ptr<CIncludeDecl>& out) {
+    auto d = std::make_unique<CIncludeDecl>();
+    d->loc = cur().loc;
+    advance();  // cinclude
+    const std::string& h = cur().sval;
+    d->system = h.size() >= 2 && h.front() == '<' && h.back() == '>';
+    d->header = h;
+    advance();  // STRING
+    out = std::move(d);
+    return expect(TokKind::Newline);
+  }
+
+  // A C type name: an identifier or `None` (checked by the semantic pass).
+  bool parse_ctype(std::string& name, SourceLoc& loc) {
+    if (!at(TokKind::Ident) && !at(TokKind::KwNone))
+      return fail(cur(), "expected a C type");
+    name = cur().text;
+    loc = cur().loc;
+    advance();
+    return true;
+  }
+
+  // cfunc_decl := "cfunc" IDENT "(" [ cparam { "," cparam } ] ")"
+  //               [ "->" ctype ] ":" NL C_BODY        cparam := IDENT ":" ctype
+  bool parse_cfunc(std::unique_ptr<FuncDecl>& out) {
+    advance();  // cfunc
+    auto fn = std::make_unique<FuncDecl>();
+    fn->name = cur().text;
+    fn->loc = cur().loc;
+    fn->cfunc = std::make_unique<CFuncInfo>();
+    CFuncInfo& cf = *fn->cfunc;
+    const std::string shown = "'" + fn->name + "'";
+    advance();  // NAME
+    advance();  // (
+    const std::string only_typed =
+        shown + ": C functions take only typed positional parameters";
+    if (!at(TokKind::RParen)) {
+      while (true) {
+        if (at(TokKind::Star) || at(TokKind::StarStar))
+          return fail(cur(), only_typed);
+        if (!at(TokKind::Ident)) return fail(cur(), "expected identifier");
+        const Token& pname = cur();
+        advance();
+        if (!at(TokKind::Colon)) {
+          if (at(TokKind::Assign)) return fail(cur(), only_typed);
+          return fail(pname, "parameter '" + pname.text + "' of " + shown +
+                                 " needs a C type");
+        }
+        advance();  // :
+        std::string t;
+        SourceLoc tloc;
+        if (!parse_ctype(t, tloc)) return false;
+        if (at(TokKind::Assign)) return fail(cur(), only_typed);
+        fn->params.push_back(pname.text);
+        fn->defaults.push_back(nullptr);
+        cf.ctypes.push_back(t);
+        cf.ctype_locs.push_back(tloc);
+        if (at(TokKind::Comma)) {
+          advance();
+          continue;
+        }
+        break;
+      }
+    }
+    if (!expect(TokKind::RParen, "expected ')' after the parameter list"))
+      return false;
+    if (at(TokKind::Arrow)) {
+      advance();
+      cf.has_result = true;
+      if (!parse_ctype(cf.result, cf.result_loc)) return false;
+    }
+    if (!expect(TokKind::Colon, "expected ':'")) return false;
+    if (!expect(TokKind::Newline)) return false;
+    if (!at(TokKind::RawC)) return fail(cur(), "expected a C body");
+    cf.body = cur().text;
+    cf.body_line = cur().loc.line;
+    advance();
+    out = std::move(fn);
+    return true;
   }
 
   // ---- declarations ------------------------------------------------------
@@ -494,6 +598,12 @@ class Parser {
         advance();
         return true;
       case TokKind::Ident:
+        // SPEC §15.8: the native declaration shapes inside a block (the top
+        // level takes them in parse_program before reaching here).
+        if (at_cfunc())
+          return fail(tk, "'cfunc' is only allowed at the top level");
+        if (at_cinclude())
+          return fail(tk, "'cinclude' is only allowed at the top level");
         // v0.3 nested function declaration: `name(params):` (detected by the
         // '(' … ')' after the name plus the trailing depth-0 ':'; `name(x)`
         // without the colon is a call expression statement).

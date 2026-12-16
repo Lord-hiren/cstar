@@ -150,6 +150,7 @@ class Lexer {
           line_has_tokens_ = false;
         }
         at_line_start_ = true;
+        if (cfunc_pending_) capture_c_body();
       }
       return true;
     }
@@ -464,6 +465,14 @@ class Lexer {
       k = TokKind::KwFrom;
     else
       k = TokKind::Ident;
+    // SPEC §4.5/§15.3: `cfunc IDENT (` as the first token of a line starts a
+    // C function; its body is captured raw after the header's NEWLINE. Any
+    // other use of the word lexes as before (it is not reserved).
+    if (k == TokKind::Ident && word == "cfunc" && !line_has_tokens_ &&
+        depth_ == 0 && cfunc_shape_follows()) {
+      cfunc_pending_ = true;
+      cfunc_indent_ = start.col - 1;
+    }
     Token t;
     t.kind = k;
     t.loc = start;
@@ -471,6 +480,59 @@ class Lexer {
     out_.push_back(std::move(t));
     line_has_tokens_ = true;
     return true;
+  }
+
+  // After `cfunc`: optional blanks, an identifier, optional blanks, '('.
+  bool cfunc_shape_follows() const {
+    size_t p = pos_;
+    auto blanks = [&] {
+      while (p < src_.size() && (src_[p] == ' ' || src_[p] == '\t')) ++p;
+    };
+    blanks();
+    if (p >= src_.size() || !is_ident_start(src_[p])) return false;
+    while (p < src_.size() && is_ident_cont(src_[p])) ++p;
+    blanks();
+    return p < src_.size() && src_[p] == '(';
+  }
+
+  // SPEC §15.3: called at the start of the line after a `cfunc` header.
+  // Takes every following line that is blank or indented deeper than the
+  // header line, verbatim, into one RawC token. Trailing blank lines are left
+  // to the ordinary lexer (they produce no tokens), so every later position
+  // is unchanged. No INDENT/DEDENT is produced for the body.
+  void capture_c_body() {
+    cfunc_pending_ = false;
+    const size_t body_start = pos_;
+    const int first_line = line_;
+    size_t body_end = pos_;  // end of the last non-blank body line
+    size_t p = pos_;
+    while (p < src_.size()) {
+      size_t q = p;
+      int width = 0;
+      while (q < src_.size() && (src_[q] == ' ' || src_[q] == '\t')) {
+        ++q;
+        ++width;
+      }
+      size_t r = q;
+      while (r < src_.size() && src_[r] == '\r') ++r;
+      bool blank = r >= src_.size() || src_[r] == '\n';
+      if (!blank && width <= cfunc_indent_) break;
+      size_t eol = src_.find('\n', q);
+      size_t next = eol == std::string::npos ? src_.size() : eol + 1;
+      if (!blank) body_end = next;
+      p = next;
+    }
+    while (pos_ < body_end) {
+      if (src_[pos_] == '\n')
+        advance_newline();
+      else
+        advance_char();
+    }
+    Token t;
+    t.kind = TokKind::RawC;
+    t.loc = SourceLoc{first_line, 1, file_};
+    t.text = src_.substr(body_start, body_end - body_start);
+    out_.push_back(std::move(t));
   }
 
   bool punctuation() {
@@ -707,6 +769,7 @@ class Lexer {
       push(TokKind::Newline, loc);  // synthesized final newline
       line_has_tokens_ = false;
     }
+    if (cfunc_pending_) capture_c_body();  // header on the last line: empty body
     while (indents_.size() > 1) {
       indents_.pop_back();
       push(TokKind::Dedent, loc);
@@ -728,6 +791,8 @@ class Lexer {
   bool at_line_start_ = true;     // indentation not yet processed for this line
   bool line_has_tokens_ = false;  // real tokens seen on the current line
   std::vector<int> indents_{0};
+  bool cfunc_pending_ = false;    // a `cfunc NAME(` header line is being lexed
+  int cfunc_indent_ = 0;          // its indentation (body lines are deeper)
 };
 
 }  // namespace
@@ -742,6 +807,8 @@ std::string token_display(const Token& tok) {
       return "dedent";
     case TokKind::Eof:
       return "end of file";
+    case TokKind::RawC:
+      return "C body";
     default:
       return tok.text;
   }

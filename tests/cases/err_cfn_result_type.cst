@@ -1,0 +1,5 @@
+// cfunc: bytes and buffer cannot be results (SPEC §15.2, §15.8)
+cfunc f() -> bytes:
+    return 0;
+cfunc g() -> buffer:
+    return 0;

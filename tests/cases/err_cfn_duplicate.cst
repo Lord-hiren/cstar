@@ -1,0 +1,5 @@
+// cfunc: a name used twice is a duplicate function (SPEC §15.8, §9.2)
+f(a):
+    return a
+cfunc f(a: int) -> int:
+    return a;

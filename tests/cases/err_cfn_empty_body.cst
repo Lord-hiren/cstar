@@ -1,0 +1,4 @@
+// cfunc: the C body must not be empty (SPEC §15.3, §15.8)
+cfunc f() -> int:
+
+print(1)

@@ -1,0 +1,4 @@
+// cfunc: an unknown C type is a compile error (SPEC §15.8)
+cfunc f(a: integer) -> real:
+    return 0;
+print(f(1))

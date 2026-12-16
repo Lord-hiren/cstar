@@ -3009,6 +3009,13 @@ files themselves are never needed to run the compiled executable.
 > are unchanged. The design and its evidence are in
 > [docs/design/interop-notes.md](docs/design/interop-notes.md); prototypes of each mechanism are
 > in `tests/spikes/interop/`.
+>
+> **During 0.5 development** the section is implemented in steps. `cfunc` and `cinclude "<header>"`
+> work with the number and `bool` types first. Until their step lands, the C types `text` and
+> `bytes` (plan 12-02), `ptr` (13-01) and `buffer` (14-01) are rejected with
+> `C type '<t>' is not supported yet`, and a local header with `local header '<file>' is not
+> supported yet` (12-02). These two messages are temporary: they are removed by the step that
+> implements the feature, and are not part of the 0.5 release.
 
 Native interop lets a cstar program do four things:
 - **C functions** (§15.3): run C code written in a function body, with typed parameters;
