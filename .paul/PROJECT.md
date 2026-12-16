@@ -68,11 +68,11 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ### Active (In Progress)
 
+- [ ] **v0.5 Native Interop** (phases 11–14, started 2026-12-15): C functions (`cfunc`), typed `extern` calls into shared libraries, a `buffer` type and other-process memory. Phase 11 done 2026-12-16: SPEC §15 approved, every mechanism prototyped (Linux runs, Windows builds). Next: Phase 12, C functions
 - [ ] **v0.4 Cross-platform SDK** (phases 5–10, started 2026-11-17): a native Windows SDK anyone can install — one installer (`.msi` / winget), a bundled C compiler, no WSL; Linux keeps working and gets a tarball / `.deb`; the same tests pass natively on both in CI
 
 ### Planned (Next)
 
-- [ ] v0.5 Native Interop
 - [ ] v0.6 Built-in Server & JSON
 - [ ] v0.7 Package Manager
 - [ ] v0.8 Tensors & Auto-GPU
@@ -152,6 +152,8 @@ and Linux, with servers, packages and low-level memory access built in.
 | Legacy Pentest names removed in 0.4 (a `.pen`/`.pent` path gets a rename hint) | The promise was "until v0.4"; one name | 2026-12-14 | Active |
 | Code signing through SignPath Foundation; branches test-signed; a tag without the secret is published unsigned | Free for OSS; a test signature would look untrusted in Windows | 2026-12-15 | Active |
 | A release is published only by CI's `release` job on a `v*` tag, after all test jobs pass on that tag; the tag must equal `make print-version` | Published bytes = tested bytes; no mislabelled release | 2026-12-15 | Active |
+| Native interop = C-bodied functions + typed `extern` declarations (typed C pointers, dlopen/LoadLibraryExW, no libffi) + `buffer` + other-process memory; no new reserved words | One conversion boundary with exact GC rules; full C speed (a typed-pointer call costs the same as a direct call); compile-time arity and type errors | 2026-12-15 | Active |
+| SPEC §15 approved as drafted: lazy library loading with OSError at the call; Windows searches only the program folder + System32; little-endian buffers; no `ptr` arithmetic; callbacks, structs, variadic functions and threads out of 0.5 | Native code never reaches a GC safe point; undefined behaviour only through C or a wrong declaration | 2026-12-16 | Active |
 
 ## Success Metrics
 
@@ -184,4 +186,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-15 after Phase 10 (Installers, legacy-name removal and the v0.4.0 release)*
+*Last updated: 2026-12-16 after Phase 11 (Interop design: SPEC §15 and GC safety rules)*

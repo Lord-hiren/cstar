@@ -53,18 +53,21 @@ read-only-page write.
 - **`u64` results** above 2⁶³−1 raise instead of wrapping. cstar has one 64-bit signed `int`, and
   a silent sign flip in a security tool is worse than an error. `read_i64` gives the bit pattern.
 
-## Open questions for the checkpoint
+## Settled at the design checkpoint (2026-12-16)
 
-1. **Keyword spelling:** `cfunc` / `cinclude` / `extern`. Alternatives are `native` for `cfunc`
-   and `c_include`. All are contextual, so none becomes reserved.
-2. **Default byte order** of `buffer`: little-endian (the host order on both supported OSes and
-   most file formats), with `_be` variants. The alternative is network order by default.
-3. **`ptr` arithmetic and `ptr` from `int`:** left out of 0.5 (§15.9). Without them there is no
-   way to read the own process at an arbitrary address from cstar code. Adding `ptr + n` and
-   `ptr(addr)` would make `buffer`-free pointer work possible, at the cost of undefined
-   behaviour reachable without writing C.
-4. **Scope cuts in §15.9:** callbacks, structs, variadic functions, threads. Is any of them needed
-   in 0.5?
+The draft was approved as written. These were its open choices:
+
+1. **Keyword spelling:** `cfunc` / `cinclude` / `extern`, all contextual, none reserved. The
+   alternatives considered were `native` and `c_include`.
+2. **Byte order:** `buffer` is little-endian by default (the host order on both supported OSes and
+   in most file formats), with `_be` variants for big-endian.
+3. **No `ptr` arithmetic and no `ptr` from `int` in 0.5.** Undefined behaviour stays reachable only
+   by writing C or a wrong declaration. Raw own-process access is therefore not possible from
+   cstar code alone; it can be revisited after 0.5.
+4. **Scope cuts:** callbacks, structs, variadic functions and threads stay out of 0.5 (§15.9).
+
+Also approved: lazy library loading with an `OSError` at the call (retried); Windows searches only
+the program's folder and System32; `u64` results above 2⁶³−1 raise.
 
 ## Implementation plan
 
