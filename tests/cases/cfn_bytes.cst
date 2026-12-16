@@ -1,0 +1,46 @@
+// cfunc: a bytes argument is a pointer plus <name>_len, without a copy; NUL bytes inside are data (SPEC §15.2, §15.3)
+cfunc count_byte(data: bytes, b: u8) -> usize:
+    size_t n = 0;
+    for (size_t i = 0; i < data_len; i++) n += data[i] == b;
+    return n;
+
+cfunc sum2(a: bytes, b: bytes) -> int:
+    int64_t s = 0;
+    for (size_t i = 0; i < a_len; i++) s += a[i];
+    for (size_t i = 0; i < b_len; i++) s += b[i] * 1000;
+    return s;
+
+cfunc first_or(data: bytes, dflt: int) -> int:
+    return data_len ? data[0] : dflt;
+
+cfunc tohex(data: bytes) -> text:
+    static char out[512];
+    static const char d[] = "0123456789abcdef";
+    size_t n = data_len < 255 ? data_len : 255;
+    for (size_t i = 0; i < n; i++) {
+        out[2 * i] = d[data[i] >> 4];
+        out[2 * i + 1] = d[data[i] & 15];
+    }
+    out[2 * n] = 0;
+    return out;
+
+print(count_byte(b"banana", 97), count_byte(b"", 97), count_byte(b"\0\0x\0", 0))
+print(sum2(b"\x01\x02", b"\x03"), sum2(b"", b""))
+print(first_or(b"", -1), first_or(b"\xff", -1))
+print(tohex(b"\x00\x01\xfe\xff"), tohex(b"") == "")
+built = b"ab" + b"\0" + bytes("cd", "utf-8")
+print(len(built), tohex(built), count_byte(built, 0))
+print(tohex(built[1:4]), tohex(bytes([7, 8, 9])))
+big = b""
+for i in range(300):
+    big += bytes([i % 256])
+print(count_byte(big, 5), len(tohex(big)))
+print(count_byte(data=b"aaa", b=97))
+
+for args in [["text", 1], [None, 1], [b"x", 256], [b"x", "1"]]:
+    try:
+        print(count_byte(args[0], args[1]))
+    except TypeError as e:
+        print(e)
+    except ValueError as e:
+        print(e)

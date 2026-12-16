@@ -290,6 +290,17 @@ class Checker {
         error(cf.result_loc,
               "C type '" + cf.result + "' is not supported yet");
     }
+    // SPEC §15.3: a bytes parameter's hidden `<p>_len` is a parameter name
+    // too, so a declared parameter of that name is a duplicate.
+    for (size_t i = 0; i < f.params.size(); ++i) {
+      const CTypeInfo* t = find_ctype(cf.ctypes[i]);
+      if (!t || t->kind != CTypeKind::Bytes) continue;
+      const std::string len = f.params[i] + "_len";
+      for (const std::string& q : f.params)
+        if (q == len)
+          error(f.loc, "duplicate parameter '" + len + "' in function '" +
+                           fname + "'");
+    }
     if (cf.body.find_first_not_of(" \t\r\n") == std::string::npos)
       error(f.loc, "cfunc '" + fname + "' has an empty C body");
   }

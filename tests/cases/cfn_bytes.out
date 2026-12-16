@@ -1,0 +1,12 @@
+3 0 3
+3003 0
+-1 255
+0001feff True
+5 6162006364 1
+620063 070809
+2 510
+3
+TypeError: count_byte() argument 'data' must be bytes, got text
+TypeError: count_byte() argument 'data' must be bytes, got None
+ValueError: count_byte() argument 'b' out of range for u8: 256
+TypeError: count_byte() argument 'b' must be int, got text

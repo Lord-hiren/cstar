@@ -1,0 +1,7 @@
+// cfunc: a text result that is not valid UTF-8 raises ValueError at the call line (SPEC §15.2, §15.8)
+cfunc bad() -> text:
+    return "\xff\xfe";
+
+print("before")
+x = bad()
+print("not reached")

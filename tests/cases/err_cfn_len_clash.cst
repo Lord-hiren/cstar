@@ -1,0 +1,4 @@
+// cfunc: a bytes parameter's hidden <name>_len counts as a parameter name (SPEC §15.3, §9.2)
+cfunc f(d: bytes, d_len: int) -> int:
+    return 0;
+print(f(b"", 0))

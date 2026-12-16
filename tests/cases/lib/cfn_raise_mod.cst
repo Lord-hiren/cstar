@@ -1,0 +1,4 @@
+// fixture for cfn_raise: a module whose C function raises
+cfunc check_pos(n: int) -> int:
+    if (n < 0) cstar_raise("ValueError", "negative in module");
+    return n;

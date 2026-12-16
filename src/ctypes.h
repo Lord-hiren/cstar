@@ -58,10 +58,9 @@ inline const CTypeInfo* find_ctype(const std::string& name) {
 }
 
 // During 0.5 development: C types whose plan has not landed yet
-// (SPEC §15 status note). text/bytes: 12-02; ptr: 13-01; buffer: 14-01.
+// (SPEC §15 status note). ptr: 13-01; buffer: 14-01.
 inline bool ctype_not_supported_yet(CTypeKind k) {
-  return k == CTypeKind::Text || k == CTypeKind::Bytes ||
-         k == CTypeKind::Ptr || k == CTypeKind::Buffer;
+  return k == CTypeKind::Ptr || k == CTypeKind::Buffer;
 }
 
 // C11 keywords plus the <stdbool.h> macros: a parameter of a C function

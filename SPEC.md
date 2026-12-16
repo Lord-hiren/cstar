@@ -3010,12 +3010,11 @@ files themselves are never needed to run the compiled executable.
 > [docs/design/interop-notes.md](docs/design/interop-notes.md); prototypes of each mechanism are
 > in `tests/spikes/interop/`.
 >
-> **During 0.5 development** the section is implemented in steps. `cfunc` and `cinclude "<header>"`
-> work with the number and `bool` types first. Until their step lands, the C types `text` and
-> `bytes` (plan 12-02), `ptr` (13-01) and `buffer` (14-01) are rejected with
-> `C type '<t>' is not supported yet`, and a local header with `local header '<file>' is not
-> supported yet` (12-02). These two messages are temporary: they are removed by the step that
-> implements the feature, and are not part of the 0.5 release.
+> **During 0.5 development** the section is implemented in steps. Until their step lands, the C
+> types `ptr` (plan 13-01) and `buffer` (14-01) are rejected with `C type '<t>' is not supported
+> yet`, and a local header with `local header '<file>' is not supported yet` (12-02). These
+> messages are temporary: they are removed by the step that implements the feature, and are not
+> part of the 0.5 release.
 
 Native interop lets a cstar program do four things:
 - **C functions** (§15.3): run C code written in a function body, with typed parameters;
@@ -3113,7 +3112,9 @@ print(greet("cstar"))              # hello, cstar
   that is blank or indented deeper than the `cfunc` line, up to the first line that is not. cstar
   comments, strings and indentation rules do not apply inside it. The body is the body of a C
   function whose parameters are the declared ones with their C types (§15.2), so `bytes` and
-  `buffer` parameters also have their `<name>_len`. It must not be empty.
+  `buffer` parameters also have their `<name>_len`. That hidden name counts as a parameter name:
+  declaring another parameter with it is the error `duplicate parameter '<name>_len' in function
+  '<f>'` (§9.2). The body must not be empty.
 - **Names.** C code must not use identifiers that start with `cs_`, `CS_` or `__cs`, which the
   generated program uses. A parameter name that is a C keyword (`int`, `char`, `double`, …) is a
   compile error. A `cfunc` in a module is mangled like any declaration (§14.3), so two modules may
@@ -3124,7 +3125,9 @@ print(greet("cstar"))              # hello, cstar
 - **Raising from C.** A body may call `cstar_raise("ValueError", "message")`, where the first
   argument names a builtin exception class (§6.10) and an unknown name means `RuntimeError`. The
   call does not return: the exception is raised at the cstar line of the call, and any C resources
-  the body still holds are not released.
+  the body still holds are not released. A `NULL` class name also means `RuntimeError`, and a
+  `NULL` message is an empty message. In a message that is not valid UTF-8, each byte that is not
+  part of a valid sequence becomes U+FFFD, so the exception raised is always the one asked for.
 - **`cinclude "<header>"`** at the top level adds `#include <header>`. `cinclude "file.h"` adds a
   local header, resolved from the folder of the `.cst` file that names it. Its contents are part of
   the run-cache key, like an imported module (§14.7). Includes from every module are emitted once

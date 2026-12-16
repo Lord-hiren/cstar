@@ -1824,6 +1824,103 @@ static uint32_t cs_utf8_step(const char* p, size_t len, size_t pos,
   return c;
 }
 
+/* ---- SPEC §15.2/§15.3: text and bytes at the C function boundary ------
+ * (after the UTF-8 helpers they use). */
+
+/* A GC text holding a copy of [s, s+len): the public way to turn C bytes
+ * into a cstar text. The caller has validated them as UTF-8. */
+cs_value cs_text_from_c(const char* s, size_t len) {
+  char* p = cs_gc_buf_filled(CS_GC_TEXT, len, cs_native_line);
+  if (len) memcpy(p, s, len);
+  p[len] = '\0';
+  return cs_str(p, len);
+}
+
+cs_value cs_cret_text(const char* r, const char* fn, int line) {
+  size_t n;
+  if (r == NULL) return cs_none();
+  n = strlen(r);
+  if (!cs_utf8_valid(r, n))
+    cs_runtime_error_as("ValueError", line, "%s() returned invalid UTF-8", fn);
+  return cs_text_from_c(r, n);
+}
+
+void cs_carg_text_check(cs_value v, const char* fn, const char* arg, int line) {
+  if (v.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be text, got %s",
+                        fn, arg, cs_type_name(v));
+  if (v.as.s.len && memchr(v.as.s.p, 0, v.as.s.len) != NULL)
+    cs_runtime_error_as("ValueError", line, "%s() argument '%s' contains a NUL byte",
+                        fn, arg);
+}
+
+/* The NUL-terminated copy C receives. A text of up to 63 bytes goes into
+ * the wrapper's stack buffer; a longer one into a GC block. Either way one
+ * protect-stack entry is pushed (the block, or None), so the wrapper pops
+ * a fixed count after converting the result. Not malloc: a cstar_raise
+ * longjmps past the wrapper, and the handler's protect-depth restore is
+ * what turns the block into garbage (no leak, SPEC §15.7). */
+const char* cs_carg_text_copy(cs_value v, char* stackbuf, int line) {
+  size_t n = v.as.s.len;
+  cs_value keep = cs_none();
+  char* p;
+  if (n < 64u) {
+    p = stackbuf;
+  } else {
+    p = cs_gc_buf_filled(CS_GC_TEXT, n, line);
+    keep = cs_str(p, n);
+  }
+  if (n) memcpy(p, v.as.s.p, n);
+  p[n] = '\0';
+  cs_gc_protect(&keep, 1u);
+  return p;
+}
+
+const uint8_t* cs_carg_bytes(cs_value v, size_t* len, const char* fn,
+                             const char* arg, int line) {
+  if (v.tag != CS_BYTES)
+    cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be bytes, got %s",
+                        fn, arg, cs_type_name(v));
+  *len = v.as.s.len;
+  return (const uint8_t*)v.as.s.p;
+}
+
+/* cstar_raise (SPEC §15.3): a NULL or unknown class is RuntimeError, a NULL
+ * message is empty, and each byte that is not part of a valid UTF-8
+ * sequence becomes U+FFFD. Raised at the line of the native call. */
+CS_NORETURN void cs_native_raise(const char* cls, const char* msg) {
+  size_t n, i = 0, o = 0;
+  char* fixed;
+  if (cls == NULL) cls = "RuntimeError";
+  if (msg == NULL) msg = "";
+  n = strlen(msg);
+  if (cs_utf8_valid(msg, n))
+    cs_runtime_error_as(cls, cs_native_line, "%s", msg);
+  /* A GC block, protected while the exception is built from it; the
+   * handler's protect-depth restore drops it (malloc would leak per raise). */
+  fixed = cs_gc_buf_filled(CS_GC_TEXT, n * 3u, cs_native_line);
+  {
+    cs_value keep = cs_str(fixed, n * 3u);
+    cs_gc_protect(&keep, 1u);
+  }
+  while (i < n) {
+    size_t adv;
+    unsigned char c = (unsigned char)msg[i];
+    (void)cs_utf8_step(msg, n, i, &adv);
+    if (c >= 0x80u && adv == 1u) {
+      fixed[o++] = (char)0xef;
+      fixed[o++] = (char)0xbf;
+      fixed[o++] = (char)0xbd;
+    } else {
+      memcpy(fixed + o, msg + i, adv);
+      o += adv;
+    }
+    i += adv;
+  }
+  fixed[o] = '\0';
+  cs_runtime_error_as(cls, cs_native_line, "%s", fixed);
+}
+
 /* Full code-point count of [0, len). ASCII runs are skipped in bulk: a
  * byte < 0x80 is ALWAYS its own code point (cs_utf8_step's first branch
  * is context-free, and a continuation byte is never < 0x80, so no

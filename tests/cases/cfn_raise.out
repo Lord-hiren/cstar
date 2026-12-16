@@ -1,0 +1,30 @@
+ValueError handler: ValueError: from C
+OSError handler: OSError: from C
+KeyError handler: KeyError: from C
+IndexError | IndexError: from C
+TypeError | TypeError: from C
+RuntimeError | RuntimeError: from C
+RuntimeError | RuntimeError: from C
+RuntimeError | RuntimeError: no class
+KeyError | KeyError
+ValueError: a�z 15
+ValueError: � 13
+ValueError: ok € �� 19
+ValueError: ���! 16
+-- exact class matching: a different except does not catch it
+outer: ValueError: odd number
+-- finally runs, the result is unchanged on success
+half 2
+finally 4
+finally 5
+caught ValueError: odd number
+-- through a function value, a list and a module
+ValueError | ValueError: odd number
+ValueError | ValueError: odd number
+5
+ValueError | ValueError: negative in module
+-- a long text argument is released when C raises
+212
+212
+212
+50

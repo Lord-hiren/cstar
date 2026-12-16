@@ -1,0 +1,93 @@
+// cfunc: text arguments are NUL-terminated copies, text results are copies, NULL gives None, errors left to right (SPEC §15.2, §15.3, §15.8)
+cinclude "<stdio.h>"
+
+cfunc clen(s: text) -> usize:
+    return strlen(s);
+
+cfunc echo(s: text) -> text:
+    return s;
+
+cfunc join3(a: text, n: int, b: text) -> text:
+    static char out[4096];
+    snprintf(out, sizeof out, "%s|%lld|%s", a, (long long)n, b);
+    return out;
+
+cfunc shout(s: text) -> text:
+    static char out[256];
+    size_t i = 0;
+    for (; s[i] && i < sizeof out - 1; i++)
+        out[i] = (s[i] >= 'a' && s[i] <= 'z') ? (char)(s[i] - 32) : s[i];
+    out[i] = 0;
+    return out;
+
+cfunc maybe(give: bool) -> text:
+    return give ? "here" : NULL;
+
+cfunc empty() -> text:
+    return "";
+
+cfunc last_byte(s: text) -> int:
+    size_t n = strlen(s);
+    return n ? (unsigned char)s[n - 1] : -1;
+
+repeat(c, n):
+    s = ""
+    for i in range(n):
+        s += c
+    return s
+
+print("-- ascii, multi-byte, empty")
+print(clen("hello"), echo("hello"))
+print(clen("héllo wörld €"), echo("héllo wörld €"))
+print(clen(""), echo("") == "", len(echo("")))
+print(echo("日本語"), len(echo("日本語")))
+
+print("-- a slice has no terminator of its own")
+big = "abcdefghijklmnop"
+part = big[2:9]
+print(part, clen(part), last_byte(part))
+print(echo(big[10:]), last_byte(big[:3]))
+
+print("-- lengths around the 64-byte stack copy")
+for n in [62, 63, 64, 65, 1000]:
+    s = repeat("a", n)
+    r = echo(s)
+    print(n, clen(s), len(r), r == s)
+
+print("-- results are copies")
+first = shout("first call")
+second = shout("second")
+print(first, second)
+print(join3("x", 42, "y"), join3(repeat("p", 70), -1, "q") == repeat("p", 70) + "|-1|q")
+
+print("-- NULL and the empty result")
+print(maybe(True), maybe(False), maybe(False) is None, empty() == "")
+
+print("-- named arguments and function values")
+print(join3(b="B", n=7, a="A"))
+f = echo
+print(f("through a value"))
+ops = [clen, echo]
+print(ops[0]("four"), ops[1]("five"))
+
+print("-- errors")
+check(fn, args):
+    try:
+        if len(args) == 1:
+            print(fn(args[0]))
+        else:
+            print(fn(args[0], args[1], args[2]))
+    except TypeError as e:
+        print(e)
+    except ValueError as e:
+        print(e)
+check(clen, [5])
+check(clen, [None])
+check(clen, [b"bytes"])
+check(clen, ["nul\0inside"])
+check(clen, [repeat("z", 100) + "\0"])
+check(join3, [1, "n", "b"])
+check(join3, ["a\0", 2.5, 3])
+check(join3, ["a", 2.5, "b\0"])
+check(join3, ["a", 2, "b\0"])
+check(join3, ["ok", 9, "ok"])

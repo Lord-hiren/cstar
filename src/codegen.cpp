@@ -10591,6 +10591,14 @@ void Emitter::emit_native_prelude() {
   line("#include <string.h>");
   for (const std::string& h : headers) line("#include " + h);
   line("");
+  if (!cfuncs.empty()) {
+    // SPEC §15.3: raising from a C body, at the cstar line of the call.
+    line("CS_NORETURN static void cstar_raise(const char* cls, const char* msg) CS_UNUSED;");
+    line("CS_NORETURN static void cstar_raise(const char* cls, const char* msg) {");
+    line("  cs_native_raise(cls, msg);");
+    line("}");
+    line("");
+  }
   for (const FuncDecl* f : cfuncs) {
     const CFuncInfo& cf = *f->cfunc;
     std::string sig;
@@ -10599,6 +10607,8 @@ void Emitter::emit_native_prelude() {
       if (!t) fail("cfunc '" + f->name + "': unchecked C type");
       if (i) sig += ", ";
       sig += std::string(t->c_type) + " " + f->params[i];
+      // SPEC §15.2: a bytes parameter also brings its length.
+      if (t->kind == CTypeKind::Bytes) sig += ", size_t " + f->params[i] + "_len";
     }
     if (sig.empty()) sig = "void";
     const CTypeInfo* rt = find_ctype(cf.result);
@@ -10631,9 +10641,14 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
   line("  (void)env;");
   if (f.params.empty()) line("  (void)bound;");
   const CTypeInfo* rt = find_ctype(cf.result);
-  if (!f.params.empty() || rt->kind == CTypeKind::U64)
+  if (!f.params.empty() || rt->kind == CTypeKind::U64 ||
+      rt->kind == CTypeKind::Text)
     line("  int cs_ln = cs_native_line;");
+  // Pass 1 checks every argument left to right (numbers convert in place:
+  // they allocate nothing); pass 2 makes the text copies. A raise in pass
+  // 1 has allocated nothing (SPEC §15.2 "Checking order").
   std::string call;
+  size_t ntext = 0;
   for (size_t i = 0; i < f.params.size(); ++i) {
     const CTypeInfo* t = find_ctype(cf.ctypes[i]);
     const std::string arg = "bound[" + std::to_string(i) + "]";
@@ -10665,41 +10680,72 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
       case CTypeKind::Bool:
         conv = "cs_carg_bool(" + arg + ", " + tail;
         break;
+      case CTypeKind::Text:
+        line("  cs_carg_text_check(" + arg + ", " + tail + ";");
+        ++ntext;
+        break;
+      case CTypeKind::Bytes:
+        line("  size_t cs_l" + std::to_string(i) + ";");
+        conv = "cs_carg_bytes(" + arg + ", &cs_l" + std::to_string(i) + ", " + tail;
+        break;
       default:
         fail("cfunc '" + f.name + "': C type '" + cf.ctypes[i] +
              "' has no conversion yet");
     }
     const std::string v = "cs_a" + std::to_string(i);
-    line("  " + std::string(t->c_type) + " " + v + " = " + conv + ";");
+    if (t->kind != CTypeKind::Text)
+      line("  " + std::string(t->c_type) + " " + v + " = " + conv + ";");
     if (i) call += ", ";
     call += v;
+    if (t->kind == CTypeKind::Bytes) call += ", cs_l" + std::to_string(i);
+  }
+  for (size_t i = 0; i < f.params.size(); ++i) {
+    if (find_ctype(cf.ctypes[i])->kind != CTypeKind::Text) continue;
+    const std::string n = std::to_string(i);
+    line("  char cs_tb" + n + "[64];");
+    line("  const char* cs_a" + n + " = cs_carg_text_copy(bound[" + n + "], cs_tb" +
+         n + ", cs_ln);");
   }
   call = cfunc_body_name(f) + "(" + call + ")";
+  // The text copies stay protected until the result is converted (a text
+  // result may point into one); no safe point between the unprotect and
+  // the return.
+  std::string res;
   switch (rt->kind) {
     case CTypeKind::Void:
       line("  " + call + ";");
-      line("  return cs_none();");
+      res = "cs_none()";
       break;
     case CTypeKind::Signed:
     case CTypeKind::Unsigned:
-      line("  return cs_int((int64_t)" + call + ");");
+      res = "cs_int((int64_t)" + call + ")";
       break;
     case CTypeKind::U64:
-      line("  return cs_cret_u64((uint64_t)" + call + ", \"" + rt->name + "\", " +
-           fn + ", cs_ln);");
+      res = "cs_cret_u64((uint64_t)" + call + ", \"" + rt->name + "\", " + fn +
+            ", cs_ln)";
       break;
     case CTypeKind::F64:
-      line("  return cs_float(" + call + ");");
+      res = "cs_float(" + call + ")";
       break;
     case CTypeKind::F32:
-      line("  return cs_float((double)" + call + ");");
+      res = "cs_float((double)" + call + ")";
       break;
     case CTypeKind::Bool:
-      line("  return cs_bool(" + call + ");");
+      res = "cs_bool(" + call + ")";
+      break;
+    case CTypeKind::Text:
+      res = "cs_cret_text(" + call + ", " + fn + ", cs_ln)";
       break;
     default:
       fail("cfunc '" + f.name + "': C result type '" + cf.result +
            "' has no conversion yet");
+  }
+  if (ntext == 0) {
+    line("  return " + res + ";");
+  } else {
+    line("  cs_value cs_r = " + res + ";");
+    line("  cs_gc_unprotect(" + std::to_string(ntext) + ");");
+    line("  return cs_r;");
   }
   line("}");
   line("");

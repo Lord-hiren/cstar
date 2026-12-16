@@ -1,0 +1,60 @@
+// cfunc: long text copies stay intact under allocation pressure and collections between calls, and a raise from C leaks none of them (SPEC §15.7)
+cfunc cat3(a: text, b: text, c: text) -> text:
+    static char out[1024];
+    size_t la = strlen(a), lb = strlen(b), lc = strlen(c);
+    if (la + lb + lc >= sizeof out) return NULL;
+    memcpy(out, a, la);
+    memcpy(out + la, b, lb);
+    memcpy(out + la + lb, c, lc);
+    out[la + lb + lc] = 0;
+    return out;
+
+cfunc reject(s: text) -> None:
+    if (strlen(s) > 0) cstar_raise("ValueError", "rejected");
+
+piece(tag, i):
+    s = tag + str(i) + ":"
+    while len(s) < 90:
+        s += tag
+    return s
+
+print("-- copies stay intact while the heap churns")
+bad = 0
+keep = []
+for i in range(20000):
+    a = piece("a", i)
+    b = piece("b", i)
+    c = piece("c", i)
+    junk = [a + "1", b + "2", c + "3"]
+    if i % 100 == 0:
+        keep.append(junk)
+    if cat3(a, b, c) != a + b + c:
+        bad += 1
+print("mismatches:", bad, "kept:", len(keep))
+
+print("-- 200000 raises with a 1 KiB argument")
+rss():
+    try:
+        f = open("/proc/self/statm")
+        fields = f.readline().split(" ")
+        f.close()
+        return int(fields[1])
+    except OSError:
+        return -1
+
+big = ""
+for i in range(1024):
+    big += "k"
+before = rss()
+caught = 0
+for i in range(200000):
+    try:
+        reject(big)
+    except ValueError:
+        caught += 1
+after = rss()
+print("caught:", caught)
+if before < 0 or after - before < 4096:
+    print("ok")
+else:
+    print("resident memory grew by", after - before, "pages")

@@ -1,0 +1,34 @@
+-- ascii, multi-byte, empty
+5 hello
+17 héllo wörld €
+0 True 0
+日本語 3
+-- a slice has no terminator of its own
+cdefghi 7 105
+klmnop 99
+-- lengths around the 64-byte stack copy
+62 62 62 True
+63 63 63 True
+64 64 64 True
+65 65 65 True
+1000 1000 1000 True
+-- results are copies
+FIRST CALL SECOND
+x|42|y True
+-- NULL and the empty result
+here None True True
+-- named arguments and function values
+A|7|B
+through a value
+4 five
+-- errors
+TypeError: clen() argument 's' must be text, got int
+TypeError: clen() argument 's' must be text, got None
+TypeError: clen() argument 's' must be text, got bytes
+ValueError: clen() argument 's' contains a NUL byte
+ValueError: clen() argument 's' contains a NUL byte
+TypeError: join3() argument 'a' must be text, got int
+ValueError: join3() argument 'a' contains a NUL byte
+TypeError: join3() argument 'n' must be int, got float
+ValueError: join3() argument 'b' contains a NUL byte
+ok|9|ok

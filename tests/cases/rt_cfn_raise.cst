@@ -1,0 +1,10 @@
+// cfunc: an uncaught cstar_raise prints the cstar line of the call and exits 1 (SPEC §15.3, §9.3)
+cfunc check(n: int) -> int:
+    if (n > 2) cstar_raise("ValueError", "too big");
+    return n;
+
+print(check(1))
+g = check
+print(g(2))
+print(g(3))
+print("not reached")

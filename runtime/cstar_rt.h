@@ -532,6 +532,17 @@ double cs_carg_f64(cs_value v, const char* fn, const char* arg, int line);
 float cs_carg_f32(cs_value v, const char* fn, const char* arg, int line);
 bool cs_carg_bool(cs_value v, const char* fn, const char* arg, int line);
 cs_value cs_cret_u64(uint64_t r, const char* ctype, const char* fn, int line);
+/* text and bytes (12-02). Order in a wrapper: every check (the number
+ * helpers, cs_carg_text_check, cs_carg_bytes) left to right, then one
+ * cs_carg_text_copy per text parameter (each pushes one protect entry),
+ * the call, the result conversion, then cs_gc_unprotect(<text params>). */
+cs_value cs_text_from_c(const char* s, size_t len);
+cs_value cs_cret_text(const char* r, const char* fn, int line);
+void cs_carg_text_check(cs_value v, const char* fn, const char* arg, int line);
+const char* cs_carg_text_copy(cs_value v, char* stackbuf, int line);
+const uint8_t* cs_carg_bytes(cs_value v, size_t* len, const char* fn,
+                             const char* arg, int line);
+CS_NORETURN void cs_native_raise(const char* cls, const char* msg);
 
 /* ---- M2 Stage 2B additions (docs/contracts/m2b-semantics.md §2, §4-§9, §12,
  * §13, §15). Same discipline as above: every failing call reports the

@@ -1,0 +1,5 @@
+-- copies stay intact while the heap churns
+mismatches: 0 kept: 200
+-- 200000 raises with a 1 KiB argument
+caught: 200000
+ok

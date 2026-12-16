@@ -1,0 +1,100 @@
+// cfunc: cstar_raise raises the named builtin class at the call line; NULL/unknown → RuntimeError, invalid UTF-8 → U+FFFD (SPEC §15.3, §15.8)
+import lib.cfn_raise_mod as m
+
+cfunc boom(cls: text, msg: text) -> int:
+    cstar_raise(cls, msg);
+
+cfunc boom_null_class() -> None:
+    cstar_raise(NULL, "no class");
+
+cfunc boom_null_msg() -> None:
+    cstar_raise("KeyError", NULL);
+
+cfunc boom_bad_utf8(which: int) -> None:
+    static const char* msgs[] = {"a\xffz", "\xc3", "ok \xe2\x82\xac \xe2\x82", "\xed\xa0\x80!"};
+    cstar_raise("ValueError", msgs[which]);
+
+cfunc half(n: int) -> int:
+    if (n % 2 != 0) cstar_raise("ValueError", "odd number");
+    return n / 2;
+
+show(e):
+    print(type(e), "|", e)
+
+for cls in ["ValueError", "OSError", "KeyError", "IndexError", "TypeError", "NoSuchError", ""]:
+    try:
+        boom(cls, "from C")
+    except ValueError as e:
+        print("ValueError handler:", e)
+    except OSError as e:
+        print("OSError handler:", e)
+    except KeyError as e:
+        print("KeyError handler:", e)
+    except IndexError as e:
+        show(e)
+    except TypeError as e:
+        show(e)
+    except RuntimeError as e:
+        show(e)
+
+try:
+    boom_null_class()
+except RuntimeError as e:
+    show(e)
+try:
+    boom_null_msg()
+except KeyError as e:
+    show(e)
+for i in range(4):
+    try:
+        boom_bad_utf8(i)
+    except ValueError as e:
+        msg = str(e)
+        print(msg, len(msg))
+
+print("-- exact class matching: a different except does not catch it")
+try:
+    try:
+        half(3)
+    except KeyError as e:
+        print("wrong handler")
+except ValueError as e:
+    print("outer:", e)
+
+print("-- finally runs, the result is unchanged on success")
+for n in [4, 5]:
+    try:
+        try:
+            print("half", half(n))
+        finally:
+            print("finally", n)
+    except ValueError as e:
+        print("caught", e)
+
+print("-- through a function value, a list and a module")
+h = half
+try:
+    h(7)
+except ValueError as e:
+    show(e)
+fs = [half]
+try:
+    fs[0](9)
+except ValueError as e:
+    show(e)
+print(m.check_pos(5))
+try:
+    m.check_pos(-1)
+except ValueError as e:
+    show(e)
+
+print("-- a long text argument is released when C raises")
+s = ""
+for i in range(200):
+    s += "y"
+for i in range(3):
+    try:
+        boom("ValueError", s)
+    except ValueError as e:
+        print(len(str(e)))
+print(half(100))

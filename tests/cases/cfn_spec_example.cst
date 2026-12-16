@@ -1,0 +1,15 @@
+// cfunc: the SPEC §15.3 example runs as written (SPEC §15.3)
+cinclude "<stdio.h>"
+
+cfunc count_byte(data: bytes, b: u8) -> usize:
+    size_t n = 0;
+    for (size_t i = 0; i < data_len; i++) n += data[i] == b;
+    return n;
+
+cfunc greet(name: text) -> text:
+    static char out[256];
+    snprintf(out, sizeof out, "hello, %s", name);
+    return out;
+
+print(count_byte(b"banana", 97))   # 3
+print(greet("cstar"))              # hello, cstar
