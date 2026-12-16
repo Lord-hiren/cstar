@@ -17,8 +17,8 @@ See: .paul/PROJECT.md (updated 2026-12-15 — after Phase 10)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 11 of 14 — 1st of 4 in v0.5 (Interop design: SPEC §15 and GC safety rules) — Applying
-Plan: 11-01 approved ("continue", 2026-12-16); tasks 1–2 done (27dbb85, 3862b8b); task 3 design checkpoint open
-Status: APPLY at the human-verify checkpoint
+Plan: 11-01 applied — 3 of 3 tasks (27dbb85, 3862b8b; design checkpoint approved 2026-12-16)
+Status: APPLY complete, ready for UNIFY
 Last activity: 2026-12-16 — prototypes 11/11 (5 Linux runs, mutation, 5 Windows builds); SPEC §4.5 + §15 drafted; gates green (403/403, smoke 1419, docs 362 links + 55 samples)
 
 Progress:
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [Tasks 1–2 done; design checkpoint (task 3) waiting for your answer]
+  ✓        ✓        ○     [APPLY complete; UNIFY next]
 ```
 
 ## Accumulated Context
@@ -57,6 +57,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-16 (11-01 checkpoint, your answer "approved"): SPEC §15 as drafted — `cfunc`/`cinclude`/`extern` contextual words; buffer little-endian with `_be` variants; libraries load lazily at first call (OSError, retried); Windows searches the program folder + System32 only; no `ptr` arithmetic or `ptr` from int; u64 results above 2⁶³−1 raise; callbacks, structs, variadic functions and threads stay out of 0.5 | Phase 11 | Phases 12–14 implement §15 unchanged (plans 12-01, 13-01, 13-02, 14-01, 14-02) |
 | 2026-12-15 (your request): merge to main — local `main` fast-forwarded to phase-10-v04-release 22319e2 (Phase 10 complete, includes the v0.4.0 release commit); the 11-01 plan commit stays on phase-11-interop-design; you push | Phase 10 | GitHub main becomes 0.4.0 once pushed |
 | 2026-12-15 (11-01 planning, your answers): v0.5 interop = C-bodied functions with typed parameters (no `c:` blocks touching cstar variables); typed `extern` declarations compiled to C prototypes + dlopen/LoadLibrary typed pointers (no libffi, no runtime loading API); memory access = `buffer` + other-process read/write. No new reserved words (contextual shapes) | Phase 11 | SPEC §15 is written to these; Phases 12–14 implement it |
 | 2026-12-15 (10-05 unify): publish checkpoint answered "later" ("next"); GitHub main still 755837f, no tag there. Release = CI `release` job on a pushed v* tag; `make print-version` is the version source; cstar.nsi welcome text no longer says preview | Phase 10 | Push branches + main, wait for green CI, then push v0.4.0 |
@@ -135,8 +136,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-16
-Stopped at: 11-01 task 3 checkpoint — review SPEC §15 (syntax, scope cuts) and docs/design/interop-notes.md
-Next action: Answer the checkpoint ("approved" or changes), then /paul:unify .paul/phases/11-interop-design/11-01-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Stopped at: 11-01 APPLY complete (design approved)
+Next action: /paul:unify .paul/phases/11-interop-design/11-01-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
 Resume file: .paul/phases/11-interop-design/11-01-PLAN.md
 
 ---
