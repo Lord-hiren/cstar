@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-16 — after Phase 11)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 12 of 14 — 2nd of 4 in v0.5 (C functions: `cinclude`, `cfunc`)
-Plan: 12-01 complete (unified); 12-02 not yet planned
-Status: Ready for next PLAN (12-02)
-Last activity: 2026-12-16 — 12-01 unified (SUMMARY written); applied: 460ba65, 2af2156, 3652a3a (make test 427/427, smoke 1443/1443, docs 366 links + 57 samples, A/B 387 cases 0 diffs, make windows warning-free)
+Plan: 12-02 created, awaiting approval (12-01 complete)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-16 — Created .paul/phases/12-c-functions/12-02-PLAN.md; before: 12-01 unified (SUMMARY written); applied: 460ba65, 2af2156, 3652a3a (make test 427/427, smoke 1443/1443, docs 366 links + 57 samples, A/B 387 cases 0 diffs, make windows warning-free)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [12-01 loop closed; ready to PLAN 12-02]
+  ✓        ○        ○     [12-02 plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -57,6 +57,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-16 (12-02 planning, your answers): a brace-balance check in C bodies with the new message `cfunc '<f>' has unbalanced braces in its C body` (SPEC §15.8 first); the run-cache key follows `#include "…"` in local headers recursively. Planned: long text copies are protected GC blocks (no malloc, no scratch list: the handler's protect-depth restore frees them on a `cstar_raise`); `cstar_raise` NULL/unknown class → RuntimeError, NULL message → empty, invalid UTF-8 → U+FFFD; `<p>_len` clash = `duplicate parameter`; the closing `}` gets a `.cst` `#line` | Phase 12 | 12-02 finishes §15.3; only ptr/buffer stay interim |
 | 2026-12-16 (12-01 apply): a cfunc is a FuncDecl with a CFuncInfo (empty cstar body); the wrapper reads the call line from the runtime global `cs_native_line`, stored by static call sites and by every dynamic call in `cs_call_push`; cfuncs are kept out of the int-lane twins and the no-raise set (a missed exclusion made `try` miss their errors, found by the first test); a local `cinclude "file.h"` gets a second interim error `local header '<file>' is not supported yet` (12-02 removes it); cinclude dedup is in codegen, not modules.cpp | Phase 12 | 12-02 adds text/bytes conversions and `cstar_raise` to the same wrapper |
 | 2026-12-16 (12-01 planning, your answers): Phase 12 is two plans — 12-01 number/bool cfuncs end to end, 12-02 text/bytes, `cstar_raise`, local headers, diagnostics; until their plans land, `text`/`bytes`/`ptr`/`buffer` C types give the interim compile error `C type '<t>' is not supported yet` (SPEC status note) | Phase 12 | 12-01 is executable now |
 | 2026-12-16 (11-01 unify): Phase 11 complete. Prototype findings Phase 12 must act on: a heap text copy (≥ 64 B) leaks if a C body calls `cstar_raise` (fix: an unwind-freed scratch list); add `cs_text_from_c`; scope "any gen.c warning is a bug" to generated code once C bodies exist; raw-C lexer capture must keep exact positions for `#line` | Phase 11 | Inputs for 12-01 planning |
@@ -143,9 +144,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-16
-Stopped at: 12-01 loop closed
-Next action: /paul:plan for 12-02 (text/bytes conversions, cs_text_from_c, cstar_raise with leak-free unwinding, local headers + cache key, C diagnostics and the gen.c-warning rule); separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
-Resume file: .paul/phases/12-c-functions/12-01-SUMMARY.md
+Stopped at: Plan 12-02 created
+Next action: Review and approve plan, then run /paul:apply .paul/phases/12-c-functions/12-02-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Resume file: .paul/phases/12-c-functions/12-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
