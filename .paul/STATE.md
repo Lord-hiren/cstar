@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-15 — after Phase 10)
 ## Current Position
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
-Phase: 11 of 14 — 1st of 4 in v0.5 (Interop design: SPEC §15 and GC safety rules) — Planning
-Plan: 11-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-15 — gates green here and in a fresh clone (0 warnings, 403/403, smoke 1419, docs 356 links + 55 samples); make windows sdk dist + winget warning-free (llvm-mingw 20261104 now in ~/toolchains)
+Phase: 11 of 14 — 1st of 4 in v0.5 (Interop design: SPEC §15 and GC safety rules) — Applying
+Plan: 11-01 approved ("continue", 2026-12-16); tasks 1–2 done (27dbb85, 3862b8b); task 3 design checkpoint open
+Status: APPLY at the human-verify checkpoint
+Last activity: 2026-12-16 — prototypes 11/11 (5 Linux runs, mutation, 5 Windows builds); SPEC §4.5 + §15 drafted; gates green (403/403, smoke 1419, docs 362 links + 55 samples)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ◐        ○     [Tasks 1–2 done; design checkpoint (task 3) waiting for your answer]
 ```
 
 ## Accumulated Context
@@ -134,9 +134,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-12-15
-Stopped at: Plan 11-01 created
-Next action: Review and approve the plan, then /paul:apply .paul/phases/11-interop-design/11-01-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Last session: 2026-12-16
+Stopped at: 11-01 task 3 checkpoint — review SPEC §15 (syntax, scope cuts) and docs/design/interop-notes.md
+Next action: Answer the checkpoint ("approved" or changes), then /paul:unify .paul/phases/11-interop-design/11-01-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
 Resume file: .paul/phases/11-interop-design/11-01-PLAN.md
 
 ---
