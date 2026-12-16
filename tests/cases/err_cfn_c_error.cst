@@ -1,0 +1,6 @@
+// cfunc: a C error in a body is reported by clang at the .cst file and line, exit 1 (SPEC §15.3)
+cfunc bad(a: int) -> int:
+    int64_t y = a
+    return y;
+
+print(bad(1))

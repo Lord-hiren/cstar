@@ -61,6 +61,7 @@
 
 #include "semantic.h"  // M2-2C §2.2: is_builtin_exception_class
 #include "builtins.h"  // SPEC §5.11.5: the Python-parity builtin table
+#include "ctypes.h"    // SPEC §15.2: C types of cfunc declarations
 
 #include <algorithm>
 #include <cmath>
@@ -1526,6 +1527,10 @@ class Emitter {
   void emit_native_switch(const Stmt& s, const std::string& nat,
                           bool in_function);
   void emit_function(const FuncDecl& f);
+  // SPEC §15.3: the includes and C bodies of cfunc declarations (before
+  // every other definition) and a cfunc's uniform-ABI wrapper.
+  void emit_native_prelude();
+  void emit_cfunc_wrapper(const FuncDecl& f);
   void emit_main_block(const MainDecl& m);
   // M2-2B §3/§12: stores an already-evaluated source value (temp name) into
   // a destructuring target: Name/Rest leaves, Index leaves (item assignment),
@@ -5657,6 +5662,7 @@ std::map<const FuncDecl*, TwinScan> Emitter::twin_prefilter() {
   std::map<const FuncDecl*, TwinScan> cand;
   for (const FuncDecl* f : all_functions()) {
     if (f->is_nested || f->c_name.empty()) continue;  // dynamic-only entry
+    if (f->cfunc) continue;  // SPEC §15.3: a C body, no cstar statements
     if (!f->captures.empty()) continue;               // env-dependent
     if (f->has_vararg || f->has_kwarg) continue;      // extra bound slots
     bool bad = false;
@@ -6721,7 +6727,10 @@ void Emitter::init_try_elision() {
     collect_try_stmts(root, found);
     for (const Stmt* t : found) elided_trys_.insert(t);
   });
-  for (const FuncDecl* f : fns) no_raise_fns_.insert(f);
+  // SPEC §15.3: a C function always may raise (argument checks, results,
+  // and later cstar_raise); its empty cstar body proves nothing.
+  for (const FuncDecl* f : fns)
+    if (!f->cfunc) no_raise_fns_.insert(f);
 }
 
 // One monotone proof round (retract-only; true = shrank). Judged against the
@@ -9655,6 +9664,10 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
 
 void Emitter::emit_function(const FuncDecl& f) {
   if (f.c_name.empty()) fail("function '" + f.name + "' has no c_name");
+  if (f.cfunc) {
+    emit_cfunc_wrapper(f);
+    return;
+  }
   ephem_active_.clear();
 
   const FuncDecl* saved_fn = cur_func_;
@@ -9960,6 +9973,10 @@ std::string Emitter::emit_static_call(const FuncDecl& f, const Expr& e,
                                       const std::vector<std::string>& a) {
   std::vector<std::string> slots = bound_slots_text(f, e, a, e.loc.line);
   std::string t = decl_temp();
+  // SPEC §15.3: a C function reports its errors at the cstar call line.
+  // Arguments are evaluated above, so nothing runs between this store and
+  // the wrapper's entry, which reads it first.
+  if (f.cfunc) line(ind() + "cs_native_line = " + std::to_string(e.loc.line) + ";");
   if (slots.empty()) {
     line(ind() + t + " = " + f.c_name + "(NULL, NULL);");
     return t;
@@ -10376,6 +10393,7 @@ std::string Emitter::run() {
 
   line("#include \"cstar_rt.h\"");
   line("");
+  emit_native_prelude();
 
   // Globals: zero-initialized static storage = tag unset (§10).
   for (const std::string& g : prog_.globals) line("static cs_value cs_g_" + g + ";");
@@ -10525,6 +10543,8 @@ std::string Emitter::run() {
               break;
             case TopKind::Func:
               break;  // definition already emitted above
+            case TopKind::CInclude:
+              break;  // emitted by emit_native_prelude
             case TopKind::Main:
               line(ind() + "cs_gc_maybe();");
               line(ind() + "cs_main_block();");
@@ -10539,6 +10559,150 @@ std::string Emitter::run() {
   indent_ = 0;
   line("}");
   return out_;
+}
+
+// ---- SPEC §15.3: C functions ---------------------------------------------
+namespace {
+// `cs_fn_<x>` -> `cs_cf_<x>`: the static C function holding the body.
+std::string cfunc_body_name(const FuncDecl& f) {
+  return "cs_cf_" + f.c_name.substr(f.c_name.rfind("cs_fn_") == 0 ? 6 : 0);
+}
+}  // namespace
+
+// Includes (the fixed four, then every `cinclude "<h>"` once, first-seen
+// order across all modules) and every C body, verbatim behind a `#line`
+// marker so clang names the .cst file and line. A program with neither
+// emits nothing here, so its gen.c is unchanged.
+void Emitter::emit_native_prelude() {
+  std::vector<std::string> headers;
+  for (const TopLevel& t : prog_.items)
+    if (t.kind == TopKind::CInclude && t.cinclude->system &&
+        std::find(headers.begin(), headers.end(), t.cinclude->header) ==
+            headers.end())
+      headers.push_back(t.cinclude->header);
+  std::vector<const FuncDecl*> cfuncs;
+  for (const FuncDecl* f : all_functions())
+    if (f->cfunc) cfuncs.push_back(f);
+  if (headers.empty() && cfuncs.empty()) return;
+
+  line("#include <stdint.h>");
+  line("#include <stddef.h>");
+  line("#include <stdbool.h>");
+  line("#include <string.h>");
+  for (const std::string& h : headers) line("#include " + h);
+  line("");
+  for (const FuncDecl* f : cfuncs) {
+    const CFuncInfo& cf = *f->cfunc;
+    std::string sig;
+    for (size_t i = 0; i < f->params.size(); ++i) {
+      const CTypeInfo* t = find_ctype(cf.ctypes[i]);
+      if (!t) fail("cfunc '" + f->name + "': unchecked C type");
+      if (i) sig += ", ";
+      sig += std::string(t->c_type) + " " + f->params[i];
+    }
+    if (sig.empty()) sig = "void";
+    const CTypeInfo* rt = find_ctype(cf.result);
+    if (!rt) fail("cfunc '" + f->name + "': unchecked C result type");
+    const std::string& file = f->loc.file.empty() ? prog_.file_path : f->loc.file;
+    line("static " + std::string(rt->c_type) + " " + cfunc_body_name(*f) + "(" +
+         sig + ") {");
+    line("#line " + std::to_string(cf.body_line) + " \"" + c_escape(file) + "\"");
+    out_ += cf.body;
+    if (!cf.body.empty() && cf.body.back() != '\n') out_ += '\n';
+    // Back to gen.c's own numbering for everything generated after it.
+    size_t n = 1;
+    for (char c : out_)
+      if (c == '\n') ++n;
+    line("#line " + std::to_string(n + 1) + " \"gen.c\"");
+    line("}");
+    line("");
+  }
+}
+
+// The uniform-ABI entry of a C function (SPEC §15.2): read the call line,
+// check and convert every argument left to right (each raise happens
+// before anything is allocated or called), call the body, convert the
+// result. No frame: nothing here allocates except a raise, and the
+// arguments stay rooted in the caller's bound vector (§15.7 rule 2).
+void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
+  const CFuncInfo& cf = *f.cfunc;
+  const std::string fn = "\"" + c_escape(display_ident(f.name)) + "\"";
+  line("static cs_value " + f.c_name + "(cs_value* bound, cs_cell** env) {");
+  line("  (void)env;");
+  if (f.params.empty()) line("  (void)bound;");
+  const CTypeInfo* rt = find_ctype(cf.result);
+  if (!f.params.empty() || rt->kind == CTypeKind::U64)
+    line("  int cs_ln = cs_native_line;");
+  std::string call;
+  for (size_t i = 0; i < f.params.size(); ++i) {
+    const CTypeInfo* t = find_ctype(cf.ctypes[i]);
+    const std::string arg = "bound[" + std::to_string(i) + "]";
+    const std::string pn = "\"" + c_escape(f.params[i]) + "\"";
+    const std::string tail = fn + ", " + pn + ", cs_ln)";
+    std::string conv;
+    switch (t->kind) {
+      case CTypeKind::Signed:
+        if (std::string(t->name) == "int" || std::string(t->name) == "i64")
+          conv = "cs_carg_i64(" + arg + ", " + tail;
+        else
+          conv = "(" + std::string(t->c_type) + ")cs_carg_range(" + arg + ", " +
+                 t->min + ", " + t->max + ", \"" + t->name + "\", " + tail;
+        break;
+      case CTypeKind::Unsigned:
+        conv = "(" + std::string(t->c_type) + ")cs_carg_range(" + arg + ", " +
+               t->min + ", " + t->max + ", \"" + t->name + "\", " + tail;
+        break;
+      case CTypeKind::U64:
+        conv = "(" + std::string(t->c_type) + ")cs_carg_u64(" + arg + ", \"" +
+               t->name + "\", " + tail;
+        break;
+      case CTypeKind::F64:
+        conv = "cs_carg_f64(" + arg + ", " + tail;
+        break;
+      case CTypeKind::F32:
+        conv = "cs_carg_f32(" + arg + ", " + tail;
+        break;
+      case CTypeKind::Bool:
+        conv = "cs_carg_bool(" + arg + ", " + tail;
+        break;
+      default:
+        fail("cfunc '" + f.name + "': C type '" + cf.ctypes[i] +
+             "' has no conversion yet");
+    }
+    const std::string v = "cs_a" + std::to_string(i);
+    line("  " + std::string(t->c_type) + " " + v + " = " + conv + ";");
+    if (i) call += ", ";
+    call += v;
+  }
+  call = cfunc_body_name(f) + "(" + call + ")";
+  switch (rt->kind) {
+    case CTypeKind::Void:
+      line("  " + call + ";");
+      line("  return cs_none();");
+      break;
+    case CTypeKind::Signed:
+    case CTypeKind::Unsigned:
+      line("  return cs_int((int64_t)" + call + ");");
+      break;
+    case CTypeKind::U64:
+      line("  return cs_cret_u64((uint64_t)" + call + ", \"" + rt->name + "\", " +
+           fn + ", cs_ln);");
+      break;
+    case CTypeKind::F64:
+      line("  return cs_float(" + call + ");");
+      break;
+    case CTypeKind::F32:
+      line("  return cs_float((double)" + call + ");");
+      break;
+    case CTypeKind::Bool:
+      line("  return cs_bool(" + call + ");");
+      break;
+    default:
+      fail("cfunc '" + f.name + "': C result type '" + cf.result +
+           "' has no conversion yet");
+  }
+  line("}");
+  line("");
 }
 
 }  // namespace

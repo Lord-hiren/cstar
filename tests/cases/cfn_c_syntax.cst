@@ -1,0 +1,36 @@
+// cfunc: the C body reaches clang verbatim — comments, strings, # lines, tabs, braces, blank lines (SPEC §15.3)
+cinclude "<math.h>"
+cinclude "<stdio.h>"
+cinclude "<math.h>"
+
+cfunc mix(n: int) -> int:
+    // a C line comment with 'quotes', "double quotes" and a # sign
+    /* a block comment
+  spanning lines */
+    const char *s = "text with \"escapes\" and 'single' and # and // inside";
+    char c = '"';
+
+    #define TWICE(x) ((x) * 2)
+    int64_t total = 0;
+	for (int64_t i = 0; i < n; i++) {   /* a tab-indented line */
+		total += TWICE(i);
+	}
+    if (c == '"' && strlen(s) > 10) {
+        total += 1000;
+    }
+
+
+    return total;
+    # undef TWICE
+
+cfunc hyp(a: float, b: float) -> float:
+    return sqrt(pow(a, 2) + pow(b, 2));
+
+cfunc fmt_len(x: float) -> int:
+    char buf[64];
+    return snprintf(buf, sizeof buf, "%.3f", x);
+
+// the line after a C body keeps its position: this error is on line 36
+print(mix(4), hyp(3, 4), fmt_len(3.14159))
+x = [1, 2]
+print(x[5])

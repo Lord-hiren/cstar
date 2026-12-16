@@ -513,6 +513,26 @@ void cs_print(const cs_value* args, size_t n, int line);
  * "range" "list" "map" "set" "tuple" "function". */
 const char* cs_type_name(cs_value v);
 
+/* ---- SPEC §15.2/§15.3: C function boundary (0.5) -----------------------
+ * A `cfunc` compiles to a static C function plus a wrapper with the uniform
+ * ABI. The wrapper checks and converts every argument left to right with
+ * the helpers below, calls the C function, then converts the result. `fn`
+ * and `arg` are the cstar names in the §15.8 messages; `line` is the cstar
+ * line of the call, which the wrapper reads from cs_native_line on entry:
+ * a static call site stores it just before the call, and every dynamic
+ * call (cs_call, method dispatch) stores it when it pushes its bound
+ * vector. None of these allocates unless it raises. */
+extern int cs_native_line;
+int64_t cs_carg_i64(cs_value v, const char* fn, const char* arg, int line);
+int64_t cs_carg_range(cs_value v, int64_t lo, int64_t hi, const char* ctype,
+                      const char* fn, const char* arg, int line);
+uint64_t cs_carg_u64(cs_value v, const char* ctype, const char* fn,
+                     const char* arg, int line);
+double cs_carg_f64(cs_value v, const char* fn, const char* arg, int line);
+float cs_carg_f32(cs_value v, const char* fn, const char* arg, int line);
+bool cs_carg_bool(cs_value v, const char* fn, const char* arg, int line);
+cs_value cs_cret_u64(uint64_t r, const char* ctype, const char* fn, int line);
+
 /* ---- M2 Stage 2B additions (docs/contracts/m2b-semantics.md §2, §4-§9, §12,
  * §13, §15). Same discipline as above: every failing call reports the
  * cstar source line of its AST node via cs_runtime_error and exits(1).

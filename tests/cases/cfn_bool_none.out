@@ -1,0 +1,8 @@
+False True
+True False
+True False bool
+None None
+True
+even branch
+TypeError: flip() argument 'b' must be bool, got int
+TypeError: flip() argument 'b' must be bool, got None

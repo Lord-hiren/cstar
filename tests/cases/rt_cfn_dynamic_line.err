@@ -1,0 +1,1 @@
+.cst:6: runtime error: twice() argument 'a' must be int, got float

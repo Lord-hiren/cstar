@@ -1,0 +1,11 @@
+// cfunc: called through a function value, an error still names the call's line (SPEC §15.3, §15.8)
+cfunc twice(a: int) -> int:
+    return a * 2;
+
+call_it(f, x):
+    return f(x)
+
+g = twice
+print(call_it(g, 4))
+print(g(a=5))
+print(call_it(g, 1.5))

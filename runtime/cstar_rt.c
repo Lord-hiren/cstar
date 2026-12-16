@@ -24,6 +24,7 @@
 #include "cstar_rt.h"
 
 #include <math.h>
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <errno.h>    /* SPEC §5.11.5: open() failure classification */
@@ -888,6 +889,64 @@ static cs_mic_entry cs_mic[CS_MIC_SIZE];
 
 /* (Defined here — after the complete cs_obj: CS_INSTANCE/CS_EXCEPTION
  * wording carries the class name.) */
+/* ---- SPEC §15.2/§15.3: C function boundary --------------------------- */
+
+int cs_native_line;
+
+int64_t cs_carg_i64(cs_value v, const char* fn, const char* arg, int line) {
+  if (v.tag != CS_INT) /* bool is not int (SPEC §5.1) */
+    cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be int, got %s",
+                        fn, arg, cs_type_name(v));
+  return v.as.i;
+}
+
+int64_t cs_carg_range(cs_value v, int64_t lo, int64_t hi, const char* ctype,
+                      const char* fn, const char* arg, int line) {
+  int64_t x = cs_carg_i64(v, fn, arg, line);
+  if (x < lo || x > hi)
+    cs_runtime_error_as("ValueError", line,
+                        "%s() argument '%s' out of range for %s: %" PRId64, fn, arg,
+                        ctype, x);
+  return x;
+}
+
+uint64_t cs_carg_u64(cs_value v, const char* ctype, const char* fn,
+                     const char* arg, int line) {
+  return (uint64_t)cs_carg_range(v, 0, INT64_MAX, ctype, fn, arg, line);
+}
+
+double cs_carg_f64(cs_value v, const char* fn, const char* arg, int line) {
+  if (v.tag == CS_FLOAT) return v.as.d;
+  if (v.tag == CS_INT) return (double)v.as.i; /* as float() converts */
+  cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be float, got %s",
+                      fn, arg, cs_type_name(v));
+}
+
+/* Rounded to the nearest float (ties to even); a magnitude that rounds past
+ * FLT_MAX becomes an infinity, spelled out so the C conversion never sees an
+ * out-of-range value. */
+float cs_carg_f32(cs_value v, const char* fn, const char* arg, int line) {
+  double d = cs_carg_f64(v, fn, arg, line);
+  if (d >= 0x1.ffffffp+127) return INFINITY;
+  if (d <= -0x1.ffffffp+127) return -INFINITY;
+  return (float)d;
+}
+
+bool cs_carg_bool(cs_value v, const char* fn, const char* arg, int line) {
+  if (v.tag != CS_BOOL)
+    cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be bool, got %s",
+                        fn, arg, cs_type_name(v));
+  return v.as.b;
+}
+
+cs_value cs_cret_u64(uint64_t r, const char* ctype, const char* fn, int line) {
+  if (r > (uint64_t)INT64_MAX)
+    cs_runtime_error_as("ValueError", line,
+                        "%s() returned a %s out of range for int: %" PRIu64, fn, ctype,
+                        r);
+  return cs_int((int64_t)r);
+}
+
 const char* cs_type_name(cs_value v) {
   switch (v.tag) {
     case CS_UNSET: return "unset";
@@ -3778,6 +3837,7 @@ static void cs_call_push(void* p, bool on_stack, int line) {
   cs_call_bounds[cs_ncalls].p = p;
   cs_call_bounds[cs_ncalls].on_stack = on_stack;
   cs_ncalls++;
+  cs_native_line = line; /* SPEC §15.3: a cfunc callee reports this line */
 }
 
 static void cs_call_push_bound(void* p, int line) { cs_call_push(p, false, line); }

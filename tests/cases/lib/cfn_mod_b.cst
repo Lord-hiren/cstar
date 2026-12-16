@@ -1,0 +1,6 @@
+# fixture for cfn_modules: another cfunc named f, the same includes
+cinclude "<stdio.h>"
+
+cfunc f(x: int) -> int:
+    char buf[16];
+    return (int64_t)snprintf(buf, sizeof buf, "%lld", (long long)x) * 1000 + x;

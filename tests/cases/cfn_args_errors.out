@@ -1,0 +1,22 @@
+6
+ValueError: three() argument 'a' out of range for i32: 2147483648
+ValueError: three() argument 'a' out of range for i32: -2147483649
+ValueError: three() argument 'b' out of range for u8: 256
+ValueError: three() argument 'b' out of range for u8: -1
+TypeError: three() argument 'c' must be float, got text
+TypeError: three() argument 'a' must be int, got text
+ValueError: three() argument 'b' out of range for u8: 300
+TypeError: three() argument 'a' must be int, got bool
+TypeError: three() argument 'a' must be int, got float
+ValueError: wide() argument 'a' out of range for u64: -1
+ValueError: wide() argument 'b' out of range for usize: -1
+ValueError: wide() argument 'c' out of range for i8: 128
+ValueError: wide() argument 'c' out of range for i8: -129
+ValueError: wide() argument 'd' out of range for i16: 32768
+ValueError: wide() argument 'd' out of range for i16: -32769
+ValueError: wide() argument 'e' out of range for u16: 65536
+ValueError: wide() argument 'f' out of range for u32: 4294967296
+TypeError: wide() argument 'f' must be int, got list
+4000
+ValueError: big() returned a u64 out of range for int: 9223372036854775808
+ValueError: bigs() returned a usize out of range for int: 18446744073709551615

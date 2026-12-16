@@ -1,0 +1,12 @@
+// cfunc in modules: each module's f is its own function (mangled), includes are shared (SPEC §15.3, §14.3)
+import lib.cfn_mod_a as a
+from lib.cfn_mod_b import f as fb
+cinclude "<stdio.h>"
+
+cfunc f(x: int) -> int:
+    return -x;
+
+print(a.f(1), fb(42), f(3))
+print(a.describe(5))
+g = a.f
+print(g(0))

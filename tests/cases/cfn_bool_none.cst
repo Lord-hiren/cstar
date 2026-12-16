@@ -1,0 +1,33 @@
+// cfunc: bool converts only from bool; no `->` and `-> None` return None (SPEC §15.2)
+cfunc flip(b: bool) -> bool:
+    return !b;
+cfunc both(a: bool, b: bool) -> bool:
+    return a && b;
+cfunc is_even(n: int) -> bool:
+    return n % 2 == 0;
+cfunc quiet(n: int):
+    (void)n;
+cfunc quiet2(n: int) -> None:
+    (void)n;
+    return;
+
+cfunc touch():
+    static int calls;
+    calls++;
+
+print(flip(True), flip(False))
+print(both(True, True), both(True, False))
+print(is_even(4), is_even(7), type(is_even(1)))
+print(quiet(1), quiet2(2))
+r = touch()
+print(r is None)
+if is_even(10):
+    print("even branch")
+try:
+    flip(1)
+except TypeError as e:
+    print(e)
+try:
+    flip(None)
+except TypeError as e:
+    print(e)

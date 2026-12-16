@@ -1,0 +1,12 @@
+# fixture for cfn_modules: a module with its own cfunc f and an unused one
+cinclude "<stdio.h>"
+cinclude "<math.h>"
+
+cfunc f(x: int) -> int:
+    return x + 100;
+
+cfunc unused_a(x: int) -> int:
+    return x;
+
+describe(x):
+    return "a:" + str(f(x))

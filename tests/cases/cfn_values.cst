@@ -1,0 +1,35 @@
+// cfunc: a C function is an ordinary function value — named args, aliases, lists, closures (SPEC §15.3, §7.1)
+cfunc scale(x: float, k: i32) -> float:
+    return x * k;
+cfunc sub(a: int, b: int) -> int:
+    return a - b;
+
+print(sub(10, 3), sub(b=3, a=10), sub(10, b=3))
+s = sub
+print(s(1, 2), s(b=1, a=2))
+ops = [sub, scale]
+print(ops[0](5, 1), ops[1](1.5, 2))
+m = {"f": scale}
+print(m["f"](2, 3))
+print(type(sub), sub == s)
+
+make_adder(n):
+    add(x):
+        return sub(x, -n)
+    return add
+
+a5 = make_adder(5)
+print(a5(1), a5(100))
+
+apply_all(fs, x):
+    out = []
+    for f in fs:
+        out.append(f(x, 2))
+    return out
+
+print(apply_all([sub, scale], 7))
+total = 0
+for i in range(5):
+    total = sub(total, -i)
+print(total)
+print(sub, scale)

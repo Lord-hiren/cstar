@@ -1,0 +1,69 @@
+// cfunc: every number C type converts exactly at its limits (SPEC §15.2, §15.3)
+cinclude "<stdint.h>"
+
+cfunc id_int(a: int) -> int:
+    return a;
+cfunc id_i64(a: i64) -> i64:
+    return a;
+cfunc id_i32(a: i32) -> i32:
+    return a;
+cfunc id_i16(a: i16) -> i16:
+    return a;
+cfunc id_i8(a: i8) -> i8:
+    return a;
+cfunc id_u64(a: u64) -> u64:
+    return a;
+cfunc id_usize(a: usize) -> usize:
+    return a;
+cfunc id_u32(a: u32) -> u32:
+    return a;
+cfunc id_u16(a: u16) -> u16:
+    return a;
+cfunc id_u8(a: u8) -> u8:
+    return a;
+cfunc id_float(a: float) -> float:
+    return a;
+cfunc id_f64(a: f64) -> f64:
+    return a;
+cfunc id_f32(a: f32) -> f32:
+    return a;
+
+// the C side sees the declared C types
+cfunc sizes() -> int:
+    return (int64_t)(sizeof(int8_t) * 1000000 + sizeof(int16_t) * 100000 +
+                     sizeof(int32_t) * 10000 + sizeof(uint64_t) * 1000 +
+                     sizeof(size_t) * 100 + sizeof(float) * 10 + sizeof(double) % 10);
+cfunc wrap_u8(a: u8) -> u8:
+    return (uint8_t)(a + 1);
+cfunc neg_i8(a: i8) -> i8:
+    return (int8_t)-a;
+cfunc max_u32() -> u32:
+    return UINT32_MAX;
+cfunc min_i64() -> i64:
+    return INT64_MIN;
+cfunc half_u64(a: u64) -> u64:
+    return a / 2 + 1;
+cfunc third(a: f32) -> f64:
+    return (double)(a / 3.0f);
+
+print(id_int(9223372036854775807), id_int(-9223372036854775807 - 1))
+print(id_i64(-5), id_i64(5))
+print(id_i32(2147483647), id_i32(-2147483648))
+print(id_i16(32767), id_i16(-32768))
+print(id_i8(127), id_i8(-128))
+print(id_u64(0), id_u64(9223372036854775807))
+print(id_usize(0), id_usize(9223372036854775807))
+print(id_u32(0), id_u32(4294967295))
+print(id_u16(0), id_u16(65535))
+print(id_u8(0), id_u8(255))
+print(id_float(1.5), id_float(7), id_float(-0.0))
+print(id_f64(0.1), id_f64(-3))
+print(id_f32(0.1), id_f32(16777217), id_f32(0.5))
+big = float("1e300")
+print(id_f32(big), id_f32(-big), id_f32(float("nan")))
+print(sizes())
+print(wrap_u8(255), neg_i8(-128))
+print(max_u32(), min_i64())
+print(half_u64(9223372036854775807))
+print(third(1))
+print(type(id_int(1)), type(id_float(1)), type(id_u8(1)))

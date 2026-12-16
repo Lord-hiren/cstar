@@ -1,0 +1,7 @@
+// cfunc: an uncaught argument error prints at the cstar call line, exit 1 (SPEC §15.8, §9.3)
+cfunc narrow(a: u16) -> int:
+    return a;
+
+print(narrow(7))
+print(narrow(70000))
+print("not reached")
