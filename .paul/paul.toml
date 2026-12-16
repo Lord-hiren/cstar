@@ -17,19 +17,17 @@ phases = 4
 [phase]
 number = 12
 name = "C functions (cinclude, cfunc)"
-status = "planning"
-plans_completed = 0
+status = "in_progress"
+plans_completed = 1
 
 [loop]
-position = "APPLY"
-plan = "12-01"
-plan_path = "phases/12-c-functions/12-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 27
+total_plans = 28
 total_phases = 36
 phases_completed = 11
-last_activity = "2026-12-16T13:57:26Z"
+last_activity = "2026-12-16T13:59:36Z"

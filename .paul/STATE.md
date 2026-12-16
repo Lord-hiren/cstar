@@ -17,22 +17,22 @@ See: .paul/PROJECT.md (updated 2026-12-16 — after Phase 11)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 12 of 14 — 2nd of 4 in v0.5 (C functions: `cinclude`, `cfunc`)
-Plan: 12-01 applied (3/3 tasks), ready for UNIFY (Phase 12 split into 12-01 + 12-02)
-Status: APPLY complete
-Last activity: 2026-12-16 — 12-01 applied: 460ba65, 2af2156, 3652a3a (make test 427/427, smoke 1443/1443, docs 366 links + 57 samples, A/B 387 cases 0 diffs, make windows warning-free)
+Plan: 12-01 complete (unified); 12-02 not yet planned
+Status: Ready for next PLAN (12-02)
+Last activity: 2026-12-16 — 12-01 unified (SUMMARY written); applied: 460ba65, 2af2156, 3652a3a (make test 427/427, smoke 1443/1443, docs 366 links + 57 samples, A/B 387 cases 0 diffs, make windows warning-free)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (6 of 6 phases; 15 plans done; publish pending)
 - v0.5 Native Interop: [██░░░░░░░░] 25% (1 of 4 phases)
-- Phase 12: [█████░░░░░] 50% (12-01 applied; 12-02 next)
+- Phase 12: [█████░░░░░] 50% (12-01 complete; 12-02 next)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [12-01 applied, ready for UNIFY]
+  ✓        ✓        ✓     [12-01 loop closed; ready to PLAN 12-02]
 ```
 
 ## Accumulated Context
@@ -100,6 +100,8 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; "freely code in app" meaning (memory-access scope settled in SPEC §15, 2026-12-16) | Init | S | v0.8 / v0.4 planning |
+| Run the cfn_* cases on Windows (`make test-windows` or CI on a pushed branch); `make windows` is warning-free | 12-01 | S | Windows PC or 13-02 CI |
+| quick-reference.md §20 "Not available yet" is stale (says Linux-only, no args/env) | 12-01 | S | Any docs pass |
 | Run the Windows interop prototypes (`tests/spikes/interop/`, built warning-free only) and check the expected OS differences | 11-01 | S | 13-02 (CI on Windows) or the Windows PC |
 | Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01; the setup refuses install folders over 150 characters since 07-02, the SDK's longest path being 80.) | 05-02 | S | Phase 10 |
 | lintian on the `.deb`: `malformed-contact` (no e-mail by choice), `no-changelog`, `no-manual-page` | 07-02 | S | Phase 10 |
@@ -124,7 +126,7 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Last commit: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
 Branch: phase-12-c-functions (from phase-11-interop-design db1afb9); 12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a (local only)
 phase-11-interop-design: Phase 11 complete at db1afb9 (local only)
 phase-10-v04-release: Phase 10 complete at 22319e2; tag v0.4.0 → 2c5a001 (both local only)
@@ -141,9 +143,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-16
-Stopped at: 12-01 APPLY complete
-Next action: /paul:unify .paul/phases/12-c-functions/12-01-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
-Resume file: .paul/phases/12-c-functions/12-01-PLAN.md
+Stopped at: 12-01 loop closed
+Next action: /paul:plan for 12-02 (text/bytes conversions, cs_text_from_c, cstar_raise with leak-free unwinding, local headers + cache key, C diagnostics and the gen.c-warning rule); separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Resume file: .paul/phases/12-c-functions/12-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
