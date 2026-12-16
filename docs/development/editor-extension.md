@@ -21,7 +21,7 @@ executes code except through the explicit **Run** command.
 | `src/shell.js` | the Run command for the terminal's shell (PowerShell, cmd, POSIX); no `vscode` dependency | ~50 lines |
 | `src/cli.js` | where the CLI is looked for, per OS (the Windows setup's folder from the registry); no `vscode` dependency | ~90 lines |
 | `syntaxes/cstar.tmLanguage.json` | the TextMate grammar (`source.cstar`; every scope ends in `.cstar`) | ~200 lines |
-| `snippets/cstar.json` | snippets | 27 prefixes |
+| `snippets/cstar.json` | snippets | 29 prefixes |
 | `language-configuration.json` | comments, brackets, auto-closing pairs, indentation rules | — |
 | `test/smoke.js` | the smoke test | ~2,230 lines, 1363 checks |
 
@@ -48,6 +48,13 @@ reserved: they have `BUILTIN_DOCS` entries and are listed in
 `SHADOWABLE_BUILTINS`, never in `RESERVED`, so a `*args` parameter or an
 `env = …` variable stays an ordinary name; their hover appears only in call
 position.
+
+The native interop words `cfunc` and `cinclude` (SPEC §4.5, §15.3) are
+contextual, like `variable`: they are never in `RESERVED`. Their docs live in
+`NATIVE_DOCS`, their hover appears only in the declaration shape
+(`NATIVE_DECL_RE`), and the grammar's `cfunc-block` rule highlights the header
+as cstar and the C body as `source.c`. `functionDeclarations()` records a
+`cfunc` header as a function and skips its C body.
 
 ## Keeping it in sync with the language
 

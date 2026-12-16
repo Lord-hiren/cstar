@@ -38,6 +38,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [errors-and-diagnostics.md](guide/errors-and-diagnostics.md) | compile-time vs runtime errors, common messages and fixes, exception classes, exit codes |
 | [cli.md](guide/cli.md) | commands, exit codes, the run cache, the compile pipeline, environment |
 | [builtins.md](guide/builtins.md) | all eighty builtins, the method tables, files, stubs, deviations from Python |
+| [native-interop.md](guide/native-interop.md) | C functions (`cfunc`, `cinclude`) with typed parameters — in development for 0.5 |
 | [sqli.md](guide/sqli.md) | worked SQL-injection walkthroughs (UNION-based GET, raw-POST templating) against a local lab on 127.0.0.1 |
 
 ### Reference (`reference/`) and the specification

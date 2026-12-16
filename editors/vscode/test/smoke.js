@@ -1086,8 +1086,8 @@ section('2B method-call grammar');
 
 section('2B snippets');
 
-check('snippet file has exactly 27 snippets (12 M1/2A + 4 2B + 4 2C + 4 0.2.1 + 3 HTTP)',
-  Object.keys(snippets).length === 27);
+check('snippet file has exactly 29 snippets (12 M1/2A + 4 2B + 4 2C + 4 0.2.1 + 3 HTTP + 2 native)',
+  Object.keys(snippets).length === 29);
 {
   const s = snippets['function-variadic'];
   check('snippet function-variadic exists', !!s);
@@ -2381,6 +2381,71 @@ section('the editor on Windows: Run per shell, CLI discovery, CSTAR_PATH separat
   } else {
     check('extension exposes runCommandFor on _test', false);
   }
+}
+
+section('0.5: native interop declarations — cfunc / cinclude (SPEC §4.5, §15.3)');
+{
+  // Contextual, not reserved: the source keeps them out of RESERVED.
+  check('extension source keeps cfunc/cinclude/extern out of RESERVED',
+    !/RESERVED = new Set\(\[[^\]]*'(cfunc|cinclude|extern)'/.test(extSrc));
+  // Grammar: the cfunc header and the cinclude line.
+  const cb = grammar.repository['cfunc-block'];
+  check('grammar has a cfunc-block rule embedding source.c',
+    !!cb && cb.contentName === 'meta.embedded.block.c' &&
+    cb.patterns.some((p) => p.include === 'source.c'));
+  check('cfunc-block ends at the first non-blank line not deeper than the header',
+    !!cb && cb.end === '^(?!\\1[ \\t]+\\S)(?=[ \\t]*\\S)');
+  const t = tokenize('cfunc hyp(a: float, b: f32) -> float:');
+  check('`cfunc hyp(…)`: cfunc is keyword.other',
+    hasScope(t.find((k) => k.t === 'cfunc'), 'keyword.other.cstar'));
+  check('`cfunc hyp(…)`: hyp is the function name',
+    hasScope(t.find((k) => k.t === 'hyp'), 'entity.name.function.cstar'));
+  check('`cfunc hyp(…)`: the parameter list is scoped',
+    t.some((k) => hasScope(k, 'meta.function.parameters.cstar')));
+  const ci = tokenize('cinclude "<math.h>"');
+  check('`cinclude "<math.h>"`: cinclude is keyword.other',
+    hasScope(ci.find((k) => k.t === 'cinclude'), 'keyword.other.cstar'));
+  check('`cinclude "<math.h>"`: the header is a string',
+    ci.some((k) => hasScope(k, 'string.quoted.double.cstar')));
+  for (const line of ['cfunc = 3', 'x = cfunc(1)', 'cinclude = "x"', 'print(cinclude)']) {
+    check(`\`${line}\`: an ordinary name, not keyword.other`,
+      !tokenize(line).some((k) => (k.t === 'cfunc' || k.t === 'cinclude') &&
+        hasScope(k, 'keyword.other.cstar')));
+  }
+  // Snippets.
+  check('snippet cfunc declares a typed C function',
+    !!snippets.cfunc && /^cfunc \$\{1:name\}\(/.test(snippets.cfunc.body[0]));
+  check('snippet cinclude', !!snippets.cinclude && /^cinclude "</.test(snippets.cinclude.body[0]));
+  // Completion: both offered as contextual keyword items, once.
+  const items = completions('cfunc = 1\ncinclude = 2\n', 0);
+  const cf = items.filter((i) => labelOf(i) === 'cfunc');
+  check('completion: cfunc offered once, as a keyword', cf.length === 1 &&
+    cf[0].kind === fakeVscode.CompletionItemKind.Keyword);
+  check('completion: cfunc documented (C body, SPEC §15.3)', cf.length === 1 &&
+    /C function/.test(docText(cf[0])) && /§15\.3/.test(docText(cf[0])));
+  const ci2 = items.filter((i) => labelOf(i) === 'cinclude');
+  check('completion: cinclude offered once, as a keyword', ci2.length === 1 &&
+    ci2[0].kind === fakeVscode.CompletionItemKind.Keyword);
+  // A cfunc is a document function; its C body declares nothing.
+  const src = 'cfunc add(a: int, b: int) -> int:\n    switch (a) {\n    default:\n        return a + b;\n    }\n\nprint(add(1, 2))\n';
+  const items2 = completions(src, src.length);
+  const add = findItem(items2, 'add');
+  check('completion: cfunc name offered as a function', !!add &&
+    add.kind === fakeVscode.CompletionItemKind.Function);
+  check('completion: a C label in the body is not a declaration', !findItem(items2, 'default') ||
+    findItem(items2, 'default').kind !== fakeVscode.CompletionItemKind.Function);
+  check('completion: the word cfunc is not offered as a function',
+    !items2.some((i) => labelOf(i) === 'cfunc' && i.kind === fakeVscode.CompletionItemKind.Function));
+  // Hover: the declaration words, and a cfunc's signature at a use.
+  check('hover cfunc in its declaration shape: the C function doc',
+    /C function/.test(hoverText(hover(src, 1))));
+  check('hover cinclude in its declaration shape',
+    /#include/.test(hoverText(hover('cinclude "<math.h>"\n', 2))));
+  check('hover bare cfunc variable: not the declaration doc',
+    !/C function/.test(hoverText(hover('cfunc = 1\n', 1))));
+  const at = src.indexOf('add(1') + 1;
+  check('hover a cfunc call: shows the cfunc signature',
+    /cfunc add\(a: int, b: int\) -> int:/.test(hoverText(hover(src, at))));
 }
 
 // ===========================================================================

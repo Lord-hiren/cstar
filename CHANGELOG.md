@@ -9,6 +9,20 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+### Added
+
+- **C functions** (SPEC §15.3, first step of 0.5 native interop): `cfunc
+  name(param: ctype, …) -> ctype:` with a body written in C, and
+  `cinclude "<header>"`. A C function is an ordinary function value; its
+  arguments are checked and converted at the call (exact `TypeError`/
+  `ValueError` messages at the call line, SPEC §15.8) and its result is
+  converted back. This step supports the number types (`int`/`i64`, `i32`,
+  `i16`, `i8`, `u64`/`usize`, `u32`, `u16`, `u8`, `float`/`f64`, `f32`),
+  `bool` and `None`; clang reports errors in a C body at the `.cst` line.
+  `cfunc`, `cinclude` and `extern` stay ordinary names outside their
+  declaration shapes. The editor highlights C bodies as C and documents both
+  words.
+
 ## [0.4.0] — 2026-12-15
 
 cstar runs natively on Windows as well as Linux, and installs from ready-made

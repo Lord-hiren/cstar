@@ -959,6 +959,9 @@ so don't write programs that depend on *when* collection happens.
 * **Library:** a standard library beyond the builtins, reading command-line
   arguments, processes and environment variables.
 * **Platforms:** Linux x86_64 is the only target today.
+* **Native interop (0.5):** C functions (`cfunc`, `cinclude`) are in
+  development; see [Native interop](native-interop.md). `extern` libraries,
+  `buffer` and other-process memory come later in 0.5.
 
 Planned work is on the project roadmap. Known bugs are in
 [known issues](../reference/known-issues.md).

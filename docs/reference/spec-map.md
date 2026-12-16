@@ -37,7 +37,7 @@ a topic if the two ever disagree.
 | every compile-time and runtime error message | SPEC §9.1 (lexer/parser), §9.2 (semantic), §9.3 (runtime), §9.4 (exit codes) |
 | the command line | SPEC §10 |
 | how the compiler is structured, the generated-C contract, the runtime's duties, the cache | SPEC §11 |
-| native interop: C functions, `extern` libraries, `buffer`, other-process memory, GC rules (specified for 0.5, not in 0.4.0) | SPEC §15 (grammar §4.5) |
+| native interop: C functions, `extern` libraries, `buffer`, other-process memory, GC rules (specified for 0.5, not in 0.4.0; C functions in development: [guide](../guide/native-interop.md)) | SPEC §15 (grammar §4.5) |
 | what is not supported / roadmap | SPEC §12, §13 |
 | worked examples | SPEC Appendix A |
 

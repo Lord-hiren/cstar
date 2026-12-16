@@ -7,6 +7,21 @@
     ],
     "description": "Declare a function — `name(args):`; `name():` for no parameters"
   },
+  "cfunc": {
+    "prefix": "cfunc",
+    "body": [
+      "cfunc ${1:name}(${2:x}: ${3:int}) -> ${4:int}:",
+      "\t${0:return x;}"
+    ],
+    "description": "Declare a C function — typed parameters, a C body (SPEC §15.3)"
+  },
+  "cinclude": {
+    "prefix": "cinclude",
+    "body": [
+      "cinclude \"<${1:math.h}>\"$0"
+    ],
+    "description": "Include a C header for cfunc bodies (SPEC §15.3)"
+  },
   "main": {
     "prefix": "main",
     "body": [

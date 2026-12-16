@@ -9,6 +9,8 @@
     { "include": "#numbers" },
     { "include": "#retired-arrow" },
     { "include": "#varqual" },
+    { "include": "#cfunc-block" },
+    { "include": "#cinclude" },
     { "include": "#function-definition" },
     { "include": "#class-definition" },
     { "include": "#main-block" },
@@ -28,6 +30,35 @@
     { "include": "#punctuation" }
   ],
   "repository": {
+    "cfunc-block": {
+      "comment": "SPEC §15.3: `cfunc NAME(p: ctype, ...) -> ctype:` then a raw C body: every following line that is blank or indented deeper than the header. The header is cstar, the body is highlighted as C. `cfunc` is contextual: only this shape is a declaration.",
+      "name": "meta.function.native.cstar",
+      "begin": "^([ \\t]*)(cfunc)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)(\\(.*)$",
+      "beginCaptures": {
+        "2": { "name": "keyword.other.cstar" },
+        "3": { "name": "entity.name.function.cstar" },
+        "4": { "name": "meta.function.parameters.cstar", "patterns": [{ "include": "#ctype-header" }] }
+      },
+      "end": "^(?!\\1[ \\t]+\\S)(?=[ \\t]*\\S)",
+      "contentName": "meta.embedded.block.c",
+      "patterns": [{ "include": "source.c" }]
+    },
+    "ctype-header": {
+      "patterns": [
+        { "include": "#comments" },
+        {
+          "name": "storage.type.c-type.cstar",
+          "match": "\\b(int|i64|i32|i16|i8|u64|usize|u32|u16|u8|float|f64|f32|bool|text|bytes|buffer|ptr|None)\\b"
+        },
+        { "name": "keyword.operator.arrow.cstar", "match": "->" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "cinclude": {
+      "comment": "SPEC §15.3: `cinclude \"<header>\"` at the start of a line (contextual).",
+      "match": "^[ \\t]*(cinclude)(?=[ \\t]+\")",
+      "captures": { "1": { "name": "keyword.other.cstar" } }
+    },
     "comments": {
       "patterns": [
         {

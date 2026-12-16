@@ -174,6 +174,37 @@ const VARQUAL_QUALIFIER_DOCS = {
 };
 
 // ---------------------------------------------------------------------------
+// 0.5 — native interop declarations (SPEC §4.5, §15.3). Contextual like
+// `variable`: `cfunc NAME(` and `cinclude "…"` at the start of a line are
+// declarations; anywhere else both words are ordinary names (not RESERVED).
+// ---------------------------------------------------------------------------
+
+const NATIVE_DOCS = {
+  'cfunc': '`cfunc NAME(param: ctype, …) -> ctype:` (0.5) — a **C function**: typed ' +
+    'parameters and a body written in C, at the top level. The body is every ' +
+    'following line that is blank or indented deeper than the `cfunc` line; ' +
+    'it is compiled by clang as it is (cstar comments and strings do not apply). ' +
+    'The function is an ordinary cstar function value: arguments are checked and ' +
+    'converted at the call (`TypeError`/`ValueError` at the call line), the ' +
+    'result is converted back; no `->` returns `None`.\n\n' +
+    'C types now: `int`/`i64`, `i32`, `i16`, `i8`, `u64`/`usize`, `u32`, `u16`, ' +
+    '`u8`, `float`/`f64`, `f32`, `bool`, and `None` as a result. Coming in 0.5: ' +
+    '`text`, `bytes`, `ptr`, `buffer`.\n\n' +
+    '```cstar\ncinclude "<math.h>"\n\ncfunc hyp(a: float, b: float) -> float:\n' +
+    '    return sqrt(a * a + b * b);\n\nprint(hyp(3, 4))   # 5.0\n```\n\n' +
+    'C errors are reported at the `.cst` line. SPEC §15.3.',
+  'cinclude': '`cinclude "<header>"` (0.5) — `#include <header>` for the program\'s C ' +
+    'function bodies, at the top level. Each header is included once, before any ' +
+    'C body; `<stdint.h>`, `<stddef.h>`, `<stdbool.h>` and `<string.h>` always are. ' +
+    'Local headers (`cinclude "file.h"`) are coming in 0.5. SPEC §15.3.',
+};
+
+const NATIVE_DECL_RE = {
+  'cfunc': /^\s*cfunc\s+[A-Za-z_][A-Za-z0-9_]*\s*\(/,
+  'cinclude': /^\s*cinclude\s+"/,
+};
+
+// ---------------------------------------------------------------------------
 // Stage 2B — reserved call-only builtins (M2-2B §8). `print`/`range` keep
 // their dedicated items below (2A behavior untouched).
 // ---------------------------------------------------------------------------
@@ -834,11 +865,32 @@ function functionDeclarations(text) {
     '(?:\\s*(?:#.*|//.*)?)?$'
   );
   const clsRe = /^(\s*)class\s+([A-Za-z_][A-Za-z0-9_]*)\s*:/;
+  // SPEC §15.3: a cfunc header declares a function; its C body (blank or
+  // deeper-indented lines) is not cstar and declares nothing.
+  const cfnRe = /^(\s*)cfunc\s+([A-Za-z_][A-Za-z0-9_]*)\s*(\(.*?)\s*:\s*(?:(?:#|\/\/).*)?$/;
   let classIndent = -1;
+  let cfuncIndent = -1;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*$/.test(line) || /^\s*(?:#|\/\/)/.test(line)) continue;
+    if (/^\s*$/.test(line)) continue;
     const indent = (/^\s*/.exec(line) || [''])[0].length;
+    if (cfuncIndent >= 0) {
+      if (indent > cfuncIndent) continue;  // still inside the C body
+      cfuncIndent = -1;
+    }
+    if (/^\s*(?:#|\/\/)/.test(line)) continue;
+    const nm = cfnRe.exec(line);
+    if (nm) {
+      cfuncIndent = nm[1].length;
+      out.push({
+        name: nm[2],
+        kind: 'function',
+        native: true,
+        sig: 'cfunc ' + nm[2] + nm[3] + ':',
+        line: i,
+      });
+      continue;
+    }
     const cm = clsRe.exec(line);
     if (cm) {
       classIndent = cm[1].length;
@@ -962,6 +1014,7 @@ function buildCompletions(document, position) {
     const qseen = new Set();
     for (const decl of functionDeclarations(document.getText())) {
       if (decl.kind !== 'function') continue; // class methods are not qualifiers
+      if (decl.native) continue; // a C function has no cstar bindings
       const fn = decl.name;
       if (fn === 'global' || fn === 'parent' || qseen.has(fn)) continue;
       qseen.add(fn);
@@ -1086,6 +1139,24 @@ function buildCompletions(document, position) {
   applyRange(vqItem);
   items.push(vqItem);
 
+  // 0.5: the contextual native declarations (SPEC §15.3), offered as their
+  // whole shape like `variable` above.
+  const cfItem = new vscode.CompletionItem('cfunc', vscode.CompletionItemKind.Keyword);
+  cfItem.detail = 'cstar contextual form — C function';
+  cfItem.documentation = new vscode.MarkdownString(NATIVE_DOCS.cfunc);
+  cfItem.insertText = new vscode.SnippetString(
+    'cfunc ${1:name}(${2:x}: ${3:int}) -> ${4:int}:\n\t${0:return x;}');
+  cfItem.sortText = '0_cfunc';
+  applyRange(cfItem);
+  items.push(cfItem);
+  const ciItem = new vscode.CompletionItem('cinclude', vscode.CompletionItemKind.Keyword);
+  ciItem.detail = 'cstar contextual form — C header for cfunc bodies';
+  ciItem.documentation = new vscode.MarkdownString(NATIVE_DOCS.cinclude);
+  ciItem.insertText = new vscode.SnippetString('cinclude "<${1:math.h}>"');
+  ciItem.sortText = '0_cinclude';
+  applyRange(ciItem);
+  items.push(ciItem);
+
   // Every identifier in the document: declarations (`name():` / `name(params):`
   // and `class Name:`) keep their kind; everything else is a variable. Keeps
   // the suggest box populated with real project symbols even when word-based
@@ -1103,7 +1174,8 @@ function buildCompletions(document, position) {
     const w = m[0];
     // `variable` gets the richer contextual item above (it is not reserved,
     // but offering both spellings as separate entries is just noise).
-    if (RESERVED.has(w) || w === 'variable' || seen.has(w)) continue;
+    if (RESERVED.has(w) || w === 'variable' || w === 'cfunc' || w === 'cinclude' ||
+        seen.has(w)) continue;
     seen.add(w);
     const kind = declared.get(w);
     let itemKind = vscode.CompletionItemKind.Variable;
@@ -1459,6 +1531,14 @@ function provideHover(document, position) {
   if (word === 'variable' && /^\s*\./.test(lineText.slice(range.end.character))) {
     const md = new vscode.MarkdownString();
     md.appendMarkdown(VARQUAL_DOC + '\n');
+    return new vscode.Hover(md, range);
+  }
+
+  // 0.5: `cfunc` / `cinclude` in their declaration shape (SPEC §15.3).
+  if (NATIVE_DOCS[word] && NATIVE_DECL_RE[word].test(lineText) &&
+      /^\s*$/.test(lineText.slice(0, range.start.character))) {
+    const md = new vscode.MarkdownString();
+    md.appendMarkdown(NATIVE_DOCS[word] + '\n');
     return new vscode.Hover(md, range);
   }
 
