@@ -242,6 +242,11 @@ forms():
   a bare read with no binding is `undefined variable '<name>'` (builtins
   are call-target-only, §5.11.1). Assigning to, declaring or naming a
   parameter `args` or `env` is never an error.
+- **Native interop words** (0.5, §15): `cinclude`, `cfunc` and `extern`
+  are **not keywords**. They are recognised only in the declaration shapes of
+  §4.5, which are syntax errors before 0.5. The builtins `buffer`,
+  `buffer_from` and `proc_open` are shadowable like `args` and `env`.
+  Neither group exists in `0.4.0`.
 
 ### 3.6 Literals
 
@@ -585,6 +590,32 @@ leaf needs at least `L - 1` elements (`L` = leaf count, reported as
 `expected`) and never errors on extras. A non-iterable source →
 `'<t>' object is not iterable`. Leaf targets follow the normal scoping
 rules of §8.
+
+### 4.5 Native interop declarations (0.5, §15)
+
+> Added for `0.5` (§15); not implemented in `0.4.0`. These are three more top-level alternatives
+> of `program` (`program := { … | cinclude_decl | cfunc_decl | extern_decl }`). No rule in §4.1
+> changes.
+
+```ebnf
+cinclude_decl := "cinclude" STRING NL
+cfunc_decl    := "cfunc" IDENT "(" [ cparam { "," cparam } ] ")" [ "->" ctype ] ":" NL C_BODY
+extern_decl   := "extern" STRING { "," STRING } ":" NL INDENT extern_proto { extern_proto } DEDENT
+extern_proto  := IDENT "(" [ cparam { "," cparam } ] ")" [ "->" ctype ] [ "as" IDENT ] NL
+cparam        := IDENT ":" ctype
+ctype         := IDENT | "None"            (* one of the names in §15.2 *)
+C_BODY        := raw text, not tokens: every following line that is blank or indented deeper
+                 than the line holding `cfunc` (§15.3)
+```
+
+`cinclude`, `cfunc` and `extern` are ordinary identifiers (§3.5). Each is read as a declaration only
+in one shape, at the start of a top-level line:
+- `cinclude STRING` followed by a newline;
+- `cfunc IDENT (`;
+- `extern STRING`.
+
+All three shapes are syntax errors before 0.5, so no existing program changes meaning. Inside a
+function or `main:` the same shapes are the errors of §15.8.
 
 ## 5. Values and operators
 
@@ -2715,6 +2746,9 @@ cannot change results, and how it is validated. In brief:
   error is guaranteed, §5.8).
 - **Linux x86_64 and Windows x64 only** (Windows since `0.4.0`,
   §10). No other host/target is supported or tested.
+- **No native interop yet.** There are no C functions, no calls into shared
+  libraries and no raw memory access in `0.4.0`. They are specified in §15
+  and arrive in `0.5`.
 - **File I/O and HTTP only.** File I/O exists only through `open()` and
   the file methods (§5.11.3); network I/O is limited to the HTTP client
   builtins (§5.11.8); the program's arguments and environment are
@@ -2774,6 +2808,9 @@ Still open beyond those stages:
   real buffer type first), `complex` (no operator surface for it yet)
   and `frozenset` (needs immutable-set semantics distinct from `set`).
   Everything else in the Python builtin list ships since `0.2.1` (§5.11).
+- **Native interop (`0.5`):** C functions, typed `extern` declarations for
+  shared libraries, the `buffer` type and other-process memory, specified in
+  §15.
 - **Portability** beyond Linux x86_64.
 
 ---
@@ -2961,6 +2998,347 @@ When a program has imports, the `run` cache key material includes, in load
 order, the canonical path and full contents of every loaded module (§11.6).
 Editing an imported file therefore re-keys the cached program; the module
 files themselves are never needed to run the compiled executable.
+
+---
+
+## 15. Native interop (v0.5)
+
+> **Status:** specified for `0.5`; **not implemented in `0.4.0`**. Until it is, every form in this
+> section is rejected exactly as it is today: the new declarations are syntax errors, and the new
+> builtins are undefined names. The section was appended after §14, so existing section numbers
+> are unchanged. The design and its evidence are in
+> [docs/design/interop-notes.md](docs/design/interop-notes.md); prototypes of each mechanism are
+> in `tests/spikes/interop/`.
+
+Native interop lets a cstar program do four things:
+- **C functions** (§15.3): run C code written in a function body, with typed parameters;
+- **extern declarations** (§15.4): call functions in shared libraries through typed declarations;
+- **`buffer`** (§15.5): read and write raw memory;
+- **other-process memory** (§15.6): read and write another process's memory, within the operating
+  system's permission checks.
+
+Everything is resolved at compile time. A C function is an ordinary C function in the generated
+program. An extern function is called through a C function pointer of the declared type. There is
+no foreign-function library and no runtime loading API.
+
+### 15.1 Safety model (normative)
+
+- **C code is trusted.** C bodies and library functions run with the program's full privileges.
+  What they do is the programmer's responsibility. A wrong declaration, a write out of bounds or a
+  dangling pointer is **undefined behaviour**. cstar checks only the boundary: argument types and
+  ranges, NUL bytes in text, UTF-8 in text results, buffer bounds, and the OS's answers for
+  libraries and processes.
+- **The boundary is exact.** Every conversion in §15.2 is fully defined, and every failure raises
+  a catchable exception with a normative message (§15.8). As in the rest of the language, a
+  program's output is byte-identical on Linux and Windows, except where this section names an OS
+  difference.
+- **C never sees a cstar value.** C receives converted C values (numbers, copies of text, pointers
+  to bytes and buffer storage) and returns C values that are converted back. C cannot create,
+  store or hide a reference to a cstar object. The garbage-collector rules that make this safe are
+  in §15.7.
+- **No new reserved words.** `cfunc`, `cinclude` and `extern` are recognised only in the shapes of
+  §4.5. All three shapes are syntax errors today. Everywhere else they stay ordinary names, so
+  existing programs keep compiling (the same approach as `variable`, §3.5). The C type names of
+  §15.2 are recognised only inside these declarations. The builtins `buffer`, `buffer_from` and
+  `proc_open` are **shadowable** like `args` and `env` (§3.5), which brings the builtin count to
+  eighty-three.
+
+### 15.2 C types and conversions (normative)
+
+A parameter or result of a C function or extern declaration has one of these types:
+
+| Type | C type | cstar → C (argument) | C → cstar (result) |
+|---|---|---|---|
+| `int`, `i64` | `int64_t` | `int` only (`bool` is not `int`, §5.1) | `int` |
+| `i32`, `i16`, `i8` | `int32_t`, `int16_t`, `int8_t` | `int` within the type's range | `int` |
+| `u32`, `u16`, `u8` | `uint32_t`, `uint16_t`, `uint8_t` | `int` within `0 … 2ⁿ−1` | `int` |
+| `u64`, `usize` | `uint64_t`, `size_t` | `int` ≥ 0 | `int`; a value above 2⁶³−1 raises |
+| `float`, `f64` | `double` | `float`, or `int` converted as by `float()` | `float` |
+| `f32` | `float` | as `float`, then rounded to the nearest `float` | `float` (exact widening) |
+| `bool` | `bool` (`_Bool`) | `bool` only | `bool` |
+| `text` | `const char*` | `text` without NUL bytes, passed as a NUL-terminated **copy** that is valid for the call only | `NULL` → `None`; otherwise the bytes up to the first NUL are **copied** and must be valid UTF-8 |
+| `bytes` | see below | `bytes`, passed **without a copy**, read-only, valid for the call only | not allowed as a result |
+| `buffer` | see below | a `buffer` (§15.5), passed as a pointer to its storage | not allowed as a result |
+| `ptr` | `void*` | a `ptr` value, or `None` for `NULL` | `NULL` → `None`; otherwise a `ptr` value |
+| `None` | `void` | not allowed as a parameter type | `None`; the same as writing no `->` |
+
+- **How `bytes` and `buffer` reach C.** In a **C function** (§15.3) a `bytes` parameter `d`
+  becomes two C parameters, `const uint8_t* d` and `size_t d_len`. A `buffer` parameter `b`
+  becomes `uint8_t* b` and `size_t b_len`. In an **extern declaration** (§15.4) each becomes a
+  single pointer argument (`const void*` and `void*`). The C function's own declaration says how
+  it receives the length, which the program passes as a separate `usize` argument.
+- **Checking order.** All arguments are checked left to right before any copy is made. The first
+  bad argument raises, and nothing has been allocated or called at that point.
+- **The `ptr` value** is a new runtime type whose type name is `ptr`:
+  - it holds an address and nothing else; it is never `NULL`, because `NULL` converts to `None`;
+  - it displays as `<ptr 0x…>`, with the address in lower-case hex (the address differs between
+    runs, like object identity);
+  - `p.address` reads the address as an `int`;
+  - `==`, `!=` and `is` compare addresses; a `ptr` is hashable and always truthy;
+  - there is no arithmetic and no way to make a `ptr` from an `int` in 0.5 (§15.9);
+  - a `ptr` never keeps anything alive (§15.7).
+
+### 15.3 C functions (normative)
+
+```python
+cinclude "<stdio.h>"
+
+cfunc count_byte(data: bytes, b: u8) -> usize:
+    size_t n = 0;
+    for (size_t i = 0; i < data_len; i++) n += data[i] == b;
+    return n;
+
+cfunc greet(name: text) -> text:
+    static char out[256];
+    snprintf(out, sizeof out, "hello, %s", name);
+    return out;
+
+print(count_byte(b"banana", 97))   # 3
+print(greet("cstar"))              # hello, cstar
+```
+
+- **Declaration.** The form is `cfunc NAME(param: type, …) [-> type]:` at the top level of a file,
+  followed by an indented **C body**:
+  - every parameter needs a type;
+  - defaults, `*args` and `**kwargs` are not allowed;
+  - with no `->`, the function returns `None`.
+- **The C body.** The lexer takes everything after the header line verbatim: every following line
+  that is blank or indented deeper than the `cfunc` line, up to the first line that is not. cstar
+  comments, strings and indentation rules do not apply inside it. The body is the body of a C
+  function whose parameters are the declared ones with their C types (§15.2), so `bytes` and
+  `buffer` parameters also have their `<name>_len`. It must not be empty.
+- **Names.** C code must not use identifiers that start with `cs_`, `CS_` or `__cs`, which the
+  generated program uses. A parameter name that is a C keyword (`int`, `char`, `double`, …) is a
+  compile error. A `cfunc` in a module is mangled like any declaration (§14.3), so two modules may
+  each declare `cfunc f`.
+- **Calling it.** A C function is an ordinary function value. Calls, named arguments, arity
+  errors, imports and `f = count_byte` work as for a cstar function (§7.1, §14). The arguments are
+  converted (§15.2), the body runs, and the result is converted back.
+- **Raising from C.** A body may call `cstar_raise("ValueError", "message")`, where the first
+  argument names a builtin exception class (§6.10) and an unknown name means `RuntimeError`. The
+  call does not return: the exception is raised at the cstar line of the call, and any C resources
+  the body still holds are not released.
+- **`cinclude "<header>"`** at the top level adds `#include <header>`. `cinclude "file.h"` adds a
+  local header, resolved from the folder of the `.cst` file that names it. Its contents are part of
+  the run-cache key, like an imported module (§14.7). Includes from every module are emitted once
+  each, before any C body, in first-seen order. `<stdint.h>`, `<stddef.h>`, `<stdbool.h>` and
+  `<string.h>` are always included.
+- **What a body may call:** the C library, the math library and the OS API the program already
+  links against (`kernel32` on Windows). There is no `-l` option in 0.5: to call another library,
+  use `extern` (§15.4).
+- **Errors in C.** clang compiles the body with `#line` markers, so its diagnostics name the `.cst`
+  file and line. A C error fails `run`/`build` with exit code 1. Warnings in a C body are shown and
+  do not fail the build. `cstar check` does not run clang, so it checks the declaration but not the
+  C code.
+
+### 15.4 extern declarations and libraries (normative)
+
+```python
+extern "m":
+    cos(x: float) -> float
+    hypot(x: float, y: float) -> float
+
+extern "c":
+    strlen(s: text) -> usize
+    abs(n: i32) -> i32 as c_abs
+
+extern "libcrypto.so.3", "libcrypto-3-x64.dll":
+    OpenSSL_version_num() -> u64
+
+print(cos(0.0), strlen("héllo"), c_abs(-7))   # 1.0 6 7
+```
+
+- **Declaration.** `extern "lib" { , "lib" }:` at the top level, followed by one or more indented
+  lines, each of the form `NAME(param: type, …) [-> type] [as ALIAS]`:
+  - the cstar name is `ALIAS` if given, otherwise `NAME`;
+  - the C symbol is always `NAME`;
+  - parameters follow the rules of §15.3.
+
+  Declarations become function values like C functions do.
+- **Library names.** Each string is turned into a list of file names to try on the current OS, in
+  order:
+
+  | String | Linux | Windows |
+  |---|---|---|
+  | `"c"`, `"m"` | `libc.so.6`, `libm.so.6` | `ucrtbase.dll` |
+  | has a folder part (`/` or `\`) | the path; if relative, from the folder of the declaring `.cst` file, fixed at compile time | the same |
+  | ends in `.so` or `.so.N…` | the name | skipped |
+  | ends in `.dll` | skipped | the name |
+  | bare name `x` | `libx.so`, `x.so` | `x.dll`, `libx.dll` |
+
+  If every string is skipped on the current OS, the block has no file to try. The program still
+  compiles, and the first call raises (§15.8). A program can therefore carry a block for each OS
+  and call only the one that applies.
+- **Search.**
+  - **Linux:** each file name is passed to `dlopen(RTLD_NOW | RTLD_LOCAL)`, with the system search
+    (`LD_LIBRARY_PATH`, the cache, `/lib`, `/usr/lib`).
+  - **Windows:** `LoadLibraryExW` with `LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`, which searches the
+    program's folder and System32. A name with a folder part also gets `…_DLL_LOAD_DIR`.
+  - Neither OS searches the current folder, and Windows does not search `PATH`. To load a
+    library from another folder, name it with its path.
+- **When.** A library is loaded at the first call of any function from its block, and its symbols
+  are resolved at each function's first call:
+  - loaded libraries stay loaded until the program exits;
+  - a failed load or lookup raises `OSError` at that call (§15.8) and is retried at the next call,
+    so `try`/`except` can test whether a library is present;
+  - after the first call, a call is a direct call through a typed pointer, with no lookup.
+- **The declaration must match the C function.** cstar cannot check it. A wrong type, a wrong
+  parameter count or a **variadic** C function (`printf`) is undefined behaviour (§15.9).
+- **Errors** (`OSError`):
+  - `cannot load library '<first string>' (tried <names>)`, or `(no file name for this OS)`
+    when every string was skipped;
+  - `function '<NAME>' not found in library '<first string>'`.
+
+  The list of names tried differs by OS.
+
+### 15.5 `buffer` (normative)
+
+```python
+b = buffer(16)                  # 16 zero bytes
+b.write_u32(0, 0xDEADBEEF)
+b.write_f64(8, 1.5)
+print(b.read_u32(0), b[0], b.read_f64(8))   # 3735928559 239 1.5
+b.write_u32_be(0, 0x01020304)
+print(b[0], b.read_u32(0))                  # 1 67305985
+print(len(b), b[0:4])                       # 16 b"\x01\x02\x03\x04"
+```
+
+A `buffer` is mutable raw memory of a fixed length. Its type name is `buffer`.
+- **Creating one:**
+  - `buffer(n)` makes `n` zero bytes; `n` is an `int` ≥ 0;
+  - `buffer_from(x)` copies a `bytes` or a `buffer`.
+- **Length and bytes:**
+  - `len(b)` is the length;
+  - `b[i]` reads a byte as an `int` 0–255, and `b[i] = v` writes one, with `v` an `int` 0–255.
+    Indexing follows the `bytes` rules, including negative indexes (§5.9);
+  - a slice `b[i:j]` is a new **`bytes`** (a copy);
+  - `bytes(b)` copies the whole buffer;
+  - `b.read(offset, n)` returns `n` bytes as `bytes`, and `b.write(offset, data)` copies a `bytes`
+    or `buffer` in.
+- **Typed access.** `b.read_T(offset)` and `b.write_T(offset, value)` exist for these types `T`:
+  - `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32`, `f64`;
+  - the multi-byte types also have big-endian variants (`read_u32_be`, …).
+
+  The rules:
+  - the default byte order is **little-endian** on every OS;
+  - offsets are byte offsets ≥ 0, with no alignment requirement;
+  - values follow §15.2: an integer write must fit the type, and `read_u64` raises above 2⁶³−1
+    (use `read_i64` for the raw bit pattern).
+- **Passing it to C.** As a parameter of type `buffer`, C gets a pointer to the storage, plus
+  `<name>_len` in a C function. C may read and write the storage in place; writes are visible to
+  cstar after the call. `b.ptr()` returns the storage address as a `ptr`.
+- **Lifetime.** The storage never moves and stays valid while the buffer is reachable. The
+  collector frees it when the buffer is not: a `ptr` from `b.ptr()` does **not** keep it alive.
+  If C keeps the address past the call, the program must keep a reference to `b` for as long as
+  C uses it.
+- **Other operations:**
+  - `==` compares contents with another buffer; a buffer is not hashable (like `list`);
+  - it displays as `<buffer of N bytes>`;
+  - it is always truthy, like any object.
+
+### 15.6 Other-process memory (normative)
+
+```python
+p = proc_open(pid)
+data = p.read(address, 8)       # bytes
+p.write(address, b"\x2a\x00\x00\x00\x00\x00\x00\x00")
+p.close()
+```
+
+- **Opening a process.** `proc_open(pid)` returns a `process` object; `pid` is an `int`.
+  `p.pid` is the id and `p.closed` reports whether it is closed. Opening checks that the process
+  exists and that the OS allows this program to read and write its memory:
+  - **Linux:** the kernel's ptrace access check, the same one `process_vm_readv` makes (Yama's
+    `ptrace_scope`, user ids, `CAP_SYS_PTRACE`). With the common setting `ptrace_scope = 1`, an
+    unprivileged program may open only its own descendants;
+  - **Windows:** `OpenProcess` with read, write and operation rights. Same-user processes usually
+    open; elevated or protected ones do not.
+- **Reading and writing.**
+  - `p.read(address, n)` returns exactly `n` bytes; `p.write(address, data)` writes a `bytes` or
+    `buffer`;
+  - addresses are `int`s ≥ 0 and `n` is ≥ 0;
+  - a read or write is all-or-nothing: if any part of the range is unmapped or not allowed, it
+    raises and returns nothing;
+  - on Linux, page protection is respected (`process_vm_readv`/`process_vm_writev`), so a
+    read-only page cannot be written. On Windows, `WriteProcessMemory` may write some read-only
+    pages. This difference is documented, not hidden.
+- **Closing.** `p.close()` releases the handle, and closing twice is allowed. Using a closed
+  process raises. The collector closes the handle of an unreachable process object.
+- **Finding addresses** (memory maps, symbols, scanning) is not part of 0.5.
+
+### 15.7 Garbage-collector rules for native code (normative)
+
+The full reasoning is in [docs/internals/runtime.md](docs/internals/runtime.md#native-code-and-the-gc).
+1. **No collection runs while native code runs.** C cannot call back into cstar (§15.9), and the
+   conversions that allocate run before the call or after it returns.
+2. **Arguments stay rooted.** The `cs_value` arguments stay in the caller's registered slots for
+   the whole call, so storage that C sees through a `bytes` or `buffer` pointer cannot be
+   collected during the call.
+3. **Text goes in as a copy.** A `text` argument is a temporary copy. A `bytes` argument points at
+   the value's own storage. Both are valid **for the call only**, and C must not write through
+   either.
+4. **Results come out as copies.** A `text` result is copied into collector memory before control
+   returns to cstar code. C may free or reuse its own buffer afterwards.
+5. **Buffers are stable.** A buffer's storage never moves and lives as long as the buffer is
+   reachable (§15.5).
+6. **`ptr` is not traced.** Holding a `ptr` keeps nothing alive.
+7. **OS resources are owned by objects.** A process handle belongs to its `process` object, and
+   library handles belong to the program.
+
+### 15.8 Errors (normative)
+
+**Compile errors** (prefix `error: `, with location):
+
+| Trigger | Message |
+|---|---|
+| unknown type | `unknown C type '<t>'` |
+| parameter without a type | `parameter '<p>' of '<f>' needs a C type` |
+| default, `*args`, `**kwargs` | `'<f>': C functions take only typed positional parameters` |
+| `bytes`/`buffer` as a result | `'<t>' cannot be a C result type` |
+| `None` as a parameter type | `'None' cannot be a C parameter type` |
+| C keyword as a parameter name | `'<p>' is a C keyword and cannot name a parameter` |
+| empty C body | `cfunc '<f>' has an empty C body` |
+| empty `extern` block | `extern block needs at least one declaration` |
+| not at the top level | `'cfunc' is only allowed at the top level` / `'extern' is only allowed at the top level` / `'cinclude' is only allowed at the top level` |
+| local header missing | `cannot find header '<file>'` |
+| duplicate name | `duplicate function '<f>'` (as §9.2) |
+
+**Runtime errors** (catchable; uncaught they print as in §9.3):
+
+| Class | Message |
+|---|---|
+| `TypeError` | `<f>() argument '<p>' must be <type>, got <t>` |
+| `ValueError` | `<f>() argument '<p>' out of range for <ctype>: <v>` |
+| `ValueError` | `<f>() argument '<p>' contains a NUL byte` |
+| `ValueError` | `<f>() returned invalid UTF-8` |
+| `ValueError` | `<f>() returned a <ctype> out of range for int: <v>` |
+| `OSError` | `cannot load library '<lib>' (tried <names>)` / `cannot load library '<lib>' (no file name for this OS)` |
+| `OSError` | `function '<name>' not found in library '<lib>'` |
+| `ValueError` | `buffer() size must not be negative, got <n>` |
+| `IndexError` | `<method>() offset <o> out of range for a buffer of length <n>` |
+| `ValueError` | `<method>() value <v> out of range for <T>` |
+| `ValueError` | `read_u64() value <v> does not fit in int` |
+| `OSError` | `no process with id <pid>` |
+| `OSError` | `permission denied for process <pid>` |
+| `OSError` | `cannot read <n> bytes at 0x<addr> in process <pid>` / `cannot write <n> bytes at 0x<addr> in process <pid>` |
+| `OSError` | `<method>() on a closed process` |
+| `ValueError` | `<method>() address must not be negative, got <a>` / `read() size must not be negative, got <n>` |
+| any | the class and message given to `cstar_raise` |
+
+`<f>` is the cstar name (the alias, for `extern … as`), and `<t>` is the cstar type name (§5.1).
+Buffer index errors are those of `bytes` (§5.9).
+
+### 15.9 Not in 0.5
+
+- **Callbacks from C into cstar**, including passing a cstar function as a C function pointer.
+  Rule 1 of §15.7 depends on this.
+- **Structs** by value, struct layouts and out-parameters. Use a `buffer` and typed reads instead.
+- **Variadic C functions** (`printf`, `ioctl`). Declaring one is undefined behaviour.
+- **Threads**, and C code that calls cstar from another thread.
+- **`ptr` arithmetic**, `ptr` from an `int`, and reading memory at a raw `ptr` in the own process.
+- **Linking libraries** into C bodies (`-l`, `-L`, extra include folders).
+- **`errno`** and `GetLastError` as values; a C function can return them itself.
+- **Discovering memory in other processes** (maps, modules, symbols).
 
 ---
 

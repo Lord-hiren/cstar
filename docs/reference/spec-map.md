@@ -37,6 +37,7 @@ a topic if the two ever disagree.
 | every compile-time and runtime error message | SPEC §9.1 (lexer/parser), §9.2 (semantic), §9.3 (runtime), §9.4 (exit codes) |
 | the command line | SPEC §10 |
 | how the compiler is structured, the generated-C contract, the runtime's duties, the cache | SPEC §11 |
+| native interop: C functions, `extern` libraries, `buffer`, other-process memory, GC rules (specified for 0.5, not in 0.4.0) | SPEC §15 (grammar §4.5) |
 | what is not supported / roadmap | SPEC §12, §13 |
 | worked examples | SPEC Appendix A |
 
@@ -47,7 +48,7 @@ a topic if the two ever disagree.
 | 1 | Status and scope |
 | 2 | Source files and executables |
 | 3 | Lexical structure — 3.1 encoding/identifiers, 3.2 indentation, 3.3 newlines, 3.4 comments, 3.5 keywords/reserved names, 3.6 literals, 3.7 tokens |
-| 4 | Grammar — 4.1 EBNF, 4.2 precedence, 4.3 prose notes, 4.4 comma-join and destructuring |
+| 4 | Grammar — 4.1 EBNF, 4.2 precedence, 4.3 prose notes, 4.4 comma-join and destructuring, 4.5 native interop declarations (0.5) |
 | 5 | Values and operators — 5.1 tags, 5.2 operator table, 5.3 wraparound, 5.4 division/modulo, 5.5 comparison/equality, 5.6 `print` formatting, 5.7 text/bytes, 5.8 collections, 5.9 slicing, 5.10 builtin methods, 5.11 builtins, 5.12 classes, 5.13 identity |
 | 6 | Control flow — 6.1 truthiness … 6.9 `range()`, 6.10 exceptions |
 | 7 | Execution model — 7.1 calls, 7.2 nested declarations, 7.3 garbage collector |
@@ -58,6 +59,7 @@ a topic if the two ever disagree.
 | 12 | Known limitations |
 | 13 | Future work and roadmap |
 | 14 | Modules and imports (Stage 2D, since 0.3.0) — 14.1 syntax, 14.2 resolution, 14.3 names/binding, 14.4 execution/initialization, 14.5 selective loading, 14.6 errors, 14.7 run cache |
+| 15 | Native interop (specified for 0.5) — 15.1 safety model, 15.2 C types and conversions, 15.3 C functions, 15.4 extern and libraries, 15.5 `buffer`, 15.6 other-process memory, 15.7 GC rules, 15.8 errors, 15.9 not in 0.5 |
 | A | Appendix A — examples A.1–A.10 |
 
 ## Precedence between documents

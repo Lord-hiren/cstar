@@ -214,10 +214,10 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 11 | Interop design: new SPEC section and GC safety rules — 11-01 planned 2026-12-15 (C functions, typed extern, buffer + other-process memory; prototypes first) | Likely |
-| 12 | Inline C blocks | Unlikely |
-| 13 | FFI: call functions in shared libraries (dlopen / LoadLibrary) | Likely |
-| 14 | Memory access: a pointer/buffer type; other-process memory if chosen | Likely |
+| 11 | Interop design: SPEC §15 and GC safety rules — 11-01 applied 2026-12-16 (SPEC §4.5 + §15 drafted, prototypes in tests/spikes/interop/, design checkpoint open) | Done in 11-01 |
+| 12 | C functions (`cinclude`, `cfunc`) — 12-01: lexer raw-C capture, parser/semantic checks, codegen (static C function + wrapper, `#line`), §15.2 conversions + `cs_text_from_c`, `cstar_raise` with leak-free unwinding, editor words, tests | Unlikely |
+| 13 | FFI: `extern` blocks — 13-01: library-name rules, lazy dlopen + resolve, typed pointers, the `ptr` type, errors, Linux tests (libc/libm + a test .so); 13-02: Windows parity (LoadLibraryExW rules, prototypes + cases run in CI on Windows, a test .dll) | Unlikely (prototyped) |
+| 14 | Memory: 14-01 the `buffer` type (heap kind, methods, indexing/slicing, bytes(b), passing to C, GC); 14-02 process memory (`proc_open`, Linux + Windows, permission tests in CI) | Unlikely (prototyped) |
 
 ### v0.6 Built-in Server & JSON
 

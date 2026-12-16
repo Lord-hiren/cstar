@@ -47,6 +47,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [`../SPEC.md`](../SPEC.md) | the normative language specification (sections cited from code — numbering is stable) |
 | [spec-map.md](reference/spec-map.md) | the SPEC by question, a section index, and document precedence |
 | [SPEC §14](../SPEC.md#14-modules-and-imports-stage-2d) | normative: `import`/`from`, module resolution, selective loading |
+| [SPEC §15](../SPEC.md#15-native-interop-v05) | normative, specified for 0.5 (not in 0.4.0): C functions, `extern` libraries, `buffer`, other-process memory |
 | [cross-scope-access.md](reference/cross-scope-access.md) | normative: `variable.global` / `.parent` / `.<fn>` |
 | [known-issues.md](reference/known-issues.md) | reproduced bugs and spec deviations, with workarounds |
 
@@ -62,7 +63,13 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 |---|---|
 | [architecture.md](internals/architecture.md) | pipeline, source map, AST, the five semantic phases, design decisions |
 | [code-generation.md](internals/code-generation.md) | a real annotated `gen.c`, naming conventions, how each construct lowers, how to inspect output |
-| [runtime.md](internals/runtime.md) | value model, heap objects, the call ABI, the garbage collector, exceptions, builtins |
+| [runtime.md](internals/runtime.md) | value model, heap objects, the call ABI, the garbage collector, native code and the GC (0.5 design), exceptions, builtins |
+
+### Design (`design/`)
+
+| Page | Contents |
+|---|---|
+| [interop-notes.md](design/interop-notes.md) | the native-interop design for 0.5: decisions, rejected options, prototype results, open questions |
 
 ### Performance (`performance/`)
 

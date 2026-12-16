@@ -183,6 +183,56 @@ A-normalized (every temp is assigned before its next read), so the statement-tai
 holding a stale pointer is only ever *marked* (never swept-then-read) at a
 collection; the trade is that one extra iteration of garbage stays pinned.
 
+## Native code and the GC
+
+> **Status:** design for 0.5 (SPEC §15.7); nothing below is implemented in 0.4.0. The prototypes in
+> `tests/spikes/interop/` check each rule against the current collector.
+
+The interop design rests on three properties the collector already has:
+- **It does not move objects.** A pointer into a block stays valid while the block is marked.
+- **It collects only at safe points** (`cs_gc_maybe`): function entries, loop back-edges and
+  statement boundaries. A collection never starts in the middle of a runtime operation.
+- **Liveness is exact at a safe point.** Every live value is in a registered slot, the root
+  vector or the protect stack.
+
+Native code adds no safe point. That is the reason for the 0.5 rule "C cannot call back into cstar"
+(SPEC §15.9): a callback would put a safe point inside a C frame, while C holds pointers in C
+locals that the collector cannot see.
+
+The generated shape of a native call, and the rule each step keeps:
+
+| Step | What happens | Why it is safe |
+|---|---|---|
+| 1. arguments | The `cs_value` arguments are in the caller's registered temporaries, as for any call. They stay there until the statement ends. | A `bytes` or `buffer` pointer handed to C points into a marked block for the whole call. |
+| 2. checks | Every argument's type, range and NUL bytes are checked, left to right, **before** any copy. | A raise leaves nothing allocated; the error names the leftmost bad argument. |
+| 3. copies | Each `text` becomes a NUL-terminated copy: in a 64-byte stack buffer when it fits, else `malloc`. The copy is freed after the call. | C never sees text storage. A text slice has no terminator, and text may contain NUL. Neither copy is a GC block. |
+| 4. call | The C body or the typed function pointer runs. | No safe point can run: no allocation through the collector and no callback. |
+| 5. result | A `text` result is validated as UTF-8 and copied into a fresh `CS_GC_TEXT` block (`cs_text_from_c`, Phase 12). Numbers are boxed. `NULL` gives `None`. | The copy is made before the next safe point, so C may reuse its own buffer. |
+
+Further rules:
+- **The value kinds that cross.** `bytes` storage is passed without a copy and is read-only to C.
+  It is either a static literal or a `CS_GC_BYTES` block that the argument marks, because slices
+  copy and the value's pointer is always the block base. `buffer` storage is a separate
+  allocation (Phase 14): the buffer object owns it, the sweep frees it, and it never moves.
+  `buffer.ptr()` and any `ptr` result are plain addresses: they are not traced and keep nothing
+  alive.
+- **C must not store cstar values or pointers.** Text and bytes pointers are valid for the call
+  only. A buffer pointer is valid while the program keeps the buffer reachable, and the program
+  is responsible for that if C keeps the address.
+- **`cstar_raise` from C** longjmps to the nearest handler, like any runtime error. The handler
+  restores the frame and protect depths it recorded. The native frame is simply abandoned, so a
+  `malloc` that the body has not freed leaks, which is documented. The wrapper's own text copies
+  would leak the same way in the prototype: those of 64 bytes or more are on the heap, and the
+  longjmp skips their `free`. Phase 12 must close this gap. One way is a per-thread scratch list of
+  native-call copies: each handler records its depth, and the unwind frees the entries above it.
+- **OS handles.** A `process` object's handle is closed by the sweep, like an open file
+  (`CS_FILE`). The new kinds must be in the mark switch, the lesson of
+  `tests/cases/gc_roots.cst`. Library handles are process-wide and never closed.
+
+`tests/spikes/interop/gc_stress.c` forces a full collection *inside* a native call, then allocates
+same-size blocks to reuse anything swept. None of the 2000 calls loses an argument. The mutation
+build, with one root removed, loses all 2000, so the check can see a missing root.
+
 ## Exceptions (SPEC §6.10, contract m2c §2)
 
 * A **handler stack** of `cs_handler { jmp_buf env, frame depth, protect depth,
