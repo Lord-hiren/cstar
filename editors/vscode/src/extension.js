@@ -175,8 +175,9 @@ const VARQUAL_QUALIFIER_DOCS = {
 
 // ---------------------------------------------------------------------------
 // 0.5 — native interop declarations (SPEC §4.5, §15.3). Contextual like
-// `variable`: `cfunc NAME(` and `cinclude "…"` at the start of a line are
-// declarations; anywhere else both words are ordinary names (not RESERVED).
+// `variable`: `cfunc NAME(`, `cinclude "…"` and `extern "…"` at the start of a
+// line are declarations; anywhere else the words are ordinary names (not
+// RESERVED).
 // ---------------------------------------------------------------------------
 
 const NATIVE_DOCS = {
@@ -190,7 +191,8 @@ const NATIVE_DOCS = {
     'C types now: `int`/`i64`, `i32`, `i16`, `i8`, `u64`/`usize`, `u32`, `u16`, ' +
     '`u8`, `float`/`f64`, `f32`, `bool`, `text` (a NUL-terminated copy, valid for ' +
     'the call; also a result), `bytes` (pointer plus a hidden `<name>_len`, not ' +
-    'copied, read-only), and `None` as a result. Coming in 0.5: `ptr`, `buffer`.\n\n' +
+    'copied, read-only), `ptr` (an opaque C pointer; `NULL` is `None`), and `None` ' +
+    'as a result. Coming in 0.5: `buffer`.\n\n' +
     'The body can raise with `cstar_raise("ValueError", "message")` (unknown class: ' +
     '`RuntimeError`), at the line of the cstar call.\n\n' +
     '```cstar\ncinclude "<math.h>"\n\ncfunc hyp(a: float, b: float) -> float:\n' +
@@ -203,11 +205,27 @@ const NATIVE_DOCS = {
     'A local header, `cinclude "file.h"`, is found relative to the `.cst` file that ' +
     'names it; its contents, and the local headers it includes, are part of the ' +
     'run-cache key. SPEC §15.3.',
+  'extern': '`extern "lib", …:` (0.5) — **functions in a shared library**, at the top ' +
+    'level. Each indented line declares one: `NAME(param: ctype, …) -> ctype as ALIAS` ' +
+    '(`-> ctype` and `as ALIAS` optional). The cstar name is the alias, else `NAME`; ' +
+    'the C symbol is `NAME`. The C types are those of `cfunc`, but `bytes` is a single ' +
+    'pointer (pass the length yourself) and a pointer is `ptr`.\n\n' +
+    'Library names: `"c"`/`"m"` are the C and math libraries; a `.so` string is tried ' +
+    'only on Linux, a `.dll` only on Windows; a relative path with a folder part is ' +
+    'resolved from the `.cst` file\'s folder; a bare `x` tries `libx.so`, `x.so` ' +
+    '(Linux) or `x.dll`, `libx.dll` (Windows). The current folder is never searched.\n\n' +
+    'The library loads at the first call, after the arguments are checked; a failure ' +
+    'raises `OSError` and is retried at the next call. A declaration that does not ' +
+    'match the C function, or a variadic function (`printf`), is undefined behaviour.\n\n' +
+    '```cstar\nextern "m":\n    cos(x: float) -> float\n\nextern "c":\n' +
+    '    abs(n: i32) -> i32 as c_abs\n\nprint(cos(0.0), c_abs(-7))   # 1.0 7\n```\n\n' +
+    'SPEC §15.4.',
 };
 
 const NATIVE_DECL_RE = {
   'cfunc': /^\s*cfunc\s+[A-Za-z_][A-Za-z0-9_]*\s*\(/,
   'cinclude': /^\s*cinclude\s+"/,
+  'extern': /^\s*extern\s+"/,
 };
 
 // ---------------------------------------------------------------------------
@@ -383,7 +401,7 @@ const BUILTIN_DOCS = {
   },
   'getattr': {
     sig: 'getattr(${1:obj}, ${2:name})',
-    doc: '`getattr(obj, name)` / `getattr(obj, name, default)` — exactly what `obj.name` reads (instance field/method, exception `.type`/`.message`, file `.closed`/`.name`); with `default`, a miss returns it instead of raising `AttributeError`. `name` must be text.',
+    doc: '`getattr(obj, name)` / `getattr(obj, name, default)` — exactly what `obj.name` reads (instance field/method, exception `.type`/`.message`, file `.closed`/`.name`, `ptr` `.address`); with `default`, a miss returns it instead of raising `AttributeError`. `name` must be text.',
   },
   'globals': {
     sig: 'globals()',
@@ -874,8 +892,14 @@ function functionDeclarations(text) {
   // SPEC §15.3: a cfunc header declares a function; its C body (blank or
   // deeper-indented lines) is not cstar and declares nothing.
   const cfnRe = /^(\s*)cfunc\s+([A-Za-z_][A-Za-z0-9_]*)\s*(\(.*?)\s*:\s*(?:(?:#|\/\/).*)?$/;
+  // SPEC §15.4: an `extern "lib", …:` header is not a function named
+  // `extern`; each deeper-indented line in its block declares a native
+  // function, named by its alias (`as ALIAS`) or else its C name.
+  const extRe = /^(\s*)extern\s+"/;
+  const extDeclRe = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(.*?\)\s*(?:->\s*[A-Za-z_][A-Za-z0-9_]*\s*)?(?:as\s+([A-Za-z_][A-Za-z0-9_]*)\s*)?(?:(?:#|\/\/).*)?$/;
   let classIndent = -1;
   let cfuncIndent = -1;
+  let externIndent = -1;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/^\s*$/.test(line)) continue;
@@ -885,6 +909,27 @@ function functionDeclarations(text) {
       cfuncIndent = -1;
     }
     if (/^\s*(?:#|\/\/)/.test(line)) continue;
+    if (externIndent >= 0) {
+      if (indent > externIndent) {
+        const xd = extDeclRe.exec(line);
+        if (xd) {
+          out.push({
+            name: xd[2] || xd[1],
+            kind: 'function',
+            native: true,
+            sig: line.trim().replace(/\s*(?:#|\/\/).*$/, ''),
+            line: i,
+          });
+        }
+        continue;
+      }
+      externIndent = -1;
+    }
+    const xm = extRe.exec(line);
+    if (xm) {
+      externIndent = xm[1].length;
+      continue;
+    }
     const nm = cfnRe.exec(line);
     if (nm) {
       cfuncIndent = nm[1].length;
@@ -1162,6 +1207,14 @@ function buildCompletions(document, position) {
   ciItem.sortText = '0_cinclude';
   applyRange(ciItem);
   items.push(ciItem);
+  const exItem = new vscode.CompletionItem('extern', vscode.CompletionItemKind.Keyword);
+  exItem.detail = 'cstar contextual form — functions in a shared library';
+  exItem.documentation = new vscode.MarkdownString(NATIVE_DOCS.extern);
+  exItem.insertText = new vscode.SnippetString(
+    'extern "${1:m}":\n\t${2:cos}(${3:x}: ${4:float}) -> ${0:float}');
+  exItem.sortText = '0_extern';
+  applyRange(exItem);
+  items.push(exItem);
 
   // Every identifier in the document: declarations (`name():` / `name(params):`
   // and `class Name:`) keep their kind; everything else is a variable. Keeps
@@ -1181,6 +1234,7 @@ function buildCompletions(document, position) {
     // `variable` gets the richer contextual item above (it is not reserved,
     // but offering both spellings as separate entries is just noise).
     if (RESERVED.has(w) || w === 'variable' || w === 'cfunc' || w === 'cinclude' ||
+        w === 'extern' ||
         seen.has(w)) continue;
     seen.add(w);
     const kind = declared.get(w);
@@ -1540,7 +1594,8 @@ function provideHover(document, position) {
     return new vscode.Hover(md, range);
   }
 
-  // 0.5: `cfunc` / `cinclude` in their declaration shape (SPEC §15.3).
+  // 0.5: `cfunc` / `cinclude` / `extern` in their declaration shape
+  // (SPEC §15.3, §15.4).
   if (NATIVE_DOCS[word] && NATIVE_DECL_RE[word].test(lineText) &&
       /^\s*$/.test(lineText.slice(0, range.start.character))) {
     const md = new vscode.MarkdownString();

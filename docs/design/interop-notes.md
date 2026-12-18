@@ -85,3 +85,14 @@ The roadmap split for Phases 12–14:
 | 13-02 | Windows parity: `LoadLibraryExW` rules, the prototypes and new cases run in CI on Windows, a test `.dll` |
 | 14-01 | The `buffer` type: its heap kind, methods, indexing and slicing, `bytes(b)`, passing to C, GC marking and sweep |
 | 14-02 | Process memory: `proc_open` and the `process` object, Linux and Windows, permission tests in CI (containers, where ptrace rules are controllable) |
+
+> **Note (2026-12-18, plan 13-01):** two §15.4 points were settled while implementing `extern` on
+> Linux, and SPEC states both. **A suffix filters paths too.** The library-name table applies its
+> first matching row, so `"lib/x.so"` is tried only on Linux and `"lib/x.dll"` only on Windows;
+> only a path with no OS suffix is tried on both. One block can then name a library for each OS.
+> **Arguments are checked before the library loads.** The wrapper checks every argument, then
+> binds the symbol, then copies text, so an argument error is the same whether the library is
+> present or not, and a failed load has no copies to release. The same plan found that the run
+> cache reused a program compiled under another entry path, so runtime errors named that path;
+> the key now covers the entry path as given and the resolved relative library paths (§14.7).
+> The table above is kept as planned.

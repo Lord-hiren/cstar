@@ -1,12 +1,13 @@
-# Native interop: C functions
+# Native interop: C functions and extern libraries
 
 > **Status: in development for 0.5.** This page describes what works on the
-> development branch today: C functions (`cfunc`) with number, `bool`, `text`
-> and `bytes` types, raising from C with `cstar_raise`, and `cinclude` for
-> system and local headers. The rest of SPEC §15 is still being built:
-> `extern` libraries, `ptr`, `buffer` and other-process memory. Until each part
-> lands, using it gives `C type '<t>' is not supported yet`. The normative
-> rules are in [SPEC §15](../../SPEC.md#15-native-interop-v05).
+> development branch today: C functions (`cfunc`), raising from C with
+> `cstar_raise`, `cinclude` for system and local headers, `extern` blocks that
+> call functions in shared libraries, and `ptr` values. `extern` runs on Linux;
+> Windows support follows in the next step. `buffer` and other-process memory
+> are still being built: until they land, a `buffer` type gives
+> `C type 'buffer' is not supported yet`. The normative rules are in
+> [SPEC §15](../../SPEC.md#15-native-interop-v05).
 
 A C function is a function whose body is written in C. You give each parameter
 a C type, and cstar checks and converts the arguments at every call, runs your
@@ -64,7 +65,11 @@ line. It ends at the first line that is not, so a C line written at column 0
 | `bool` | `bool` | `bool` only | `bool` |
 | `text` | `const char*` | `text` without NUL bytes | `text`; `NULL` gives `None` |
 | `bytes` | `const uint8_t*` plus `<name>_len` | `bytes` | not allowed as a result |
+| `ptr` | `void*` | `ptr`, or `None` for `NULL` | `ptr`; `NULL` gives `None` |
 | `None` | `void` | — | `None` |
+
+In an `extern` declaration a `bytes` parameter is a single `const void*`: see
+[Matching the C declaration](#matching-the-c-declaration).
 
 ## Text and bytes
 
@@ -207,3 +212,206 @@ clang: it checks the declaration and the braces, but not the C code.
 
 C code is trusted. A wrong type, an out-of-bounds write or a dangling pointer
 in a C body is undefined behaviour; cstar checks only the boundary.
+
+## extern blocks
+
+An `extern` block declares functions that live in a shared library. Each
+indented line is one declaration, `NAME(param: ctype, …) [-> ctype] [as ALIAS]`,
+with the same C types as a C function. The function is called through a typed
+C function pointer: there is no C body and no foreign-function library.
+
+```python
+extern "c":
+    strlen(s: text) -> usize
+    abs(n: i32) -> i32 as c_abs
+
+extern "m":
+    cos(x: float) -> float
+    hypot(x: float, y: float) -> float
+
+print(strlen("héllo"), c_abs(-7))
+print(cos(0), hypot(y=4.0, x=3.0))
+```
+
+Output:
+
+```text
+6 7
+1.0 5.0
+```
+
+- The cstar name is the alias when `as ALIAS` is given, else `NAME`. The C
+  symbol is always `NAME`, so `as` lets you call a C function whose name is
+  already taken, as `abs` is by the builtin.
+- A declaration is an ordinary function value, like a C function: named
+  arguments, `f = cos`, imports and arity errors all work.
+- The block goes at the top level, and it needs at least one declaration.
+- Each argument is checked and converted as for a C function, and `strlen`
+  counts UTF-8 bytes: `"héllo"` is 6.
+
+### Library names
+
+A block names one or more libraries. Each string becomes a list of file names
+to try on the current OS, and the first row of this table that matches
+applies:
+
+| String | Linux | Windows |
+|---|---|---|
+| `"c"`, `"m"` | `libc.so.6`, `libm.so.6` | `ucrtbase.dll` |
+| ends in `.so` or `.so.N…` | the string | skipped |
+| ends in `.dll` (any letter case) | skipped | the string |
+| has a folder part (`/` or `\`) | the string | the string |
+| bare name `x` | `libx.so`, `x.so` | `x.dll`, `libx.dll` |
+
+A suffix decides the OS for a path too, so one block can name a library for
+each OS: `extern "lib/scan.so", "lib/scan.dll":` tries `lib/scan.so` on Linux
+and `lib/scan.dll` on Windows. A relative path with a folder part is resolved
+from the folder of the `.cst` file that declares the block, when the program
+is compiled. A built program therefore loads the library from that absolute
+path, wherever it is run from. Write `"./x.so"` for a library next to the
+`.cst` file.
+
+The library is searched for as the OS does it. On Linux each name goes to
+`dlopen`, which uses `LD_LIBRARY_PATH`, the loader cache, `/lib` and
+`/usr/lib`. Neither OS searches the current folder, so a library outside the
+system folders needs a path.
+
+`cstar run` caches the compiled program by its path as given and by the
+resolved library paths, so the same program text next to a different library
+is a different cached program.
+
+### When the library loads
+
+A library is loaded at the first call of any function from its block, and
+each function's symbol is resolved at its first call. After that a call is a
+direct call through the typed pointer. Loaded libraries stay loaded until the
+program exits.
+
+A failed load or lookup raises `OSError` at that call, and the next call tries
+again, so `try`/`except` can test whether a library is present. Arguments are
+checked before anything is loaded, so an argument error is the same whether
+the library exists or not:
+
+```python
+extern "nosuchlib":
+    frob(x: i32) -> i32
+
+extern "m":
+    no_such_function() -> float
+
+for attempt in range(2):
+    try:
+        frob(1)
+    except OSError as e:
+        print(e)
+try:
+    no_such_function()
+except OSError as e:
+    print(e)
+try:
+    frob("one")
+except TypeError as e:
+    print(e)
+```
+
+Output (Linux; the names tried differ by OS):
+
+```text
+OSError: cannot load library 'nosuchlib' (tried libnosuchlib.so, nosuchlib.so)
+OSError: cannot load library 'nosuchlib' (tried libnosuchlib.so, nosuchlib.so)
+OSError: function 'no_such_function' not found in library 'm'
+TypeError: frob() argument 'x' must be int, got text
+```
+
+The messages name the block's first string. When every string is skipped on
+the current OS (a block naming only `.dll` files, run on Linux), the program
+still compiles, and a call raises
+`cannot load library '<lib>' (no file name for this OS)`. A program can carry
+a block for each OS and call only the one that applies.
+
+### Matching the C declaration
+
+cstar cannot read the library's header, so the declaration must match the C
+function exactly. A wrong type or parameter count is undefined behaviour, not
+an error. Translate C types like this:
+
+| C | cstar |
+|---|---|
+| `int` | `i32` |
+| `long` | `i64` on Linux; `i32` on Windows, where `long` is 32 bits |
+| `long long`, `int64_t` | `i64` |
+| `unsigned`, `uint32_t` | `u32` |
+| `size_t` | `usize` |
+| `double` / `float` | `float` / `f32` |
+| `const char*` (NUL-terminated text) | `text` |
+| `const void*` / `const uint8_t*` with a length | `bytes`, plus the length as a `usize` parameter |
+| any other pointer (`FILE*`, `void*`, a handle) | `ptr` |
+| `void` result | no `->` |
+
+A `bytes` parameter is passed as a single pointer, without a copy and without
+its length: the C function's own signature says where the length goes, and
+you pass it as a separate argument, usually `len(data)`.
+
+**Variadic functions** such as `printf`, `snprintf` and `ioctl` cannot be
+declared: calling one through a fixed signature is undefined behaviour. Write
+a C function (`cfunc`) that calls them instead.
+
+## ptr values
+
+A `ptr` holds a C pointer that cstar does not look inside: a handle, an
+object, an allocation. It displays as `<ptr 0x…>`, `p.address` reads the
+address as an `int`, and `==`, `!=` and `is` compare addresses. A `ptr` is
+hashable and always truthy. A `NULL` result is `None`, and `None` passes
+`NULL`:
+
+```python
+extern "c":
+    malloc(size: usize) -> ptr
+    memset(p: ptr, c: i32, n: usize) -> ptr
+    free(p: ptr)
+
+p = malloc(64)
+print(type(p), p.address != 0, p == p)
+print(memset(p, 0, 64) == p)
+free(p)
+free(None)
+```
+
+Output:
+
+```text
+ptr True True
+True
+```
+
+- A `ptr` keeps nothing alive. Freeing what it points to is your job, and a
+  freed `ptr` is a dangling pointer, as in C.
+- There is no arithmetic on a `ptr` and no way to make one from an `int`.
+- `p.address` is the 64-bit pattern read as a signed number. An address at or
+  above 2⁶³ is negative, so the C sentinel `(void*)-1` reads as `-1`. That is
+  how to test `mmap`'s `MAP_FAILED` (Linux):
+
+<!-- no-run -->
+```python
+extern "c":
+    mmap(addr: ptr, length: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> ptr
+    munmap(addr: ptr, length: usize) -> i32
+
+p = mmap(None, 4096, 3, 34, -1, 0)     # PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS
+if p.address == -1:
+    print("mmap failed")
+else:
+    print("mapped", munmap(p, 4096))
+```
+
+## extern on Windows
+
+On Windows, `"c"` and `"m"` both mean `ucrtbase.dll`, and a library is
+loaded with `LoadLibraryExW` and `LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`: the
+program's folder and System32. `PATH` and the current folder are not
+searched. To ship a DLL with a script, put it next to the `.cst` file and name
+it with a path, `extern "./scan.dll":`, which is resolved from the `.cst`
+file's folder.
+
+> Windows support for `extern` is the next step of 0.5 development; until it
+> lands, the rules above are what it will follow (SPEC §15.4).

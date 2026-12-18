@@ -1086,8 +1086,8 @@ section('2B method-call grammar');
 
 section('2B snippets');
 
-check('snippet file has exactly 29 snippets (12 M1/2A + 4 2B + 4 2C + 4 0.2.1 + 3 HTTP + 2 native)',
-  Object.keys(snippets).length === 29);
+check('snippet file has exactly 30 snippets (12 M1/2A + 4 2B + 4 2C + 4 0.2.1 + 3 HTTP + 3 native)',
+  Object.keys(snippets).length === 30);
 {
   const s = snippets['function-variadic'];
   check('snippet function-variadic exists', !!s);
@@ -2456,6 +2456,82 @@ section('0.5: native interop declarations — cfunc / cinclude (SPEC §4.5, §15
   const at = src.indexOf('add(1') + 1;
   check('hover a cfunc call: shows the cfunc signature',
     /cfunc add\(a: int, b: int\) -> int:/.test(hoverText(hover(src, at))));
+}
+
+section('0.5: extern blocks and ptr (SPEC §15.2, §15.4)');
+{
+  // Grammar: the header like the cfunc header; declaration lines inside.
+  const xb = grammar.repository['extern-block'];
+  check('grammar has an extern-block rule, included at the top level',
+    !!xb && grammar.patterns.some((p) => p.include === '#extern-block'));
+  check('extern-block ends at the first non-blank line not deeper than the header',
+    !!xb && xb.end === '^(?!\\1[ \\t]+\\S)(?=[ \\t]*\\S)');
+  const xt = tokenize('extern "m", "lib/x.dll":');
+  check('`extern "m", …:`: extern is keyword.other',
+    hasScope(xt.find((k) => k.t === 'extern'), 'keyword.other.cstar'));
+  check('`extern "m", …:`: the library names are strings',
+    xt.filter((k) => hasScope(k, 'string.quoted.double.cstar')).length === 2);
+  const decl = xb && xb.patterns.find((p) => p.name === 'meta.function.native.cstar');
+  const dm = decl && new RegExp(decl.match).exec('    abs(n: i32) -> i32 as c_abs');
+  check('extern declaration line: the C name, the typed parameters, `as` and the alias',
+    !!dm && dm[2] === 'abs' && dm[3] === '(n: i32) -> i32' && dm[4] === 'as' && dm[5] === 'c_abs' &&
+    decl.captures['2'].name === 'entity.name.function.cstar' &&
+    decl.captures['3'].patterns.some((p) => p.include === '#ctype-header') &&
+    decl.captures['4'].name === 'keyword.other.cstar' &&
+    decl.captures['5'].name === 'entity.name.function.cstar');
+  const dm2 = decl && new RegExp(decl.match).exec('    cst_noop()');
+  check('extern declaration line without a result or alias', !!dm2 && dm2[2] === 'cst_noop' &&
+    dm2[5] === undefined);
+  const ct = grammar.repository['ctype-header'].patterns.find((p) => p.name === 'storage.type.c-type.cstar');
+  check('ctype-header highlights ptr', !!ct && new RegExp(ct.match).test('ptr') &&
+    !new RegExp(ct.match).test('ptrx'));
+  for (const line of ['extern = 3', 'x = extern(1)', 'print(extern)', 'extern.x = 1']) {
+    check(`\`${line}\`: an ordinary name, not keyword.other`,
+      !tokenize(line).some((k) => k.t === 'extern' && hasScope(k, 'keyword.other.cstar')));
+  }
+  // Snippet.
+  check('snippet extern declares a library block with one declaration',
+    !!snippets.extern && /^extern "\$\{1:m\}":$/.test(snippets.extern.body[0]) &&
+    /^\t\$\{2:cos\}\(/.test(snippets.extern.body[1]));
+  // Completion: offered once as a keyword; declarations are functions.
+  const src = 'extern "c", "lib/x.dll":\n    strlen(s: text) -> usize\n' +
+    '    abs(n: i32) -> i32 as c_abs  // the C abs\n\n    free(p: ptr)\n' +
+    'extern "m":\n    cos(x: float) -> float\n    fmod(x: float, y: float) -> float as fmodulo\n' +
+    '\nprint(c_abs(-1), cos(0.0), fmodulo(5.0, 2.0))\n';
+  const items = completions(src, src.length);
+  const ex = items.filter((i) => labelOf(i) === 'extern');
+  check('completion: extern offered once, as a keyword', ex.length === 1 &&
+    ex[0].kind === fakeVscode.CompletionItemKind.Keyword);
+  check('completion: extern documented (library names, OSError, SPEC §15.4)', ex.length === 1 &&
+    /shared library/.test(docText(ex[0])) && /OSError/.test(docText(ex[0])) &&
+    /§15\.4/.test(docText(ex[0])));
+  check('completion: the word extern is not offered as a function',
+    !items.some((i) => labelOf(i) === 'extern' && i.kind === fakeVscode.CompletionItemKind.Function));
+  for (const nm of ['strlen', 'c_abs', 'free', 'cos', 'fmodulo']) {
+    const it = findItem(items, nm);
+    check(`completion: extern declaration ${nm} offered as a function`, !!it &&
+      it.kind === fakeVscode.CompletionItemKind.Function);
+  }
+  check('completion: an aliased C name is not a function (fmod is the alias fmodulo)',
+    !items.some((i) => labelOf(i) === 'fmod' && i.kind === fakeVscode.CompletionItemKind.Function));
+  // Hover: the declaration word, and a declaration's line at a use.
+  const xDoc = hoverText(hover(src, 1));
+  check('hover extern in its declaration shape: library names, lazy load, UB',
+    /shared library/.test(xDoc) && /`\.so`/.test(xDoc) && /`\.dll`/.test(xDoc) &&
+    /first call/.test(xDoc) && /variadic/.test(xDoc));
+  check('hover bare extern variable: not the declaration doc',
+    !/shared library/.test(hoverText(hover('extern = 1\n', 1))));
+  const at = src.indexOf('c_abs(-1)') + 1;
+  check('hover an extern call: shows the declaration line',
+    /abs\(n: i32\) -> i32 as c_abs/.test(hoverText(hover(src, at))) &&
+    !/the C abs/.test(hoverText(hover(src, at))));
+  // ptr: no longer "coming", documented in cfunc and getattr.
+  check('extension source no longer says ptr is coming in 0.5',
+    !/Coming in 0\.5: `ptr`/.test(extSrc));
+  const cfDoc = hoverText(hover('cfunc f(p: ptr) -> ptr:\n    return p;\n', 1));
+  check('hover cfunc: ptr is an available C type', /`ptr`/.test(cfDoc) &&
+    /Coming in 0\.5: `buffer`/.test(cfDoc));
+  check('getattr doc names ptr .address', /`ptr` `\.address`/.test(extSrc));
 }
 
 // ===========================================================================

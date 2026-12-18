@@ -221,6 +221,33 @@ becomes `const uint8_t* d, size_t d_len`. A wrapper without `text` parameters
 has no copy or unprotect step. cfuncs stay out of the int, bulk and
 try-elision lanes.
 
+### extern declarations
+
+An `extern` block (SPEC §15.4) parses into one `FuncDecl` per declaration,
+marked extern in its `CFuncInfo` (the C symbol and a shared `ExternLib`
+record), so calls, arity, named arguments and the lane exclusions are those
+of a cfunc. The driver expands each library string into file names for its
+own OS (`resolve_extern_libraries` in `src/modules.cpp`) and resolves relative
+paths from the declaring file's folder; those resolved paths are part of the
+run-cache key. The native prelude then gets, for each library that a
+surviving declaration uses:
+
+1. a names array `cs_xn<N>` (none when every string was skipped on this OS)
+   and `static cs_extlib cs_xl<N> = {"<first string>", cs_xn<N>, <count>, NULL};`;
+2. per declaration, a typed slot `static <rt> (*cs_xp_<name>)(<types>);`.
+   `bytes` maps to `const void*`, `text` to `const char*`, `ptr` to `void*`
+   and every other type to its C type; no parameters is `(void)`.
+
+There is no C body. The wrapper keeps the cfunc order and binds between the
+checks and the copies: check every argument; then
+`if (cs_xp_<n> == NULL) { void* cs_p = cs_extern_sym(&cs_xl<N>, "<C name>", cs_ln); memcpy(&cs_xp_<n>, &cs_p, sizeof cs_p); }`;
+then the `text` copies; the call through `cs_xp_<n>`; the result conversion
+(`cs_cret_ptr` for `ptr`); the unprotect. Binding after the checks is what
+makes an argument error independent of the library's presence, and binding
+before the copies means a failed load has nothing to unprotect. A `bytes`
+argument passes only its pointer. `cs_extern_sym` raises the §15.8 `OSError`
+and leaves the slot `NULL`, so the next call tries again.
+
 ## Rules the generator must keep
 
 These are the invariants that make the output safe; they are why changes to

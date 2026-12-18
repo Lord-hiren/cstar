@@ -48,8 +48,15 @@ Tags: `CS_UNSET` (zero — the initial state of all static storage), `CS_NONE`,
 `CS_INT`, `CS_FLOAT`, `CS_BOOL`, `CS_STRING` (this is *text*; UTF-8, may contain
 NUL), `CS_BYTES`, `CS_RANGE`, then the heap tags `CS_LIST`, `CS_MAP`, `CS_SET`,
 `CS_TUPLE`, `CS_FUNCTION`, `CS_CLASS`, `CS_EXCEPTION`, `CS_INSTANCE`,
-`CS_BOUND_METHOD`, `CS_ITERATOR`, `CS_FILE`, and the internal sentinel
-`CS_MISSING`.
+`CS_BOUND_METHOD`, `CS_ITERATOR`, `CS_FILE`, `CS_FVEC`, `CS_IVEC`, the
+immediate `CS_PTR`, and the internal sentinel `CS_MISSING`.
+
+* `CS_PTR` (`ptr`, SPEC §15.2) keeps an address that native code returned in
+  `as.i`. It is an immediate, not a heap object: the collector never traces
+  it and it keeps nothing alive. `NULL` never becomes a `CS_PTR` (it converts
+  to `None`). `==`, `is`, `hash` and `id()` use the address; `.address` reads
+  it as a signed `int`. `cs_carg_ptr` / `cs_cret_ptr` convert at the native
+  boundary.
 
 * `CS_MISSING` marks an omitted argument slot in a function's `bound[]` vector;
   it must never reach a user operation (hitting one is reported as an internal
@@ -185,8 +192,9 @@ collection; the trade is that one extra iteration of garbage stays pinned.
 
 ## Native code and the GC
 
-> **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12) is implemented on the
-> development branch; `extern`, `buffer` and `process` (Phases 13–14) are still design. The
+> **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12) and `extern` with `ptr`
+> (Phase 13, Linux) are implemented on the development branch; `buffer` and `process` (Phase 14)
+> are still design. The
 > prototypes in `tests/spikes/interop/` check each rule against the collector.
 
 The interop design rests on three properties the collector already has:
@@ -232,6 +240,14 @@ Further rules:
 - **OS handles.** A `process` object's handle is closed by the sweep, like an open file
   (`CS_FILE`). The new kinds must be in the mark switch, the lesson of
   `tests/cases/gc_roots.cst`. Library handles are process-wide and never closed.
+- **Loading libraries.** Each `extern` library is a static `cs_extlib` in the generated program
+  (its first string for messages, the file names to try on this OS, and a handle that starts
+  `NULL`). `cs_extern_sym(lib, c_name, line)` opens the library on its first use, trying each
+  name in order, then resolves the symbol. A failure raises the SPEC §15.8 `OSError` (the list of
+  names tried is a protected GC text while the message is built) and changes nothing, so the next
+  call retries. The OS half is `cs_os_lib_open` / `cs_os_lib_sym`: `dlopen(RTLD_NOW |
+  RTLD_LOCAL)` and `dlsym` in `cstar_rt.c`, `LoadLibraryExW` and `GetProcAddress` in
+  `cstar_rt_win.c`. No OS error text (`dlerror`, `GetLastError`) reaches a message.
 
 `tests/spikes/interop/gc_stress.c` forces a full collection *inside* a native call, then allocates
 same-size blocks to reuse anything swept. None of the 2000 calls loses an argument. The mutation

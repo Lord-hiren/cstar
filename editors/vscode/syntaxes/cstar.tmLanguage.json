@@ -11,6 +11,7 @@
     { "include": "#varqual" },
     { "include": "#cfunc-block" },
     { "include": "#cinclude" },
+    { "include": "#extern-block" },
     { "include": "#function-definition" },
     { "include": "#class-definition" },
     { "include": "#main-block" },
@@ -51,6 +52,30 @@
           "match": "\\b(int|i64|i32|i16|i8|u64|usize|u32|u16|u8|float|f64|f32|bool|text|bytes|buffer|ptr|None)\\b"
         },
         { "name": "keyword.operator.arrow.cstar", "match": "->" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "extern-block": {
+      "comment": "SPEC §15.4: `extern \"lib\", ...:` then indented declarations `NAME(p: ctype, ...) -> ctype as ALIAS`. The header is highlighted like the cfunc header; the block ends at the first non-blank line not deeper than the header. `extern` is contextual: only this shape is a declaration.",
+      "name": "meta.extern.native.cstar",
+      "begin": "^([ \\t]*)(extern)(?=[ \\t]+\")",
+      "beginCaptures": {
+        "2": { "name": "keyword.other.cstar" }
+      },
+      "end": "^(?!\\1[ \\t]+\\S)(?=[ \\t]*\\S)",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        {
+          "name": "meta.function.native.cstar",
+          "match": "^([ \\t]+)([A-Za-z_][A-Za-z0-9_]*)[ \\t]*(\\(.*?\\)(?:[ \\t]*->[ \\t]*[A-Za-z_][A-Za-z0-9_]*)?)(?:[ \\t]+(as)[ \\t]+([A-Za-z_][A-Za-z0-9_]*))?",
+          "captures": {
+            "2": { "name": "entity.name.function.cstar" },
+            "3": { "name": "meta.function.parameters.cstar", "patterns": [{ "include": "#ctype-header" }] },
+            "4": { "name": "keyword.other.cstar" },
+            "5": { "name": "entity.name.function.cstar" }
+          }
+        },
         { "include": "#punctuation" }
       ]
     },

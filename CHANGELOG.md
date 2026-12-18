@@ -30,6 +30,28 @@ the Unreleased section use the names of their time. For the narrative see
   its C body`. `cfunc`, `cinclude` and `extern` stay ordinary names outside
   their declaration shapes. The editor highlights C bodies as C and
   documents both words.
+- **extern blocks** (SPEC §15.4; Linux, Windows to follow): `extern "lib", …:`
+  with indented typed declarations, `NAME(param: ctype, …) [-> ctype] [as
+  ALIAS]`, calls functions in shared libraries through typed C function
+  pointers, with no foreign-function library. `"c"` and `"m"` name the C and
+  math libraries; a `.so`/`.dll` suffix limits a string to its OS; a relative
+  path is resolved from the declaring `.cst` file's folder. A library loads at
+  the first call of a function from its block, after the arguments are
+  checked; a failed load or lookup raises `OSError` (`cannot load library
+  '<lib>' (tried …)`, `function '<name>' not found in library '<lib>'`) and is
+  retried at the next call.
+- **The `ptr` type** (SPEC §15.2): an opaque C pointer for `cfunc` and
+  `extern` parameters and results. It displays as `<ptr 0x…>`, compares and
+  hashes by address, is always truthy, and `p.address` reads the address as a
+  signed `int` (`(void*)-1` is `-1`). `NULL` converts to and from `None`.
+
+### Fixed
+
+- **The run cache served a program compiled under another path.** Running the
+  same text as `t.cst` and then as `a/t.cst` reused the first compile, so
+  runtime errors named `t.cst`. The cache key now covers the entry path as
+  given, and the resolved relative `extern` library paths (SPEC §14.7). Every
+  cached program is rebuilt once.
 
 ## [0.4.0] — 2026-12-15
 

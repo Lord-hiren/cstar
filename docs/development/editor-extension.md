@@ -21,7 +21,7 @@ executes code except through the explicit **Run** command.
 | `src/shell.js` | the Run command for the terminal's shell (PowerShell, cmd, POSIX); no `vscode` dependency | ~50 lines |
 | `src/cli.js` | where the CLI is looked for, per OS (the Windows setup's folder from the registry); no `vscode` dependency | ~90 lines |
 | `syntaxes/cstar.tmLanguage.json` | the TextMate grammar (`source.cstar`; every scope ends in `.cstar`) | ~200 lines |
-| `snippets/cstar.json` | snippets | 29 prefixes |
+| `snippets/cstar.json` | snippets | 30 prefixes |
 | `language-configuration.json` | comments, brackets, auto-closing pairs, indentation rules | — |
 | `test/smoke.js` | the smoke test | ~2,230 lines, 1363 checks |
 

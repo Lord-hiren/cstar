@@ -27,8 +27,8 @@ node editors/vscode/test/smoke.js      # runs natively on Windows
 
 ```bash
 make                                   # build/cstar (also precompiles + embeds the runtime)
-make test                              # bash tests/run_tests.sh: every tests/cases/*.cst + 17 CLI checks (~30 s; needs python3)
-make clean                             # rm -rf build build-win dist
+make test                              # bash tests/run_tests.sh: builds the extern test library, then every tests/cases/*.cst + 20 CLI checks (~30 s; needs python3)
+make clean                             # rm -rf build build-win dist tests/cases/lib/ffi
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
 make sdk                               # build-win/sdk/: bin/cstar.exe + toolchain/ (the bundled clang), README.txt, LICENSE.txt
 make dist                              # dist/: Windows setup + zip, Linux .deb + .tar.gz, SHA256SUMS (needs nsis; LINUX_CSTAR= for a portable driver)
@@ -101,10 +101,11 @@ runtime/          cstar_rt.{h,c}; OS calls via cs_os_* — POSIX in cstar_rt.c, 
 | `NAME.exit` | expected exit code (default 0) |
 | `NAME.in` | stdin |
 
-- Prefixes group cases by area: `rt_` uncaught runtime errors, `err_` compile/runtime failures, `cf_`, `bi_`/`bi_py_`, `col_`, `fn_`, `cls_`/`exc_`/`gc_`, `varq_`/`xvar_`, `imp_` (fixtures in `tests/cases/lib/`), and others. The full table is in `docs/development/building-and-testing.md`.
+- Prefixes group cases by area: `rt_` uncaught runtime errors, `err_` compile/runtime failures, `cf_`, `bi_`/`bi_py_`, `col_`, `fn_`, `cls_`/`exc_`/`gc_`, `varq_`/`xvar_`, `imp_` (fixtures in `tests/cases/lib/`), `cfn_`/`ext_`/`ptr_` native interop, and others. The full table is in `docs/development/building-and-testing.md`.
 - To add a case, start the `.cst` with a one-line comment naming what it proves and its SPEC §. Generate the `.out` with `build/cstar run`, **review it** (cross-check against Python where parity applies), then add `.err`/`.exit` for failures.
 - Every bug fix lands with a regression case. Never loosen a test to make it pass.
 - The harness isolates `XDG_CACHE_HOME` and scratch dirs per run.
+- The `ext_`/`rt_ext_` cases call `tests/ffi/cstest.c`, which the harness builds into the git-ignored `tests/cases/lib/ffi/` before the cases. To run one of them on its own, run `bash tests/ffi/build.sh` once first.
 
 ## Rules that are easy to break
 

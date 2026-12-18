@@ -22,6 +22,14 @@
     ],
     "description": "Include a C header for cfunc bodies (SPEC §15.3)"
   },
+  "extern": {
+    "prefix": "extern",
+    "body": [
+      "extern \"${1:m}\":",
+      "\t${2:cos}(${3:x}: ${4:float}) -> ${0:float}"
+    ],
+    "description": "Declare functions in a shared library — typed declarations, loaded at the first call (SPEC §15.4)"
+  },
   "main": {
     "prefix": "main",
     "body": [

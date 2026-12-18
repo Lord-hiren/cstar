@@ -371,7 +371,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **443 checks = 426 program cases + 17 extra checks**. A full run
+Current size: **467 checks = 447 program cases + 20 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -391,7 +391,21 @@ case, with stdin taken from `<name>.in` if present, else `/dev/null` (so
 Because `.err` matching is by substring, **quoted error messages in the SPEC are
 normative**: change the wording and cases fail.
 
-Seventeen extra CLI-level checks follow the cases:
+Before the cases, the harness builds the extern test library: `tests/ffi/build.sh`
+compiles `tests/ffi/cstest.c` (`clang -shared -fPIC -O2 -Wall -Wextra -Werror`)
+into `tests/cases/lib/ffi/libcstest.so`, which is git-ignored and removed by
+`make clean`. A failed build stops the harness. To run an `ext_` case on its
+own, build the library once first:
+
+```bash
+bash tests/ffi/build.sh
+build/cstar run tests/cases/ext_types.cst </dev/null | diff tests/cases/ext_types.out -
+```
+
+`build.sh [out-dir]` writes elsewhere, and `CST_TAG=n` sets what `cst_tag()`
+returns (the `extern_cache` check builds two libraries that differ only there).
+
+Twenty extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -412,6 +426,9 @@ Seventeen extra CLI-level checks follow the cases:
 | `http_local` | the HTTP builtins against a local echo server (`tests/http/echo_server.py`, needs `python3`). It covers headers, POST bodies, a `None` body, a 404, an unfollowed redirect, a UTF-8 body, a 300 KB body and a closed port. The output must equal `tests/http/expected.out`, the same file the Windows run is held to. Data is piped into stdin, which a `None` body must never send |
 | `argenv` | `args()` and `env()` see real arguments and environment variables through both `run` and `build` |
 | `header_cache` | local C headers key the run cache (SPEC §15.3): editing a header reached through a nested `#include "…"`, then the header the program names, recompiles and changes the output each time; an unchanged rerun is served from the cache |
+| `source_path_cache` | the entry path as given keys the run cache (SPEC §14.7): the same failing text run as `t.cst`, then `a/t.cst`, prints its own path each time (the 12-02 driver printed `t.cst` twice), and the reruns are cache hits |
+| `extern_cache` | resolved relative `extern` library paths key the run cache (SPEC §14.7, §15.4): one `prog.cst` text in two folders, each next to a test library with another `cst_tag()`, prints its own folder's tag on every run; a `build` run from `/` still loads its folder's library |
+| `extern_retry` | a failed library load is retried at the next call (SPEC §15.4): the program gets an `OSError`, copies the library into place itself, and the second call succeeds |
 
 ### Isolation
 
@@ -433,6 +450,7 @@ Names are a prefix plus a topic; error cases start with `err_`.
 | `cls_`, `exc_`, `gc_` | classes, exceptions, garbage collection (Stage 2C) |
 | `varq_`, `xvar_` | cross-scope `variable.` access |
 | `imp_` | modules/imports; fixtures they import live in `tests/cases/lib/` |
+| `cfn_`, `ext_`, `ptr_` | native interop (SPEC §15): C functions, `extern` blocks (they call the test library `tests/ffi/cstest.c` and libc/libm), `ptr` values; `rt_ext_*` and `gc_ext_*` are their uncaught-error and collector cases |
 | `des_`, `sl_`, `meth_`, `mem_`, `txt_`, `jn_`, `sw_`, `ops_`, `comp_`, `scope_`, `nint_`, `doc_` | destructuring, single-line suites (`sl_`), builtin methods, membership, text/bytes, comma-join, `switch`, operators, comparison, scope, native-int lane edge cases, the four canonical design examples (slicing lives under `col_slice_*`) |
 | `err_*` | compile-time and runtime failures, with `.err` and `.exit` sidecars |
 
