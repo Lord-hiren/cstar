@@ -17,22 +17,22 @@ See: .paul/PROJECT.md (updated 2026-12-18 — after Phase 12)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 13 of 14 — 3rd of 4 in v0.5 (FFI: `extern` blocks, the `ptr` type) — Planning
-Plan: 13-01 created, awaiting approval (13-02 Windows parity follows)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-18 — Created .paul/phases/13-ffi-extern/13-01-PLAN.md (3 tasks: SPEC + extern front end + ptr value; extern codegen + loader + test .so + cache key; docs/editor/gates)
+Plan: 13-01 applied (3 tasks, commits 88732af, 6095a8b, 1b8286f); 13-02 Windows parity follows
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-18 — Applied 13-01. Gates: make + make windows warning-free; runtime llvm-mingw cross-compile clean; make test 467/467 (447 cases + 20 CLI); A/B vs /root/p1301/cstar-base over the 426 earlier cases: only err_cfn_not_yet differs (changed on purpose in task 1); source_path_cache fails on the 12-02 driver and extern_cache fails without the libs: key (both confirmed); gen.c for ext_types/ptr_value: wrapper order check→bind→copy→call→result→unprotect, no warning under the driver's flags (-Wall -Wextra shows a pre-existing unused cs_nl_i/cs_nl_ok_i in the native-int lane, the 12-02 driver emits it too); smoke 1473/1473; check_docs 367 links, 62 samples; build == run for all 10 new run cases; 10 M cos calls: extern 0.37 s, cfunc 0.36–0.37 s
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (6 of 6 phases; 15 plans done; publish pending)
 - v0.5 Native Interop: [█████░░░░░] 50% (2 of 4 phases)
-- Phase 13: [░░░░░░░░░░] 0% (13-01 planned; 13-02 next)
+- Phase 13: [█████░░░░░] 50% (13-01 applied; 13-02 next)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 13-01 created, awaiting approval]
+  ✓        ✓        ○     [Plan 13-01 applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -147,8 +147,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: Plan 13-01 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/13-ffi-extern/13-01-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Stopped at: Plan 13-01 applied (all gates green)
+Next action: /paul:unify .paul/phases/13-ffi-extern/13-01-PLAN.md (writes 13-01-SUMMARY.md), then plan 13-02; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
 Resume file: .paul/phases/13-ffi-extern/13-01-PLAN.md
 
 ---
