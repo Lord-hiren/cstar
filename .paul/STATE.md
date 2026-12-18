@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-18 — after Phase 12)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 13 of 14 — 3rd of 4 in v0.5 (FFI: `extern` blocks, the `ptr` type) — In Progress
-Plan: 13-01 complete (unified); 13-02 Windows parity next
-Status: Ready for next PLAN
-Last activity: 2026-12-18 — Unified 13-01 (.paul/phases/13-ffi-extern/13-01-SUMMARY.md: all six ACs pass; gates and numbers recorded there). At UNIFY two internals-doc sentences were corrected (a `ptr` lives in `as.ptr`; extern slots follow the alias and module mangling)
+Plan: 13-02 created, awaiting approval (13-01 complete)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-18 — Created .paul/phases/13-ffi-extern/13-02-PLAN.md (Windows parity: OS-neutral ext_errors, `\` in resolved Windows paths, the harness builds cstest.dll, 3 Windows search/retry/cache checks, a push checkpoint for CI on real Windows)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN (13-02)]
+  ✓        ○        ○     [Plan 13-02 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -57,6 +57,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-18 (13-02 planning, your answer): Windows runs are verified by a checkpoint — Claude cross-builds and checks everything here (no Windows, WSL, Wine or GitHub credentials on this machine), you push phase-13-ffi-extern, the windows-test CI job is the proof; failures are fixed with regression cases and pushed again | Phase 13 | 13-02 has one human-action checkpoint |
 | 2026-12-18 (13-01 unify): 13-01 complete. Externs call through typed slots `cs_xp_<cstar name>` (alias, module mangling) bound by C symbol between the argument checks and the text copies; `cs_extern_sym(lib, c_name, line)` (no cstar-name argument: no OSError names it); the names-tried list is a protected GC text; ptr is the immediate CS_PTR in `as.ptr`, never traced; the run-cache key gained `path:` (always) and `libs:` (when present), so every cached program rebuilt once; the harness builds tests/ffi/cstest.c first (run `bash tests/ffi/build.sh` before an ext case alone); 10 M `cos` calls: extern = cfunc | Phase 13 | 13-02 adds the Windows side; ext_errors must become OS-neutral there |
 | 2026-12-18 (13-01 planning, your answers): Phase 13 = two plans as ROADMAP (13-01 Linux end to end, the Windows loader written but only cross-compiled; 13-02 Windows parity: test DLL, Windows harness, CI); an OS suffix filters library paths too (`lib/x.so` Linux only, `lib/x.dll` Windows only; SPEC §15.4 sentence); fix the reproduced run-cache bug in 13-01 (the key covers the entry path as given — it is printed in runtime errors — plus resolved relative library paths; every entry rebuilt once). Planned: externs are FuncDecls with an extern-marked CFuncInfo; arguments checked before the library loads; `p.address` = signed bit pattern (`(void*)-1` → -1); test .so built by the harness into git-ignored tests/cases/lib/ffi/ | Phase 13 | 13-01 executable now; Windows suite red on ext cases until 13-02 |
 | 2026-12-18 (12-02 unify): Phase 12 complete. Long text copies are protected GC blocks (the handler's protect-depth restore frees them on `cstar_raise`; gc_cfn_text: 200 000 raises, RSS flat); local-header key material only when present (419 keys unchanged); C-body warnings name `.cst` lines and are the program's, a warning in gen.c is a generator bug (CLAUDE.md + code-generation.md); warnings are not replayed on a run-cache hit | Phase 12 | Phase 13 reuses the text/bytes helpers, protected copies, `cs_native_line` and `cstar_raise` |
@@ -149,9 +150,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: Plan 13-01 unified (loop closed)
-Next action: /paul:plan for 13-02 (Windows parity: test DLL, the Windows harness, CI, OS-neutral ext_errors); separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
-Resume file: .paul/phases/13-ffi-extern/13-01-SUMMARY.md
+Stopped at: Plan 13-02 created
+Next action: Review and approve plan, then /paul:apply .paul/phases/13-ffi-extern/13-02-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Resume file: .paul/phases/13-ffi-extern/13-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

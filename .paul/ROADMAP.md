@@ -24,7 +24,7 @@ unlocks the next:
 |---|---------|------|--------|--------|
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
-| 3 | v0.5 | Native Interop | 11–14 | 🚧 In Progress (Phase 11 ✅ 2026-12-16; Phase 12 ✅ 2026-12-18; Phase 13: 13-01 ✅, 13-02 next) |
+| 3 | v0.5 | Native Interop | 11–14 | 🚧 In Progress (Phase 11 ✅ 2026-12-16; Phase 12 ✅ 2026-12-18; Phase 13: 13-01 ✅, 13-02 planned) |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | 📋 Planned |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |

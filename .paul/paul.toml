@@ -21,7 +21,9 @@ status = "in_progress"
 plans_completed = 1
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "13-02"
+plan_path = "phases/13-ffi-extern/13-02-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 30
 total_phases = 36
 phases_completed = 12
-last_activity = "2026-12-18T13:49:31Z"
+last_activity = "2026-12-18T14:07:10Z"
