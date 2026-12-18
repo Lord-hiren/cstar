@@ -194,7 +194,32 @@ PATH=/tmp/shim:$PATH build/cstar build prog.cst -o /tmp/prog && less /tmp/cap/ge
 ```
 
 (Adjust `/usr/bin/clang` to your `clang`.) The generated file compiles with empty
-stderr — if you ever see a clang warning from `gen.c`, that is a bug.
+stderr. A clang warning located in `gen.c` is a bug in the generator. A warning
+that names a `.cst` file comes from a C body (`cfunc`, SPEC §15.3) and belongs to
+the program.
+
+## C functions
+
+A program with a `cfunc` or `cinclude` gets a native prelude after the runtime
+include, and a program with neither emits none of it:
+
+1. `<stdint.h>`, `<stddef.h>`, `<stdbool.h>`, `<string.h>`, then every
+   `cinclude` in first-seen order: system headers by name, local headers by
+   absolute path (`/` separators), each once;
+2. `cstar_raise`, a `static` wrapper over `cs_native_raise` marked unused;
+3. each C body as a `static` C function, under `#line <n> "<file>.cst"`. Its
+   closing `}` gets a `#line` naming the body's last line, then numbering
+   returns to `gen.c`.
+
+Each `cfunc` also gets a wrapper with the ordinary `(bound, env)` ABI. A call
+site stores its line in `cs_native_line` first, which the wrapper's errors and
+`cstar_raise` use. The wrapper runs in a fixed order: check every argument left
+to right (types, ranges, NUL bytes; nothing allocated yet), make the `text`
+copies (`cs_carg_text_copy`, one protect entry each), call the body, convert
+the result, then `cs_gc_unprotect` the copies and return. A `bytes` parameter `d`
+becomes `const uint8_t* d, size_t d_len`. A wrapper without `text` parameters
+has no copy or unprotect step. cfuncs stay out of the int, bulk and
+try-elision lanes.
 
 ## Rules the generator must keep
 

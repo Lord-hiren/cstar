@@ -16,12 +16,20 @@ the Unreleased section use the names of their time. For the narrative see
   `cinclude "<header>"`. A C function is an ordinary function value; its
   arguments are checked and converted at the call (exact `TypeError`/
   `ValueError` messages at the call line, SPEC §15.8) and its result is
-  converted back. This step supports the number types (`int`/`i64`, `i32`,
-  `i16`, `i8`, `u64`/`usize`, `u32`, `u16`, `u8`, `float`/`f64`, `f32`),
-  `bool` and `None`; clang reports errors in a C body at the `.cst` line.
-  `cfunc`, `cinclude` and `extern` stay ordinary names outside their
-  declaration shapes. The editor highlights C bodies as C and documents both
-  words.
+  converted back. The C types are the numbers (`int`/`i64`, `i32`, `i16`,
+  `i8`, `u64`/`usize`, `u32`, `u16`, `u8`, `float`/`f64`, `f32`), `bool`,
+  `None`, `text` (a NUL-terminated copy for the call; also a result, copied
+  back and checked as UTF-8) and `bytes` (a pointer plus `<name>_len`, not
+  copied). A body raises a cstar exception with `cstar_raise(class,
+  message)` at the line of the call, and the call's own text copies are
+  reclaimed when it does. `cinclude "file.h"` adds a local header, found
+  from the naming `.cst` file's folder (`cannot find header '<file>'`); its
+  contents, and the local headers it includes, are part of the run-cache
+  key. clang's errors and warnings in a C body name the `.cst` line, and an
+  unbalanced body is the compile error `cfunc '<f>' has unbalanced braces in
+  its C body`. `cfunc`, `cinclude` and `extern` stay ordinary names outside
+  their declaration shapes. The editor highlights C bodies as C and
+  documents both words.
 
 ## [0.4.0] — 2026-12-15
 

@@ -188,15 +188,21 @@ const NATIVE_DOCS = {
     'converted at the call (`TypeError`/`ValueError` at the call line), the ' +
     'result is converted back; no `->` returns `None`.\n\n' +
     'C types now: `int`/`i64`, `i32`, `i16`, `i8`, `u64`/`usize`, `u32`, `u16`, ' +
-    '`u8`, `float`/`f64`, `f32`, `bool`, and `None` as a result. Coming in 0.5: ' +
-    '`text`, `bytes`, `ptr`, `buffer`.\n\n' +
+    '`u8`, `float`/`f64`, `f32`, `bool`, `text` (a NUL-terminated copy, valid for ' +
+    'the call; also a result), `bytes` (pointer plus a hidden `<name>_len`, not ' +
+    'copied, read-only), and `None` as a result. Coming in 0.5: `ptr`, `buffer`.\n\n' +
+    'The body can raise with `cstar_raise("ValueError", "message")` (unknown class: ' +
+    '`RuntimeError`), at the line of the cstar call.\n\n' +
     '```cstar\ncinclude "<math.h>"\n\ncfunc hyp(a: float, b: float) -> float:\n' +
     '    return sqrt(a * a + b * b);\n\nprint(hyp(3, 4))   # 5.0\n```\n\n' +
-    'C errors are reported at the `.cst` line. SPEC §15.3.',
+    'C errors and warnings are reported at the `.cst` line; unbalanced `{` `}` in ' +
+    'the body is a cstar compile error. SPEC §15.3.',
   'cinclude': '`cinclude "<header>"` (0.5) — `#include <header>` for the program\'s C ' +
     'function bodies, at the top level. Each header is included once, before any ' +
     'C body; `<stdint.h>`, `<stddef.h>`, `<stdbool.h>` and `<string.h>` always are. ' +
-    'Local headers (`cinclude "file.h"`) are coming in 0.5. SPEC §15.3.',
+    'A local header, `cinclude "file.h"`, is found relative to the `.cst` file that ' +
+    'names it; its contents, and the local headers it includes, are part of the ' +
+    'run-cache key. SPEC §15.3.',
 };
 
 const NATIVE_DECL_RE = {

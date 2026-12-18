@@ -53,6 +53,11 @@ read-only-page write.
 - **`u64` results** above 2⁶³−1 raise instead of wrapping. cstar has one 64-bit signed `int`, and
   a silent sign flip in a security tool is worse than an error. `read_i64` gives the bit pattern.
 
+> **Note (2026-12-18, plan 12-02):** both Phase 12 items above are closed. Long text copies are
+> collector blocks on the protect stack instead of `malloc`, so a `cstar_raise` longjmp drops them
+> with the handler's protect-depth restore (`tests/cases/gc_cfn_text.cst` checks that memory stays
+> flat). `cs_text_from_c` is in the runtime. The findings above are kept as they were recorded.
+
 ## Settled at the design checkpoint (2026-12-16)
 
 The draft was approved as written. These were its open choices:

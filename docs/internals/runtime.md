@@ -185,8 +185,9 @@ collection; the trade is that one extra iteration of garbage stays pinned.
 
 ## Native code and the GC
 
-> **Status:** design for 0.5 (SPEC §15.7); nothing below is implemented in 0.4.0. The prototypes in
-> `tests/spikes/interop/` check each rule against the current collector.
+> **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12) is implemented on the
+> development branch; `extern`, `buffer` and `process` (Phases 13–14) are still design. The
+> prototypes in `tests/spikes/interop/` check each rule against the collector.
 
 The interop design rests on three properties the collector already has:
 - **It does not move objects.** A pointer into a block stays valid while the block is marked.
@@ -205,9 +206,9 @@ The generated shape of a native call, and the rule each step keeps:
 |---|---|---|
 | 1. arguments | The `cs_value` arguments are in the caller's registered temporaries, as for any call. They stay there until the statement ends. | A `bytes` or `buffer` pointer handed to C points into a marked block for the whole call. |
 | 2. checks | Every argument's type, range and NUL bytes are checked, left to right, **before** any copy. | A raise leaves nothing allocated; the error names the leftmost bad argument. |
-| 3. copies | Each `text` becomes a NUL-terminated copy: in a 64-byte stack buffer when it fits, else `malloc`. The copy is freed after the call. | C never sees text storage. A text slice has no terminator, and text may contain NUL. Neither copy is a GC block. |
+| 3. copies | Each `text` becomes a NUL-terminated copy (`cs_carg_text_copy`): in the wrapper's 64-byte stack buffer when it fits, else in a fresh `CS_GC_TEXT` block. Either way one protect-stack entry is pushed (the block, or `None`), and the wrapper pops them all after step 5. | C never sees text storage: a text slice has no terminator. A collection can run only while later copies are allocated, and the earlier copies are protected by then. |
 | 4. call | The C body or the typed function pointer runs. | No safe point can run: no allocation through the collector and no callback. |
-| 5. result | A `text` result is validated as UTF-8 and copied into a fresh `CS_GC_TEXT` block (`cs_text_from_c`, Phase 12). Numbers are boxed. `NULL` gives `None`. | The copy is made before the next safe point, so C may reuse its own buffer. |
+| 5. result | A `text` result is validated as UTF-8 and copied into a fresh `CS_GC_TEXT` block (`cs_cret_text`, through `cs_text_from_c`). Numbers are boxed. `NULL` gives `None`. Then the copies' protect entries are popped. | The copy is made before the next safe point, so C may reuse its own buffer. No safe point lies between the pop and the wrapper's return. |
 
 Further rules:
 - **The value kinds that cross.** `bytes` storage is passed without a copy and is read-only to C.
@@ -222,9 +223,12 @@ Further rules:
 - **`cstar_raise` from C** longjmps to the nearest handler, like any runtime error. The handler
   restores the frame and protect depths it recorded. The native frame is simply abandoned, so a
   `malloc` that the body has not freed leaks, which is documented. The wrapper's own text copies
-  would leak the same way in the prototype: those of 64 bytes or more are on the heap, and the
-  longjmp skips their `free`. Phase 12 must close this gap. One way is a per-thread scratch list of
-  native-call copies: each handler records its depth, and the unwind frees the entries above it.
+  cannot leak: they are collector blocks on the protect stack, so the handler's protect-depth
+  restore drops them and the next collection frees them. (The Phase 11 prototype used `malloc`,
+  which the longjmp skipped; `gc_cfn_text` raises 200,000 times with a 1 KiB argument and checks
+  that resident memory stays flat.) `cstar_raise` is a static wrapper over `cs_native_raise`,
+  which maps a `NULL` class to `RuntimeError`, a `NULL` message to empty text and invalid UTF-8
+  bytes to U+FFFD, then raises at `cs_native_line`, the line of the cstar call.
 - **OS handles.** A `process` object's handle is closed by the sweep, like an open file
   (`CS_FILE`). The new kinds must be in the mark switch, the lesson of
   `tests/cases/gc_roots.cst`. Library handles are process-wide and never closed.

@@ -2441,6 +2441,16 @@ section('0.5: native interop declarations — cfunc / cinclude (SPEC §4.5, §15
     /C function/.test(hoverText(hover(src, 1))));
   check('hover cinclude in its declaration shape',
     /#include/.test(hoverText(hover('cinclude "<math.h>"\n', 2))));
+  const cfDoc = hoverText(hover(src, 1));
+  const ciDoc = hoverText(hover('cinclude "<math.h>"\n', 2));
+  check('hover cfunc: text and bytes types with <name>_len, and cstar_raise',
+    /`text`/.test(cfDoc) && /<name>_len/.test(cfDoc) &&
+    /cstar_raise/.test(cfDoc) && !/Coming in 0\.5: `text`/.test(cfDoc));
+  check('hover cfunc: the brace check is mentioned',
+    /unbalanced/.test(cfDoc));
+  check('hover cinclude: local headers and the run cache',
+    /local header/.test(ciDoc) && /run-cache key/.test(ciDoc) &&
+    !/coming in 0\.5/.test(ciDoc));
   check('hover bare cfunc variable: not the declaration doc',
     !/C function/.test(hoverText(hover('cfunc = 1\n', 1))));
   const at = src.indexOf('add(1') + 1;
