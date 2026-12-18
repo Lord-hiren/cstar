@@ -24,7 +24,7 @@ unlocks the next:
 |---|---------|------|--------|--------|
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
-| 3 | v0.5 | Native Interop | 11–14 | 🚧 In Progress (Phase 11 ✅ 2026-12-16; Phase 12 ✅ 2026-12-18; Phase 13 next) |
+| 3 | v0.5 | Native Interop | 11–14 | 🚧 In Progress (Phase 11 ✅ 2026-12-16; Phase 12 ✅ 2026-12-18; Phase 13: 13-01 planned) |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | 📋 Planned |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
@@ -217,7 +217,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 |-------|-------|----------|
 | 11 | ✅ Complete 2026-12-16 (1/1 plans) — Interop design: SPEC §4.5 + §15 approved, GC rules in runtime.md, prototypes in tests/spikes/interop/ (Linux runs, Windows builds) | Done in 11-01 |
 | 12 | ✅ Complete 2026-12-18 (2/2 plans) — C functions (`cinclude`, `cfunc`) — split 2026-12-16 into 12-01 (✅ 2026-12-16): raw-C lexing, declarations and their errors, static C function + wrapper, number/bool types, `cinclude "<system>"`, `#line`, editor words; 12-02 (✅ 2026-12-18): text/bytes conversions, `cs_text_from_c`, `cstar_raise` with leak-free unwinding, local headers in the cache key, clang diagnostics and the gen.c-warning rule scoped to generated code | Done in 12-01/12-02 |
-| 13 | FFI: `extern` blocks — 13-01: library-name rules, lazy dlopen + resolve, typed pointers, the `ptr` type, errors, Linux tests (libc/libm + a test .so); 13-02: Windows parity (LoadLibraryExW rules, prototypes + cases run in CI on Windows, a test .dll) | Unlikely (prototyped) |
+| 13 | FFI: `extern` blocks — 13-01 (planned 2026-12-18): library-name rules (an OS suffix filters paths too), lazy dlopen + resolve, typed pointers, the `ptr` type (also in cfunc), errors, Linux tests (libc/libm + a test .so the harness builds), the Windows loader cross-compiled only, and the run-cache fix (key covers the source path and resolved library paths); 13-02: Windows parity (LoadLibraryExW rules, prototypes + cases run in CI on Windows, a test .dll) | Unlikely (prototyped) |
 | 14 | Memory: 14-01 the `buffer` type (heap kind, methods, indexing/slicing, bytes(b), passing to C, GC); 14-02 process memory (`proc_open`, Linux + Windows, permission tests in CI) | Unlikely (prototyped) |
 
 ### v0.6 Built-in Server & JSON

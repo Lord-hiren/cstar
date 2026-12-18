@@ -17,11 +17,13 @@ phases = 4
 [phase]
 number = 13
 name = "FFI: extern blocks"
-status = "not_started"
+status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "13-01"
+plan_path = "phases/13-ffi-extern/13-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 29
 total_phases = 36
 phases_completed = 12
-last_activity = "2026-12-18T10:20:00Z"
+last_activity = "2026-12-18T12:00:00Z"
