@@ -1,0 +1,55 @@
+// extern: loading is lazy — a missing library, a missing relative path, a missing symbol, a block with no file for this OS, a block never called; each OSError is raised again at the next call; an argument error comes before any load (SPEC §15.4, §15.8)
+extern "nosuch_cstar_lib":
+    nothing(x: i32) -> i32
+
+extern "no/such/dir/libnothing.so", "no/such/dir/nothing.dll":
+    nothing_at_path() -> i32
+
+extern "m":
+    cos(x: float) -> float
+    no_such_function_in_libm(x: float) -> float as nosym
+
+extern "only_windows.dll", "ALSO_WINDOWS.DLL":
+    win_only() -> i32
+
+extern "never_called_lib":
+    never(x: i32) -> i32
+
+for attempt in range(2):
+    try:
+        print(nothing(1))
+    except OSError as e:
+        print(e)
+
+// the tried list shows the resolved absolute path, which depends on the checkout
+prefix = "cannot load library 'no/such/dir/libnothing.so' (tried /"
+suffix = "/no/such/dir/libnothing.so)"
+for attempt in range(2):
+    try:
+        print(nothing_at_path())
+    except OSError as e:
+        m = e.message
+        print(m[:len(prefix)] == prefix, m[len(m) - len(suffix):] == suffix, "nothing.dll" in m)
+
+for attempt in range(2):
+    try:
+        print(nosym(1.0))
+    except OSError as e:
+        print(e)
+print(cos(0.0))
+
+try:
+    print(win_only())
+except OSError as e:
+    print(e)
+
+// an argument error is raised before the library is looked at
+try:
+    print(nothing("one"))
+except TypeError as e:
+    print(e)
+try:
+    print(nosym(None))
+except TypeError as e:
+    print(e)
+print("done")

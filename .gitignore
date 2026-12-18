@@ -17,5 +17,8 @@ build-win/
 # Written by the file example in docs/guide/builtins.md when run in the repo root
 /scan.log
 
+# The extern test library, built by tests/ffi/build.sh at every `make test`
+tests/cases/lib/ffi/
+
 # Python bytecode
 __pycache__/

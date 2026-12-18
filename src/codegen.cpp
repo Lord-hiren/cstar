@@ -1383,6 +1383,9 @@ class Emitter {
   // state (docs/performance/optimization.md §0.3).
   std::set<const Stmt*> elided_trys_;      // trys emitted WITHOUT registration
   std::set<const FuncDecl*> no_raise_fns_; // callee bodies proven non-raising
+  // SPEC §15.4: the `cs_xl<N>` slot of each extern block that a surviving
+  // declaration uses (emit_native_prelude numbers them first-seen).
+  std::map<const ExternLib*, int> extlib_slot_;
   void init_try_elision();                 // collect trys + optimistic tops
   bool retract_try_failures();             // one proof round; true = shrank
   // never_raise proofs mirror the EMITTER's family choice lane-first, then
@@ -10567,6 +10570,18 @@ namespace {
 std::string cfunc_body_name(const FuncDecl& f) {
   return "cs_cf_" + f.c_name.substr(f.c_name.rfind("cs_fn_") == 0 ? 6 : 0);
 }
+
+// SPEC §15.4: the typed function pointer of an extern declaration.
+std::string extern_ptr_name(const FuncDecl& f) {
+  return "cs_xp_" + f.c_name.substr(f.c_name.rfind("cs_fn_") == 0 ? 6 : 0);
+}
+
+// The C type an extern declaration's pointer uses for a C type: bytes is a
+// single pointer there (the program passes the length itself).
+std::string extern_c_type(const CTypeInfo& t) {
+  if (t.kind == CTypeKind::Bytes) return "const void*";
+  return t.c_type;
+}
 }  // namespace
 
 // Includes (the fixed four, then every `cinclude "<h>"` once, first-seen
@@ -10593,10 +10608,12 @@ void Emitter::emit_native_prelude() {
     if (std::find(headers.begin(), headers.end(), h) == headers.end())
       headers.push_back(h);
   }
-  std::vector<const FuncDecl*> cfuncs;
-  for (const FuncDecl* f : all_functions())
-    if (f->cfunc && !f->cfunc->is_extern) cfuncs.push_back(f);
-  if (headers.empty() && cfuncs.empty()) return;
+  std::vector<const FuncDecl*> cfuncs, externs;
+  for (const FuncDecl* f : all_functions()) {
+    if (!f->cfunc) continue;
+    (f->cfunc->is_extern ? externs : cfuncs).push_back(f);
+  }
+  if (headers.empty() && cfuncs.empty() && externs.empty()) return;
 
   line("#include <stdint.h>");
   line("#include <stddef.h>");
@@ -10604,6 +10621,45 @@ void Emitter::emit_native_prelude() {
   line("#include <string.h>");
   for (const std::string& h : headers) line("#include " + h);
   line("");
+  // SPEC §15.4: one slot per extern block a surviving declaration uses (the
+  // file names for this OS, fixed by the driver), then one typed pointer
+  // per declaration, NULL until its first call binds it.
+  for (const FuncDecl* f : externs) {
+    const ExternLib& lib = *f->cfunc->lib;
+    if (extlib_slot_.count(&lib)) continue;
+    const int n = static_cast<int>(extlib_slot_.size());
+    extlib_slot_[&lib] = n;
+    const std::string ns = std::to_string(n);
+    std::string names = "NULL";
+    if (!lib.candidates.empty()) {
+      std::string list;
+      for (const std::string& c : lib.candidates) {
+        if (!list.empty()) list += ", ";
+        list += "\"" + c_escape(c) + "\"";
+      }
+      line("static const char* const cs_xn" + ns + "[] = {" + list + "};");
+      names = "cs_xn" + ns;
+    }
+    const std::string display = lib.strings.empty() ? "" : lib.strings.front();
+    line("static cs_extlib cs_xl" + ns + " = {\"" + c_escape(display) + "\", " +
+         names + ", " + std::to_string(lib.candidates.size()) + "u, NULL};");
+  }
+  for (const FuncDecl* f : externs) {
+    const CFuncInfo& cf = *f->cfunc;
+    std::string sig;
+    for (size_t i = 0; i < f->params.size(); ++i) {
+      const CTypeInfo* t = find_ctype(cf.ctypes[i]);
+      if (!t) fail("extern '" + f->name + "': unchecked C type");
+      if (i) sig += ", ";
+      sig += extern_c_type(*t);
+    }
+    if (sig.empty()) sig = "void";
+    const CTypeInfo* rt = find_ctype(cf.result);
+    if (!rt) fail("extern '" + f->name + "': unchecked C result type");
+    line("static " + std::string(rt->c_type) + " (*" + extern_ptr_name(*f) + ")(" +
+         sig + ");");
+  }
+  if (!externs.empty()) line("");
   if (!cfuncs.empty()) {
     // SPEC §15.3: raising from a C body, at the cstar line of the call.
     line("CS_NORETURN static void cstar_raise(const char* cls, const char* msg) CS_UNUSED;");
@@ -10656,15 +10712,13 @@ void Emitter::emit_native_prelude() {
 // arguments stay rooted in the caller's bound vector (§15.7 rule 2).
 void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
   const CFuncInfo& cf = *f.cfunc;
-  if (cf.is_extern)
-    fail("extern '" + f.name + "': code generation is not implemented yet");
   const std::string fn = "\"" + c_escape(display_ident(f.name)) + "\"";
   line("static cs_value " + f.c_name + "(cs_value* bound, cs_cell** env) {");
   line("  (void)env;");
   if (f.params.empty()) line("  (void)bound;");
   const CTypeInfo* rt = find_ctype(cf.result);
   if (!f.params.empty() || rt->kind == CTypeKind::U64 ||
-      rt->kind == CTypeKind::Text)
+      rt->kind == CTypeKind::Text || cf.is_extern)
     line("  int cs_ln = cs_native_line;");
   // Pass 1 checks every argument left to right (numbers convert in place:
   // they allocate nothing); pass 2 makes the text copies. A raise in pass
@@ -10722,7 +10776,25 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
       line("  " + std::string(t->c_type) + " " + v + " = " + conv + ";");
     if (i) call += ", ";
     call += v;
-    if (t->kind == CTypeKind::Bytes) call += ", cs_l" + std::to_string(i);
+    // SPEC §15.2: a C body gets the length too; an extern only the pointer.
+    if (t->kind == CTypeKind::Bytes && !cf.is_extern)
+      call += ", cs_l" + std::to_string(i);
+  }
+  // SPEC §15.4: an extern binds at its first call, after its arguments are
+  // checked (so an argument error never depends on the library) and before
+  // any text copy is made (so a load error has nothing to free). memcpy
+  // carries the void* into the function pointer without a cast between
+  // object and function pointers.
+  if (cf.is_extern) {
+    auto slot = extlib_slot_.find(cf.lib.get());
+    if (slot == extlib_slot_.end())
+      fail("extern '" + f.name + "': no library slot");
+    const std::string xp = extern_ptr_name(f);
+    line("  if (" + xp + " == NULL) {");
+    line("    void* cs_p = cs_extern_sym(&cs_xl" + std::to_string(slot->second) +
+         ", \"" + c_escape(cf.c_symbol) + "\", cs_ln);");
+    line("    memcpy(&" + xp + ", &cs_p, sizeof cs_p);");
+    line("  }");
   }
   for (size_t i = 0; i < f.params.size(); ++i) {
     if (find_ctype(cf.ctypes[i])->kind != CTypeKind::Text) continue;
@@ -10731,7 +10803,7 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
     line("  const char* cs_a" + n + " = cs_carg_text_copy(bound[" + n + "], cs_tb" +
          n + ", cs_ln);");
   }
-  call = cfunc_body_name(f) + "(" + call + ")";
+  call = (cf.is_extern ? extern_ptr_name(f) : cfunc_body_name(f)) + "(" + call + ")";
   // The text copies stay protected until the result is converted (a text
   // result may point into one); no safe point between the unprotect and
   // the return.

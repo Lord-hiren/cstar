@@ -1,0 +1,14 @@
+// extern in modules: a module's relative library path resolves from its own folder; the same C symbol in two modules; unused imported declarations are pruned (SPEC §15.4, §14.3)
+import lib.ext_mod as m
+from lib.ext_mod import tag
+
+extern "lib/ffi/libcstest.so", "lib/ffi/cstest.dll":
+    cst_i32(x: i32) -> i32
+
+print(m.twice(21), m.cst_i32(5), cst_i32(-5), tag())
+f = m.cst_i32
+print(f(7), f == cst_i32, f == m.cst_i32)
+try:
+    print(m.cst_i32("x"))
+except TypeError as e:
+    print(e)

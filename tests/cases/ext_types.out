@@ -1,0 +1,44 @@
+-- integers at their limits, both ways
+-128 127 -32768 32767
+-2147483648 2147483647
+-9223372036854775808 9223372036854775807
+0 255 65535 4294967295
+0 9223372036854775807 12345 9223372036854775807
+-997993 -1954948648 1002007
+-- floats: f32 rounds as an argument and as a result
+0.5 0.05000000074505806 0.10000000149011612 3.75
+1.5 3.0
+-- bool, and None from a void function
+False True None 1
+-- text in: ASCII, multi-byte, a slice, 64 bytes and more; out: a copy
+hello, wörld! hello, örl! 6
+78 70 700
+hello, one! hello, two!
+None
+-- bytes: one pointer, the length passed separately
+3 1 0
+-- ptr: an opaque object through new/next/free; NULL and None
+ptr 10 15 20
+False True None
+-- argument errors: the leftmost bad argument, with the cstar name
+ValueError: cst_i8() argument 'x' out of range for i8: 128
+ValueError: cst_i8() argument 'x' out of range for i8: -129
+ValueError: cst_u8() argument 'x' out of range for u8: -1
+ValueError: cst_u32() argument 'x' out of range for u32: 4294967296
+ValueError: cst_u64() argument 'x' out of range for u64: -1
+TypeError: cst_i32() argument 'x' must be int, got text
+TypeError: cst_i64() argument 'x' must be int, got float
+TypeError: cst_mix() argument 'b' must be int, got text
+ValueError: cst_mix() argument 'b' out of range for u16: 70000
+TypeError: cst_f32_half() argument 'x' must be float, got text
+TypeError: cst_not() argument 'b' must be bool, got int
+TypeError: cst_greet() argument 'name' must be text, got int
+ValueError: cst_greet() argument 'name' contains a NUL byte
+TypeError: cst_count() argument 'data' must be bytes, got text
+ValueError: cst_count() argument 'n' out of range for usize: -1
+TypeError: cst_counter_next() argument 'c' must be ptr, got int
+TypeError: cst_counter_next() argument 'c' must be ptr, got bytes
+-- result errors
+ValueError: cst_u64_big() returned a u64 out of range for int: 9223372036854775808
+ValueError: cst_usize_max() returned a usize out of range for int: 18446744073709551615
+ValueError: cst_bad_utf8() returned invalid UTF-8

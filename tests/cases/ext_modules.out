@@ -1,0 +1,3 @@
+42 5 -5 0
+7 False True
+TypeError: cst_i32() argument 'x' must be int, got text

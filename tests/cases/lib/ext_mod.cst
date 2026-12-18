@@ -1,0 +1,11 @@
+// fixture for ext_modules: an extern block whose library path is relative to this file's folder (SPEC §15.4)
+extern "ffi/libcstest.so", "ffi/cstest.dll":
+    cst_i32(x: i32) -> i32
+    cst_tag() -> i32 as tag
+    cst_noop()
+
+extern "never_loaded_lib_in_module":
+    unused_in_module() -> i32
+
+twice(x):
+    return cst_i32(x) * 2

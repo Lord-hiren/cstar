@@ -224,7 +224,7 @@ test-windows: build/cstar sdk
 	bash tests/run_tests_windows.sh -j $(TEST_JOBS)
 
 clean:
-	rm -rf build build-win $(DIST)
+	rm -rf build build-win $(DIST) tests/cases/lib/ffi
 
 .PHONY: all windows sdk dist dist-windows dist-linux sums winget print-version test test-windows clean
 

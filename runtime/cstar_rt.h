@@ -563,6 +563,20 @@ CS_NORETURN void cs_native_raise(const char* cls, const char* msg);
  * anything else is the §15.8 TypeError. A NULL result is None. */
 void* cs_carg_ptr(cs_value v, const char* fn, const char* arg, int line);
 static inline cs_value cs_cret_ptr(void* r) { return cs_ptr(r); }
+/* extern (SPEC §15.4, 13-01): one slot per library block of the program.
+ * `names` are the file names to try on this OS, computed by the driver at
+ * compile time (NULL when there are none); `handle` stays NULL until a
+ * load succeeds, and a loaded library is never closed. */
+typedef struct cs_extlib {
+  const char* display;      /* the block's first string, for messages */
+  const char* const* names;
+  size_t nnames;
+  void* handle;
+} cs_extlib;
+/* Loads `lib` if it is not loaded yet, then resolves the C symbol `c_name`.
+ * Either failure is an OSError at `line` (SPEC §15.8) that leaves the slot
+ * as it was, so the next call tries again. */
+void* cs_extern_sym(cs_extlib* lib, const char* c_name, int line);
 
 /* ---- M2 Stage 2B additions (docs/contracts/m2b-semantics.md §2, §4-§9, §12,
  * §13, §15). Same discipline as above: every failing call reports the

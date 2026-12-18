@@ -1,0 +1,13 @@
+// extern: the SPEC §15.4 example verbatim; its libcrypto block is never called, so it runs without libcrypto (SPEC §15.4)
+extern "m":
+    cos(x: float) -> float
+    hypot(x: float, y: float) -> float
+
+extern "c":
+    strlen(s: text) -> usize
+    abs(n: i32) -> i32 as c_abs
+
+extern "libcrypto.so.3", "libcrypto-3-x64.dll":
+    OpenSSL_version_num() -> u64
+
+print(cos(0.0), strlen("héllo"), c_abs(-7))   # 1.0 6 7

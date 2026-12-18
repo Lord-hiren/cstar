@@ -37,6 +37,7 @@
 #include <sys/stat.h> /* fstat/S_ISREG: whole-file read sizing (read()) */
 #include <unistd.h> /* write/isatty: the stdout fast path (cs_out_*) */
 #include <curl/curl.h> /* HTTP builtin (cs_builtin_http): libcurl */
+#include <dlfcn.h>  /* dlopen/dlsym: extern libraries (in glibc ≥ 2.34) */
 #endif
 
 /* ---- operating-system layer -------------------------------------------- *
@@ -63,6 +64,11 @@ static void cs_os_aligned_free(void* p);
  * no '=') as a malloc'd UTF-8 string with its length in *len, or NULL when
  * the variable is not set. The caller frees it. */
 static char* cs_os_getenv(const char* name, size_t* len);
+/* extern (SPEC §15.4): load a library by its file name (UTF-8), NULL on
+ * failure; resolve a symbol in a loaded library, NULL when it is missing.
+ * Libraries are never closed. */
+static void* cs_os_lib_open(const char* utf8_name);
+static void* cs_os_lib_sym(void* handle, const char* name);
 
 #ifndef _WIN32
 static void cs_os_init(void) {}
@@ -130,6 +136,16 @@ static char* cs_os_getenv(const char* name, size_t* len) {
   if (out == NULL) cs_runtime_error(0, "out of memory");
   memcpy(out, v, *len + 1u);
   return out;
+}
+
+/* A name without '/' is searched the system way (LD_LIBRARY_PATH, the
+ * cache, /lib, /usr/lib); the driver made every relative path absolute. */
+static void* cs_os_lib_open(const char* utf8_name) {
+  return dlopen(utf8_name, RTLD_NOW | RTLD_LOCAL);
+}
+
+static void* cs_os_lib_sym(void* handle, const char* name) {
+  return dlsym(handle, name);
 }
 #endif
 
@@ -1898,6 +1914,52 @@ void* cs_carg_ptr(cs_value v, const char* fn, const char* arg, int line) {
     cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be ptr, got %s",
                         fn, arg, cs_type_name(v));
   return NULL;
+}
+
+/* SPEC §15.4 "When": the library loads at the first call of any function
+ * of its block, each symbol resolves at its function's first call, and a
+ * failure is retried at the next call (the slot is only written on
+ * success). No dlerror() text: the §15.8 wording is fixed. */
+void* cs_extern_sym(cs_extlib* lib, const char* c_name, int line) {
+  void* p;
+  if (lib->handle == NULL) {
+    size_t i, len = 0;
+    char* tried;
+    for (i = 0; i < lib->nnames && lib->handle == NULL; i++)
+      lib->handle = cs_os_lib_open(lib->names[i]);
+    if (lib->handle == NULL) {
+      if (lib->nnames == 0)
+        cs_runtime_error_as("OSError", line,
+                            "cannot load library '%s' (no file name for this OS)",
+                            lib->display);
+      /* The names tried, as a protected GC text: no fixed-size buffer, and
+       * the handler's protect-depth restore drops it after the raise. */
+      for (i = 0; i < lib->nnames; i++) len += strlen(lib->names[i]) + 2u;
+      tried = cs_gc_buf_filled(CS_GC_TEXT, len, line);
+      {
+        cs_value keep = cs_str(tried, len);
+        cs_gc_protect(&keep, 1u);
+      }
+      len = 0;
+      for (i = 0; i < lib->nnames; i++) {
+        size_t n = strlen(lib->names[i]);
+        if (i > 0) {
+          tried[len++] = ',';
+          tried[len++] = ' ';
+        }
+        memcpy(tried + len, lib->names[i], n);
+        len += n;
+      }
+      tried[len] = '\0';
+      cs_runtime_error_as("OSError", line, "cannot load library '%s' (tried %s)",
+                          lib->display, tried);
+    }
+  }
+  p = cs_os_lib_sym(lib->handle, c_name);
+  if (p == NULL)
+    cs_runtime_error_as("OSError", line, "function '%s' not found in library '%s'",
+                        c_name, lib->display);
+  return p;
 }
 
 /* cstar_raise (SPEC §15.3): a NULL or unknown class is RuntimeError, a NULL

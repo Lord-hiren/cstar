@@ -462,10 +462,15 @@ int main(int argc, char** argv) {
   std::string header_blob;
   if (!cstar::resolve_local_headers(program, source_path, header_blob, diags))
     return 1;
+  // SPEC §15.4: extern library file names for this OS, fixed at compile
+  // time; resolved relative paths key the run cache below.
+  std::string libs_blob;
+  cstar::resolve_extern_libraries(program, source_path, libs_blob);
 
   // Cache fast path for `run`. The key covers the entry source and every
   // imported module's source, so editing a dependency invalidates the cached
-  // binary. A program without imports hashes exactly as before.
+  // binary, plus the entry path as given and any resolved relative extern
+  // library paths (SPEC §14.7).
   std::string cache_bin;
   if (mode == Mode::Run) {
     std::string cdir = cache_dir();
@@ -475,9 +480,20 @@ int main(int argc, char** argv) {
         key_material.push_back('\0');
         key_material += linked.dependency_blob;
       }
-      if (!header_blob.empty()) {  // only with local headers: keys unchanged
+      if (!header_blob.empty()) {  // only with local headers
         key_material.push_back('\0');
         key_material += header_blob;
+      }
+      // SPEC §14.7: the program prints its path as given in runtime errors,
+      // and a relative extern library path is fixed into it as resolved
+      // here, so both are part of what the cached program is.
+      key_material.push_back('\0');
+      key_material += "path:";
+      key_material += source_path;
+      if (!libs_blob.empty()) {
+        key_material.push_back('\0');
+        key_material += "libs:";
+        key_material += libs_blob;
       }
       std::string key = compute_cache_key(key_material);
       if (!key.empty() && ensure_dir(cdir)) {

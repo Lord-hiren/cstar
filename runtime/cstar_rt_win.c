@@ -540,3 +540,34 @@ static char* cs_os_getenv(const char* name, size_t* len) {
   if (out == NULL) cs_runtime_error(0, "out of memory");
   return out;
 }
+
+/* ---- extern libraries (SPEC §15.4) ------------------------------------------ */
+
+/* LoadLibraryExW searches the program's folder and System32
+ * (LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) — never the current folder or PATH. A
+ * name with a folder part is a full path (the driver made relative ones
+ * absolute), so its own folder is searched for its dependencies too. The
+ * loader wants backslashes in a path. */
+static void* cs_os_lib_open(const char* utf8_name) {
+  DWORD flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS;
+  wchar_t* w = cs_win_widen(utf8_name);
+  wchar_t* q;
+  HMODULE h;
+  if (w == NULL) return NULL;
+  for (q = w; *q != L'\0'; q++) {
+    if (*q == L'/') *q = L'\\';
+    if (*q == L'\\') flags |= LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR;
+  }
+  h = LoadLibraryExW(w, NULL, flags);
+  free(w);
+  return (void*)h;
+}
+
+/* GetProcAddress returns a function pointer type; memcpy carries it into a
+ * void* without a cast between function and object pointers. */
+static void* cs_os_lib_sym(void* handle, const char* name) {
+  FARPROC f = GetProcAddress((HMODULE)handle, name);
+  void* p;
+  memcpy(&p, &f, sizeof p);
+  return p;
+}

@@ -54,4 +54,23 @@ bool link_imports(Program& program, const std::string& entry_path,
 bool resolve_local_headers(Program& program, const std::string& entry_path,
                            std::string& key_blob, Diagnostics& diags);
 
+// SPEC §15.4: the file names to try for one library string, in order, on
+// Windows (`windows`) or Linux. The first matching row of the §15.4 table
+// applies: "c"/"m"; an OS suffix (`.so`/`.so.N…`, `.dll` in any case: that
+// OS only, else nothing); a folder part ('/' or '\\': both OSes); a bare
+// name. A relative path with a folder part is joined to `decl_dir`, as
+// written (no normalisation); `*resolved` is set when that happened.
+std::vector<std::string> library_candidates(const std::string& s,
+                                            const std::string& decl_dir,
+                                            bool windows, bool* resolved);
+
+// SPEC §15.4: fills ExternLib::candidates for every extern block that a
+// declaration of `program` still uses (after link_imports, so module
+// blocks are included), for the driver's own OS, relative paths resolved
+// from the canonical folder of the declaring file (the entry: entry_path).
+// Appends run-cache key material for each resolved relative path:
+// "L\0" path "\0". `key_blob` stays empty without such paths.
+void resolve_extern_libraries(Program& program, const std::string& entry_path,
+                              std::string& key_blob);
+
 }  // namespace cstar

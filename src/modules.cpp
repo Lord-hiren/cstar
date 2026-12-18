@@ -1174,6 +1174,107 @@ void hash_local_header(const std::string& path, std::set<std::string>& seen,
 
 }  // namespace
 
+namespace {
+
+bool ends_with_nocase(const std::string& s, const std::string& suffix) {
+  if (s.size() < suffix.size()) return false;
+  for (std::size_t i = 0; i < suffix.size(); ++i) {
+    char c = s[s.size() - suffix.size() + i];
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (c != suffix[i]) return false;
+  }
+  return true;
+}
+
+// `.so` at the end, or `.so` followed only by `.N` groups (`.so.3`,
+// `.so.1.2.3`).
+bool has_so_suffix(const std::string& s) {
+  std::size_t at = s.rfind(".so");
+  while (at != std::string::npos) {
+    std::size_t i = at + 3;
+    bool ok = true;
+    while (i < s.size()) {
+      if (s[i] != '.' || i + 1 >= s.size() || s[i + 1] < '0' || s[i + 1] > '9') {
+        ok = false;
+        break;
+      }
+      ++i;
+      while (i < s.size() && s[i] >= '0' && s[i] <= '9') ++i;
+    }
+    if (ok) return true;
+    if (at == 0) break;
+    at = s.rfind(".so", at - 1);
+  }
+  return false;
+}
+
+}  // namespace
+
+std::vector<std::string> library_candidates(const std::string& s,
+                                            const std::string& decl_dir,
+                                            bool windows, bool* resolved) {
+  if (resolved) *resolved = false;
+  if (s == "c" || s == "m") {
+    if (windows) return {"ucrtbase.dll"};
+    return {s == "c" ? "libc.so.6" : "libm.so.6"};
+  }
+  const bool folder = s.find_first_of("/\\") != std::string::npos;
+  // A path is resolved from the declaring file's folder when it is
+  // relative; a name without a folder part is left to the OS search.
+  auto as_path = [&]() -> std::string {
+    if (!folder || platform::is_absolute_path(s)) return s;
+    if (resolved) *resolved = true;
+    return path_join(decl_dir, s);
+  };
+  if (has_so_suffix(s)) {
+    if (windows) return {};
+    return {as_path()};
+  }
+  if (ends_with_nocase(s, ".dll")) {
+    if (!windows) return {};
+    return {as_path()};
+  }
+  if (folder) return {as_path()};
+  if (windows) return {s + ".dll", "lib" + s + ".dll"};
+  return {"lib" + s + ".so", s + ".so"};
+}
+
+void resolve_extern_libraries(Program& program, const std::string& entry_path,
+                              std::string& key_blob) {
+#ifdef _WIN32
+  const bool windows = true;
+#else
+  const bool windows = false;
+#endif
+  std::set<const ExternLib*> done;
+  for (TopLevel& item : program.items) {
+    if (item.kind != TopKind::Func || !item.func || !item.func->cfunc ||
+        !item.func->cfunc->is_extern)
+      continue;
+    ExternLib* lib = item.func->cfunc->lib.get();
+    if (lib == nullptr || !done.insert(lib).second) continue;
+    const std::string& file = lib->loc.file.empty() ? entry_path : lib->loc.file;
+    // The canonical folder of the declaring file, as named (like local
+    // headers); kept as written when it cannot be resolved.
+    std::string dir = path_dirname(file);
+    std::string canon = canonical_path(dir);
+    if (!canon.empty()) dir = canon;
+    lib->candidates.clear();
+    for (const std::string& s : lib->strings) {
+      bool resolved = false;
+      for (std::string& c : library_candidates(s, dir, windows, &resolved)) {
+        if (resolved) {
+          key_blob += "L";
+          key_blob.push_back('\0');
+          key_blob += c;
+          key_blob.push_back('\0');
+        }
+        lib->candidates.push_back(std::move(c));
+      }
+    }
+  }
+}
+
 bool resolve_local_headers(Program& program, const std::string& entry_path,
                            std::string& key_blob, Diagnostics& diags) {
   bool ok = true;

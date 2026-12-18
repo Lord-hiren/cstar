@@ -1,0 +1,7 @@
+// extern: an uncaught load error prints the file, the call line and the §15.8 message, and exits 1 (SPEC §15.8, §9.3)
+extern "nosuch_cstar_lib":
+    nothing(x: i32) -> i32
+
+print("before")
+print(nothing(1))
+print("not reached")

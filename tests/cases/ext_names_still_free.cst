@@ -1,0 +1,20 @@
+// extern stays an ordinary name outside its declaration shape, next to a real extern block (SPEC §4.5, §15.4)
+extern "c":
+    strlen(s: text) -> usize
+
+extern = [1, 2]
+print(extern, len(extern), strlen("abc"))
+
+f(extern):
+    return extern + 1
+
+print(f(41))
+extern = {"extern": 3}
+print(extern["extern"])
+extern = f
+print(extern(1))
+g(x):
+    extern = x * 2
+    return extern
+
+print(g(4), [extern][0](9))

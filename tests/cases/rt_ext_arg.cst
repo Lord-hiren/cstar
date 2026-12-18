@@ -1,0 +1,7 @@
+// extern: an uncaught argument error is raised before the library loads (here a missing one) and prints the call line (SPEC §15.4, §15.8)
+extern "nosuch_cstar_lib":
+    nothing(x: i32) -> i32
+
+print("before")
+print(nothing(4294967296))
+print("not reached")

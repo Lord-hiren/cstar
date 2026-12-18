@@ -9,7 +9,9 @@
 #   * <name>.err  (optional) — every line must appear as a substring of
 #     stderr; when absent, stderr must be empty;
 #   * <name>.exit (optional) — expected exit code, default 0.
-# Plus seventeen CLI-level extra checks: `check` on a valid case, `check` on a
+# The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
+# which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
+# Plus twenty CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -20,8 +22,11 @@
 # (cacheless_cleanup), the built-in SHA-256 against its test vectors and
 # `sha256sum` (sha256_builtin), the HTTP builtins against a local echo server
 # (http_local; needs python3), args()/env()
-# with real arguments and variables through run and build (argenv), and
-# local C headers in the run-cache key (header_cache).
+# with real arguments and variables through run and build (argenv),
+# local C headers in the run-cache key (header_cache), the entry path as
+# given in the run-cache key (source_path_cache), a relative extern library
+# path in the key and in a built program (extern_cache), and a library that
+# appears between two extern calls (extern_retry).
 
 set -u
 
@@ -62,6 +67,12 @@ report_fail() {
     printf '%s\n' "$3" | head -n 40
   fi
 }
+
+# The native library of the extern cases (SPEC §15.4), rebuilt every run.
+if ! bash tests/ffi/build.sh; then
+  echo "error: cannot build the extern test library (tests/ffi/build.sh)" >&2
+  exit 1
+fi
 
 shopt -s nullglob
 cases=(tests/cases/*.cst)
@@ -655,6 +666,109 @@ if [ -n "$detail" ]; then
   report_fail "$n" "header_cache" "$detail"
 else
   report_pass "$n" "header_cache"
+fi
+
+# Extra check (r): the run cache keys on the entry path as given (SPEC §14.7).
+# The same text, failing at line 2, is run as `t.cst` and then as `a/t.cst`
+# from one folder: each run must print its own path (the 12-02 driver reused
+# the first program and printed `t.cst` for both). Rerunning both must then
+# be cache hits: no cached program is written again.
+n=$((n + 1))
+detail=""
+sp="$work/source_path_cache"
+mkdir -p "$sp/a" "$sp/cache"
+printf 'print("start")\nx = 1 / 0\n' >"$sp/t.cst"
+cp "$sp/t.cst" "$sp/a/t.cst"
+sp_run() {  # sp_run PATH-AS-GIVEN LABEL
+  local first
+  (cd "$sp" && XDG_CACHE_HOME="$sp/cache" "$repo_root/$cstar" run "$1") \
+    >"$sp/out" 2>"$sp/err"
+  first="$(head -n 1 "$sp/err")"
+  if [ "$first" != "$1:2: runtime error: division by zero" ]; then
+    detail+="  $2: expected '$1:2: runtime error: division by zero', got '$first'"$'\n'
+  fi
+}
+sp_run t.cst "t.cst"
+sp_run a/t.cst "a/t.cst after t.cst"
+touch "$sp/marker"
+sp_run t.cst "t.cst again"
+sp_run a/t.cst "a/t.cst again"
+sp_entries="$(find "$sp/cache" -name '*.bin' | wc -l | tr -d ' ')"
+[ "$sp_entries" = 2 ] || detail+="  expected 2 cached programs, found $sp_entries"$'\n'
+sp_newer="$(find "$sp/cache" -name '*.bin' -newer "$sp/marker" | wc -l | tr -d ' ')"
+[ "$sp_newer" = 0 ] || detail+="  the reruns recompiled ($sp_newer cached programs written again)"$'\n'
+if [ -n "$detail" ]; then
+  report_fail "$n" "source_path_cache" "$detail"
+else
+  report_pass "$n" "source_path_cache"
+fi
+
+# Extra check (s): a relative extern library path is resolved when the program
+# is compiled and keys the run cache (SPEC §14.7, §15.4). The same prog.cst
+# text sits in two folders, each next to its own build of the test library
+# (cst_tag() 1 and 2); `cstar run prog.cst` from each folder must print that
+# folder's tag, every time. A `build` in the first folder, run from /, must
+# still load the first folder's library.
+n=$((n + 1))
+detail=""
+ec="$work/extern_cache"
+mkdir -p "$ec/cache"
+for t in 1 2; do
+  mkdir -p "$ec/f$t"
+  if ! CST_TAG=$t bash tests/ffi/build.sh "$ec/f$t" 2>"$ec/lib.err"; then
+    detail+="  cannot build the tag $t library: $(head -n 3 "$ec/lib.err")"$'\n'
+  fi
+  printf 'extern "./libcstest.so", "./cstest.dll":\n    cst_tag() -> i32\nprint(cst_tag())\n' \
+    >"$ec/f$t/prog.cst"
+done
+for t in 1 2 1 2; do
+  got="$(cd "$ec/f$t" && XDG_CACHE_HOME="$ec/cache" "$repo_root/$cstar" run prog.cst 2>&1)"
+  [ "$got" = "$t" ] || detail+="  run in f$t: expected '$t', got '$got'"$'\n'
+done
+ec_entries="$(find "$ec/cache" -name '*.bin' | wc -l | tr -d ' ')"
+[ "$ec_entries" = 2 ] || detail+="  expected 2 cached programs, found $ec_entries"$'\n'
+if (cd "$ec/f1" && "$repo_root/$cstar" build prog.cst -o "$ec/prog1") 2>"$ec/build.err"; then
+  got="$(cd / && "$ec/prog1" 2>&1)"
+  [ "$got" = 1 ] || detail+="  the built program, run from /: expected '1', got '$got'"$'\n'
+else
+  detail+="  build failed: $(head -n 3 "$ec/build.err")"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "extern_cache" "$detail"
+else
+  report_pass "$n" "extern_cache"
+fi
+
+# Extra check (t): a failed load is retried at the next call (SPEC §15.4). The
+# program calls an extern on ./libr.so, which does not exist yet (OSError),
+# copies the test library there itself, and calls again.
+n=$((n + 1))
+detail=""
+xr="$work/extern_retry"
+mkdir -p "$xr"
+cat >"$xr/prog.cst" <<'EOF'
+extern "./libr.so", "./r.dll":
+    cst_i32(x: i32) -> i32
+
+try:
+    print(cst_i32(1))
+except OSError as e:
+    print("first:", e.message[:31])
+src = open(args()[0], "rb")
+data = src.read()
+src.close()
+dst = open(args()[1], "wb")
+dst.write(data)
+dst.close()
+print("second:", cst_i32(2))
+EOF
+got="$("$cstar" run "$xr/prog.cst" "$repo_root/tests/cases/lib/ffi/libcstest.so" "$xr/libr.so" 2>&1)"
+want="first: cannot load library './libr.so'"$'\n'"second: 2"
+[ "$got" = "$want" ] || detail+="  expected:"$'\n'"$want"$'\n'"  got:"$'\n'"$got"$'\n'
+if [ -n "$detail" ]; then
+  report_fail "$n" "extern_retry" "$detail"
+else
+  report_pass "$n" "extern_retry"
 fi
 
 echo "passed: $pass failed: $fail"

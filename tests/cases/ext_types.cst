@@ -1,0 +1,104 @@
+// extern: every C type through the test library — integer limits, f32 rounding, bool, None, text in and out, bytes with an explicit length, ptr in and out; argument and result errors (SPEC §15.2, §15.4, §15.8)
+extern "lib/ffi/libcstest.so", "lib/ffi/cstest.dll":
+    cst_i8(x: i8) -> i8
+    cst_i16(x: i16) -> i16
+    cst_i32(x: i32) -> i32
+    cst_i64(x: i64) -> i64
+    cst_u8(x: u8) -> u8
+    cst_u16(x: u16) -> u16
+    cst_u32(x: u32) -> u32
+    cst_u64(x: u64) -> u64
+    cst_usize(x: usize) -> usize
+    cst_u64_big() -> u64
+    cst_usize_max() -> usize
+    cst_u64_top() -> u64
+    cst_mix(a: i8, b: u16, c: i32, d: u64) -> int
+    cst_f32_half(x: f32) -> f32
+    cst_f64_mix(a: f32, b: f64) -> float
+    cst_not(b: bool) -> bool
+    cst_greet(name: text) -> text
+    cst_text_len(s: text) -> usize
+    cst_null_text() -> text
+    cst_bad_utf8() -> text
+    cst_count(data: bytes, n: usize, b: u8) -> usize
+    cst_counter_new(start: i64, step: i64) -> ptr
+    cst_counter_next(c: ptr) -> i64
+    cst_counter_free(c: ptr)
+    cst_null_ptr() -> ptr
+    cst_is_null(p: ptr) -> bool
+    cst_noop()
+    cst_noop_calls() -> i64
+
+print("-- integers at their limits, both ways")
+print(cst_i8(-128), cst_i8(127), cst_i16(-32768), cst_i16(32767))
+print(cst_i32(-2147483648), cst_i32(2147483647))
+print(cst_i64(-9223372036854775807 - 1), cst_i64(9223372036854775807))
+print(cst_u8(0), cst_u8(255), cst_u16(65535), cst_u32(4294967295))
+print(cst_u64(0), cst_u64(9223372036854775807), cst_usize(12345), cst_u64_top())
+print(cst_mix(-1, 2, 3, 4), cst_mix(127, 65535, -2147483648, 0), cst_mix(a=1, b=2, c=3, d=4))
+print("-- floats: f32 rounds as an argument and as a result")
+print(cst_f32_half(1.0), cst_f32_half(0.1), cst_f64_mix(0.1, 0.0), cst_f64_mix(1.5, 2.25))
+print(cst_f32_half(3), cst_f64_mix(1, 2))
+print("-- bool, and None from a void function")
+print(cst_not(True), cst_not(False), cst_noop(), cst_noop_calls())
+print("-- text in: ASCII, multi-byte, a slice, 64 bytes and more; out: a copy")
+name = "wörld"
+print(cst_greet(name), cst_greet(name[1:4]), cst_text_len("日本"))
+repeat(c, n):
+    r = ""
+    for i in range(n):
+        r += c
+    return r
+
+long_name = repeat("x", 70)
+print(len(cst_greet(long_name)), cst_text_len(long_name), cst_text_len(repeat(long_name, 10)))
+h1 = cst_greet("one")
+h2 = cst_greet("two")
+print(h1, h2)
+print(cst_null_text())
+print("-- bytes: one pointer, the length passed separately")
+data = b"a,b,,c"
+print(cst_count(data, len(data), 44), cst_count(data, 3, 44), cst_count(b"", 0, 0))
+print("-- ptr: an opaque object through new/next/free; NULL and None")
+c = cst_counter_new(10, 5)
+print(type(c), cst_counter_next(c), cst_counter_next(c), cst_counter_next(c))
+print(cst_is_null(c), cst_is_null(None), cst_null_ptr())
+cst_counter_free(c)
+
+print("-- argument errors: the leftmost bad argument, with the cstar name")
+show(f, args):
+    try:
+        if len(args) == 0:
+            print(f())
+        elif len(args) == 1:
+            print(f(args[0]))
+        elif len(args) == 3:
+            print(f(args[0], args[1], args[2]))
+        else:
+            print(f(args[0], args[1], args[2], args[3]))
+    except TypeError as e:
+        print(e)
+    except ValueError as e:
+        print(e)
+
+show(cst_i8, [128])
+show(cst_i8, [-129])
+show(cst_u8, [-1])
+show(cst_u32, [4294967296])
+show(cst_u64, [-1])
+show(cst_i32, ["5"])
+show(cst_i64, [1.0])
+show(cst_mix, [1, "x", 99999999999, None])
+show(cst_mix, [1, 70000, "x", 0])
+show(cst_f32_half, ["half"])
+show(cst_not, [1])
+show(cst_greet, [5])
+show(cst_greet, ["a\0b"])
+show(cst_count, ["text", 4, 0])
+show(cst_count, [b"x", -1, 0])
+show(cst_counter_next, [5])
+show(cst_counter_next, [b"\x00"])
+print("-- result errors")
+show(cst_u64_big, [])
+show(cst_usize_max, [])
+show(cst_bad_utf8, [])
