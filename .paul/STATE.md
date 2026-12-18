@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-16 — after Phase 11)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 12 of 14 — 2nd of 4 in v0.5 (C functions: `cinclude`, `cfunc`)
-Plan: 12-02 created, awaiting approval (12-01 complete)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-16 — Created .paul/phases/12-c-functions/12-02-PLAN.md; before: 12-01 unified (SUMMARY written); applied: 460ba65, 2af2156, 3652a3a (make test 427/427, smoke 1443/1443, docs 366 links + 57 samples, A/B 387 cases 0 diffs, make windows warning-free)
+Plan: 12-02 applied, awaiting UNIFY (12-01 complete)
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-18 — 12-02 applied: a81665c, 7a29510, 0215bc4 (make test 443/443 incl. new header_cache CLI check, smoke 1446/1446, docs 366 links + 59 samples, A/B 411 earlier cases 0 diffs vs the 12-01 driver, run-cache key material identical over 419 cases, make + make windows warning-free, leak check fails against a malloc mutation)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [12-02 plan created, awaiting approval]
+  ✓        ✓        ○     [12-02 applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
