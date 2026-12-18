@@ -23,8 +23,8 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push |
-| Last Updated | 2026-12-15 |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5: Phases 11–12 done — programs can contain C functions (`cfunc`, `cinclude`) |
+| Last Updated | 2026-12-18 |
 
 ## Requirements
 
@@ -63,12 +63,13 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] The VS Code extension on Windows: finds the installed cstar by itself; ▶ Run works in PowerShell, cmd and Git Bash — Phase 10 (real-VS-Code check on Windows pending)
 - [x] Release-grade installers: upgrades tested on both OSes, the setup refuses while cstar runs, winget manifests (`cstar.cstar`) — Phase 10
 - [x] Code signing pipeline: two rounds (exes, then the setup) through SignPath Foundation once configured; test-signed branches; unsigned releases until then — Phase 10
+- [x] C functions: `cfunc name(p: ctype, …) -> ctype:` with a C body and `cinclude` (system and local headers): every §15.2 number type, bool, None, text and bytes; `cstar_raise` from C; errors at the cstar call line; C diagnostics at `.cst` lines; local headers in the run-cache key — Phase 12 (Linux; Windows runs pending)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
 ### Active (In Progress)
 
-- [ ] **v0.5 Native Interop** (phases 11–14, started 2026-12-15): C functions (`cfunc`), typed `extern` calls into shared libraries, a `buffer` type and other-process memory. Phase 11 done 2026-12-16: SPEC §15 approved, every mechanism prototyped (Linux runs, Windows builds). Next: Phase 12, C functions
+- [ ] **v0.5 Native Interop** (phases 11–14, started 2026-12-15): C functions (`cfunc`), typed `extern` calls into shared libraries, a `buffer` type and other-process memory. Phase 11 done 2026-12-16: SPEC §15 approved, every mechanism prototyped (Linux runs, Windows builds). Phase 12 done 2026-12-18: C functions (SPEC §15.3 complete). Next: Phase 13, `extern` blocks and `ptr`
 - [ ] **v0.4 Cross-platform SDK** (phases 5–10, started 2026-11-17): a native Windows SDK anyone can install — one installer (`.msi` / winget), a bundled C compiler, no WSL; Linux keeps working and gets a tarball / `.deb`; the same tests pass natively on both in CI
 
 ### Planned (Next)
@@ -154,6 +155,9 @@ and Linux, with servers, packages and low-level memory access built in.
 | A release is published only by CI's `release` job on a `v*` tag, after all test jobs pass on that tag; the tag must equal `make print-version` | Published bytes = tested bytes; no mislabelled release | 2026-12-15 | Active |
 | Native interop = C-bodied functions + typed `extern` declarations (typed C pointers, dlopen/LoadLibraryExW, no libffi) + `buffer` + other-process memory; no new reserved words | One conversion boundary with exact GC rules; full C speed (a typed-pointer call costs the same as a direct call); compile-time arity and type errors | 2026-12-15 | Active |
 | SPEC §15 approved as drafted: lazy library loading with OSError at the call; Windows searches only the program folder + System32; little-endian buffers; no `ptr` arithmetic; callbacks, structs, variadic functions and threads out of 0.5 | Native code never reaches a GC safe point; undefined behaviour only through C or a wrong declaration | 2026-12-16 | Active |
+| A cfunc is a FuncDecl with a C body; the call line reaches its wrapper through the runtime global `cs_native_line`; cfuncs are excluded from every analysis that reads cstar bodies | No ABI change; an empty cstar body is not "no effects" (try elision once missed cfunc errors) | 2026-12-16 | Active |
+| Long text copies for C are protected GC blocks; a `cstar_raise` longjmp is cleaned up by the handler's protect-depth restore | Closes Phase 11's leak gap with no new unwind machinery | 2026-12-16 | Active |
+| Local headers key the run cache (recursively), and only programs that have one get the extra key material | No stale cached programs; every other cache key unchanged | 2026-12-18 | Active |
 
 ## Success Metrics
 
@@ -186,4 +190,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-16 after Phase 11 (Interop design: SPEC §15 and GC safety rules)*
+*Last updated: 2026-12-18 after Phase 12 (C functions: cfunc and cinclude, SPEC §15.3)*

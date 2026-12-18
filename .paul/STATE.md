@@ -8,31 +8,31 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-16 — after Phase 11)
+See: .paul/PROJECT.md (updated 2026-12-18 — after Phase 12)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.5 Native Interop — Phase 12 C functions, from SPEC §15 (v0.4 code-complete; publish 0.4.0 + /paul:complete-milestone still open)
+**Current focus:** v0.5 Native Interop — Phase 13 FFI `extern` blocks and `ptr`, from SPEC §15.4 (v0.4 code-complete; publish 0.4.0 + /paul:complete-milestone still open)
 
 ## Current Position
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
-Phase: 12 of 14 — 2nd of 4 in v0.5 (C functions: `cinclude`, `cfunc`)
-Plan: 12-02 applied, awaiting UNIFY (12-01 complete)
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-18 — 12-02 applied: a81665c, 7a29510, 0215bc4 (make test 443/443 incl. new header_cache CLI check, smoke 1446/1446, docs 366 links + 59 samples, A/B 411 earlier cases 0 diffs vs the 12-01 driver, run-cache key material identical over 419 cases, make + make windows warning-free, leak check fails against a malloc mutation)
+Phase: 13 of 14 — 3rd of 4 in v0.5 (FFI: `extern` blocks, the `ptr` type)
+Plan: Not started (13-01 Linux, 13-02 Windows parity per ROADMAP)
+Status: Ready to plan
+Last activity: 2026-12-18 — Phase 12 complete: 12-02 unified (SUMMARY; re-verified make test 443/443, smoke 1446/1446, docs 366 links + 59 samples; CLAUDE.md gen.c-warning line scoped at UNIFY), transitioned to Phase 13
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (6 of 6 phases; 15 plans done; publish pending)
-- v0.5 Native Interop: [██░░░░░░░░] 25% (1 of 4 phases)
-- Phase 12: [█████░░░░░] 50% (12-01 complete; 12-02 next)
+- v0.5 Native Interop: [█████░░░░░] 50% (2 of 4 phases)
+- Phase 13: [░░░░░░░░░░] 0% (not planned)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [12-02 applied, ready for UNIFY]
+  ✓        ✓        ✓     [Loop complete — Phase 12 done, ready to PLAN Phase 13]
 ```
 
 ## Accumulated Context
@@ -57,6 +57,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-18 (12-02 unify): Phase 12 complete. Long text copies are protected GC blocks (the handler's protect-depth restore frees them on `cstar_raise`; gc_cfn_text: 200 000 raises, RSS flat); local-header key material only when present (419 keys unchanged); C-body warnings name `.cst` lines and are the program's, a warning in gen.c is a generator bug (CLAUDE.md + code-generation.md); warnings are not replayed on a run-cache hit | Phase 12 | Phase 13 reuses the text/bytes helpers, protected copies, `cs_native_line` and `cstar_raise` |
 | 2026-12-16 (12-02 planning, your answers): a brace-balance check in C bodies with the new message `cfunc '<f>' has unbalanced braces in its C body` (SPEC §15.8 first); the run-cache key follows `#include "…"` in local headers recursively. Planned: long text copies are protected GC blocks (no malloc, no scratch list: the handler's protect-depth restore frees them on a `cstar_raise`); `cstar_raise` NULL/unknown class → RuntimeError, NULL message → empty, invalid UTF-8 → U+FFFD; `<p>_len` clash = `duplicate parameter`; the closing `}` gets a `.cst` `#line` | Phase 12 | 12-02 finishes §15.3; only ptr/buffer stay interim |
 | 2026-12-16 (12-01 apply): a cfunc is a FuncDecl with a CFuncInfo (empty cstar body); the wrapper reads the call line from the runtime global `cs_native_line`, stored by static call sites and by every dynamic call in `cs_call_push`; cfuncs are kept out of the int-lane twins and the no-raise set (a missed exclusion made `try` miss their errors, found by the first test); a local `cinclude "file.h"` gets a second interim error `local header '<file>' is not supported yet` (12-02 removes it); cinclude dedup is in codegen, not modules.cpp | Phase 12 | 12-02 adds text/bytes conversions and `cstar_raise` to the same wrapper |
 | 2026-12-16 (12-01 planning, your answers): Phase 12 is two plans — 12-01 number/bool cfuncs end to end, 12-02 text/bytes, `cstar_raise`, local headers, diagnostics; until their plans land, `text`/`bytes`/`ptr`/`buffer` C types give the interim compile error `C type '<t>' is not supported yet` (SPEC status note) | Phase 12 | 12-01 is executable now |
@@ -101,7 +102,7 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; "freely code in app" meaning (memory-access scope settled in SPEC §15, 2026-12-16) | Init | S | v0.8 / v0.4 planning |
-| Run the cfn_* cases on Windows (`make test-windows` or CI on a pushed branch); `make windows` is warning-free | 12-01 | S | Windows PC or 13-02 CI |
+| Run the cfn_* cases on Windows (`make test-windows` or CI on a pushed branch), incl. 12-02's text/bytes/raise/local-header cases; `make windows` is warning-free | 12-01, 12-02 | S | Windows PC or 13-02 CI |
 | quick-reference.md §20 "Not available yet" is stale (says Linux-only, no args/env) | 12-01 | S | Any docs pass |
 | Run the Windows interop prototypes (`tests/spikes/interop/`, built warning-free only) and check the expected OS differences | 11-01 | S | 13-02 (CI on Windows) or the Windows PC |
 | Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01; the setup refuses install folders over 150 characters since 07-02, the SDK's longest path being 80.) | 05-02 | S | Phase 10 |
@@ -127,8 +128,8 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-12-c-functions (from phase-11-interop-design db1afb9); 12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a (local only)
+Last commit: the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Branch: phase-12-c-functions (from phase-11-interop-design db1afb9); Phase 12 complete (12-01 + 12-02; local only). Phase 13 gets its own branch from here
 phase-11-interop-design: Phase 11 complete at db1afb9 (local only)
 phase-10-v04-release: Phase 10 complete at 22319e2; tag v0.4.0 → 2c5a001 (both local only)
 main — fast-forwarded locally to phase-10-v04-release 22319e2 on 2026-12-15 (your request: "merge to main, I will push"; no merge commit, 27 commits over 7100b83). You push: `git push origin main phase-9-windows-ci phase-10-v04-release`, then after green CI `git push origin v0.4.0`. On GitHub main is still 755837f
@@ -143,10 +144,10 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-12-16
-Stopped at: Plan 12-02 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/12-c-functions/12-02-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
-Resume file: .paul/phases/12-c-functions/12-02-PLAN.md
+Last session: 2026-12-18
+Stopped at: Phase 12 complete, ready to plan Phase 13
+Next action: /paul:plan for Phase 13 (13-01: extern blocks + ptr on Linux); separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Resume file: .paul/ROADMAP.md
 
 ---
 *STATE.md — Updated after every significant action*

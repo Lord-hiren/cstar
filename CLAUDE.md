@@ -62,7 +62,7 @@ Before a change lands, `make && make test` and `node editors/vscode/test/smoke.j
 
 The jobs after `dist` use its artifacts. The `tests/dist/` scripts install software and edit the user PATH, so run them only on throwaway systems (CI runners, containers, VMs), never on a development PC. `.github/ci-annotate.sh` turns `FAIL` blocks into annotations. The Windows harness also runs from WSL (`make test-windows`) and natively in Git Bash on any Windows machine. Keep local commands and the workflow in sync.
 
-**Seeing the generated C:** the driver deletes `gen.c` after linking. To keep it, put a `clang` shim first on `PATH` that copies `*/gen.c` before calling the real clang (recipe in `docs/internals/code-generation.md` § "Inspecting generated C"). Any clang warning from `gen.c` is a bug.
+**Seeing the generated C:** the driver deletes `gen.c` after linking. To keep it, put a `clang` shim first on `PATH` that copies `*/gen.c` before calling the real clang (recipe in `docs/internals/code-generation.md` § "Inspecting generated C"). Any clang warning located in `gen.c` is a bug in the generator; a warning that names a `.cst` file comes from a `cfunc`'s C body and belongs to the program.
 
 ## Architecture (pipeline)
 
