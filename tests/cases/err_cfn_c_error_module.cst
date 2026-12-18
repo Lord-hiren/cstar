@@ -1,0 +1,3 @@
+// cfunc: a C error in a module's body names the module's .cst file and line (SPEC §15.3, §14)
+import lib.cfn_bad_mod as bad
+print(bad.broken(1))

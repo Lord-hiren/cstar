@@ -1,0 +1,13 @@
+// cfunc: clang warnings in a C body name the .cst file and line, and the program still builds and runs (SPEC §15.3)
+cfunc shifted(a: int) -> int:
+    int x = 1 << 70;
+    return a + x;
+
+cfunc never_returns(a: int) -> int:
+    a = a + 1;
+
+cfunc fine(a: int) -> int:
+    return a + 1;
+
+print(fine(41))
+print("done")

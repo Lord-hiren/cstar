@@ -9,7 +9,7 @@
 #   * <name>.err  (optional) — every line must appear as a substring of
 #     stderr; when absent, stderr must be empty;
 #   * <name>.exit (optional) — expected exit code, default 0.
-# Plus sixteen CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus seventeen CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -19,8 +19,9 @@
 # (text_build_grow), a run that cannot cache leaving nothing in $TMPDIR
 # (cacheless_cleanup), the built-in SHA-256 against its test vectors and
 # `sha256sum` (sha256_builtin), the HTTP builtins against a local echo server
-# (http_local; needs python3), and args()/env()
-# with real arguments and variables through run and build (argenv).
+# (http_local; needs python3), args()/env()
+# with real arguments and variables through run and build (argenv), and
+# local C headers in the run-cache key (header_cache).
 
 set -u
 
@@ -620,6 +621,40 @@ if [ -n "$detail" ]; then
   report_fail "$n" "argenv" "$detail"
 else
   report_pass "$n" "argenv"
+fi
+
+# Extra check (q): local C headers key the run cache (SPEC §15.3). A program
+# whose cfunc reads a macro from a local header that it reaches through a
+# nested `#include "inner.h"` is run, then the inner header is edited, then
+# the outer one: each edit must recompile and change the output, and an
+# unchanged rerun must give the same output again (from the cache).
+n=$((n + 1))
+detail=""
+hc="$work/header_cache"
+mkdir -p "$hc/cache"
+printf '#include "inner.h"\n#define OUTER 1\n' >"$hc/outer.h"
+printf '#define INNER 10\n' >"$hc/inner.h"
+printf 'cinclude "outer.h"\ncfunc v() -> int:\n    return INNER + OUTER;\nprint(v())\n' >"$hc/prog.cst"
+hc_run() {  # hc_run EXPECTED LABEL
+  local got
+  got="$(XDG_CACHE_HOME="$hc/cache" "$cstar" run "$hc/prog.cst" 2>"$hc/err")"
+  if [ "$got" != "$1" ]; then
+    detail+="  $2: expected '$1', got '$got'"$'\n'
+    detail+="$(head -n 5 "$hc/err" | sed 's/^/    /')"$'\n'
+  fi
+}
+hc_run 11 "first run"
+hc_run 11 "unchanged rerun"
+printf '#define INNER 20\n' >"$hc/inner.h"
+hc_run 21 "after editing the nested header"
+printf '#include "inner.h"\n#define OUTER 5\n' >"$hc/outer.h"
+hc_run 25 "after editing the named header"
+hc_entries="$(find "$hc/cache" -name '*.bin' | wc -l | tr -d ' ')"
+[ "$hc_entries" = 3 ] || detail+="  expected 3 cached programs, found $hc_entries"$'\n'
+if [ -n "$detail" ]; then
+  report_fail "$n" "header_cache" "$detail"
+else
+  report_pass "$n" "header_cache"
 fi
 
 echo "passed: $pass failed: $fail"

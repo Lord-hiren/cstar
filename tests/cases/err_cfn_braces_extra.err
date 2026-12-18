@@ -1,0 +1,1 @@
+err_cfn_braces_extra.cst:6:5: error: cfunc 'f' has unbalanced braces in its C body

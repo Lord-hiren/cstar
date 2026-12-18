@@ -1,5 +1,4 @@
 // cfunc: ptr and buffer are rejected until their 0.5 plans land (SPEC §15 status note)
-cinclude "local.h"
 cfunc f(c: ptr, d: buffer) -> int:
     return 0;
 cfunc g() -> ptr:

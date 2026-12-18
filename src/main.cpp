@@ -457,6 +457,12 @@ int main(int argc, char** argv) {
   }
   diags.set_source(source_path, source);  // reset current file for diagnostics
 
+  // SPEC §15.3: local headers, resolved in every mode (`check` reports a
+  // missing one); their contents key the run cache below.
+  std::string header_blob;
+  if (!cstar::resolve_local_headers(program, source_path, header_blob, diags))
+    return 1;
+
   // Cache fast path for `run`. The key covers the entry source and every
   // imported module's source, so editing a dependency invalidates the cached
   // binary. A program without imports hashes exactly as before.
@@ -468,6 +474,10 @@ int main(int argc, char** argv) {
       if (!linked.dependency_blob.empty()) {
         key_material.push_back('\0');
         key_material += linked.dependency_blob;
+      }
+      if (!header_blob.empty()) {  // only with local headers: keys unchanged
+        key_material.push_back('\0');
+        key_material += header_blob;
       }
       std::string key = compute_cache_key(key_material);
       if (!key.empty() && ensure_dir(cdir)) {

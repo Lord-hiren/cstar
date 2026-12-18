@@ -1,0 +1,9 @@
+// fixture for cfn_local_header: a module with its own local header, resolved from lib/
+cinclude "hdr/cfn_mod_hdr.h"
+cinclude "cfn_hdr.h"
+
+cfunc greeting() -> text:
+    return MOD_GREETING;
+
+cfunc scaled(x: int) -> int:
+    return hdr_scale(x) + 1;

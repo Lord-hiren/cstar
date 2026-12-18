@@ -1,0 +1,15 @@
+// cfunc: braces inside C strings, character literals and comments are not counted by the brace check (SPEC §15.3)
+cfunc braces(n: int) -> text:
+    /* a } in a block comment, and { another */
+    // a line comment with } and }}
+    static char out[64];
+    const char* s = "}}{\"}";
+    char open = '{', close = '}', quote = '\'';
+    if (n > 0) {
+        out[0] = open; out[1] = close; out[2] = quote;
+        strcpy(out + 3, s);
+    } else { out[0] = 0; }
+    return out;
+
+print(braces(1))
+print(braces(0) == "")

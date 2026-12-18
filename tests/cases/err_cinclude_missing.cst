@@ -1,0 +1,4 @@
+// cinclude "file.h": a local header that does not exist is a compile error at the cinclude (SPEC §15.3, §15.8)
+cinclude "<stdio.h>"
+cinclude "no_such_header.h"
+print("not reached")

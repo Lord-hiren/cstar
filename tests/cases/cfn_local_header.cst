@@ -1,0 +1,17 @@
+// cinclude "file.h": local headers resolve from the naming .cst file's folder, once each, with nested includes (SPEC §15.3)
+cinclude "lib/cfn_hdr.h"
+cinclude "<stdio.h>"
+cinclude "lib/cfn_hdr.h"
+import lib.cfn_hdr_mod as m
+
+cfunc scale(x: int) -> int:
+    return hdr_scale(x);
+
+cfunc fmt(x: int) -> text:
+    static char out[64];
+    snprintf(out, sizeof out, "[%lld]", (long long)hdr_scale(x));
+    return out;
+
+print(scale(14), fmt(5))
+print(m.greeting())
+print(m.scaled(10))

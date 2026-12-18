@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -1118,6 +1119,86 @@ bool link_imports(Program& program, const std::string& entry_path, bool strict,
   if (!linker.run(program)) return false;
   // Keep unlocated diagnostics on the entry file after parsing dependencies.
   return !diags.has_error();
+}
+
+// ---- SPEC §15.3: local headers -------------------------------------------
+namespace {
+
+// Hashes `path` (canonical) and, recursively, the local headers it names in
+// `#include "…"` lines that exist relative to its folder. Missing nested
+// targets are left to clang, which reports them.
+void hash_local_header(const std::string& path, std::set<std::string>& seen,
+                       std::string& blob) {
+  if (!seen.insert(path).second) return;
+  std::string contents;
+  if (!read_source(path, contents)) return;
+  blob += "H";
+  blob.push_back('\0');
+  blob += path;
+  blob.push_back('\0');
+  blob += contents;
+  blob.push_back('\0');
+  const std::string dir = path_dirname(path);
+  std::size_t pos = 0;
+  while (pos < contents.size()) {
+    std::size_t eol = contents.find('\n', pos);
+    if (eol == std::string::npos) eol = contents.size();
+    std::size_t k = pos;
+    auto blanks = [&]() {
+      while (k < eol && (contents[k] == ' ' || contents[k] == '\t')) ++k;
+    };
+    blanks();
+    if (k < eol && contents[k] == '#') {
+      ++k;
+      blanks();
+      if (contents.compare(k, 7, "include") == 0) {
+        k += 7;
+        blanks();
+        if (k < eol && contents[k] == '"') {
+          std::size_t close = contents.find('"', k + 1);
+          if (close != std::string::npos && close < eol && close > k + 1) {
+            std::string name = contents.substr(k + 1, close - k - 1);
+            std::string target =
+                path_is_absolute(name) ? name : path_join(dir, name);
+            if (platform::is_regular_file(target)) {
+              std::string canon = canonical_path(target);
+              if (!canon.empty()) hash_local_header(canon, seen, blob);
+            }
+          }
+        }
+      }
+    }
+    pos = eol + 1;
+  }
+}
+
+}  // namespace
+
+bool resolve_local_headers(Program& program, const std::string& entry_path,
+                           std::string& key_blob, Diagnostics& diags) {
+  bool ok = true;
+  std::set<std::string> seen;
+  for (TopLevel& item : program.items) {
+    if (item.kind != TopKind::CInclude || item.cinclude->system) continue;
+    CIncludeDecl& d = *item.cinclude;
+    const std::string& file = d.loc.file.empty() ? entry_path : d.loc.file;
+    std::string candidate = path_is_absolute(d.header)
+                                ? d.header
+                                : path_join(path_dirname(file), d.header);
+    std::string canon;
+    if (!d.header.empty() && platform::is_regular_file(candidate) &&
+        platform::is_readable(candidate))
+      canon = canonical_path(candidate);
+    // A path C cannot spell in `#include "…"` counts as not found.
+    if (canon.empty() || canon.find_first_of("\"\n\r") != std::string::npos) {
+      diags.error(d.loc, "cannot find header '" + d.header + "'");
+      ok = false;
+      continue;
+    }
+    d.resolved = canon;
+    hash_local_header(canon, seen, key_blob);
+  }
+  return ok;
 }
 
 }  // namespace cstar

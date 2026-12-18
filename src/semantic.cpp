@@ -142,11 +142,6 @@ class Checker {
     for (TopLevel& item : prog_.items) {
       if (item.kind == TopKind::Func) {
         register_global_function(item.func.get());
-      } else if (item.kind == TopKind::CInclude) {
-        // SPEC §15.3: local headers (`cinclude "file.h"`) arrive with 12-02.
-        if (!item.cinclude->system)
-          error(item.cinclude->loc, "local header '" + item.cinclude->header +
-                                        "' is not supported yet");
       } else if (item.kind == TopKind::Stmt) {
         discover_stmt_functions(item.stmt);
       } else if (item.kind == TopKind::Main) {
@@ -303,6 +298,64 @@ class Checker {
     }
     if (cf.body.find_first_not_of(" \t\r\n") == std::string::npos)
       error(f.loc, "cfunc '" + fname + "' has an empty C body");
+    else
+      check_c_braces(f, fname);
+  }
+
+  // SPEC §15.8: `{` and `}` must balance in a C body, counted outside C
+  // string and character literals and comments. An extra `}` is reported at
+  // its own line, a missing one at the cfunc; either would otherwise make
+  // clang report errors in the generated code instead of the .cst file.
+  void check_c_braces(const FuncDecl& f, const std::string& fname) {
+    const CFuncInfo& cf = *f.cfunc;
+    const std::string& b = cf.body;
+    const std::string msg = "cfunc '" + fname + "' has unbalanced braces in its C body";
+    long depth = 0;
+    int line = cf.body_line, col = 1;
+    size_t i = 0;
+    auto advance = [&]() {
+      if (b[i] == '\n') {
+        ++line;
+        col = 1;
+      } else {
+        ++col;
+      }
+      ++i;
+    };
+    while (i < b.size()) {
+      char c = b[i];
+      if (c == '/' && i + 1 < b.size() && b[i + 1] == '/') {
+        while (i < b.size() && b[i] != '\n') advance();
+      } else if (c == '/' && i + 1 < b.size() && b[i + 1] == '*') {
+        advance();
+        advance();
+        while (i < b.size() && !(b[i] == '*' && i + 1 < b.size() && b[i + 1] == '/'))
+          advance();
+        if (i < b.size()) {
+          advance();
+          advance();
+        }
+      } else if (c == '"' || c == '\'') {
+        advance();
+        while (i < b.size() && b[i] != c && b[i] != '\n') {
+          if (b[i] == '\\' && i + 1 < b.size()) advance();
+          advance();
+        }
+        if (i < b.size() && b[i] == c) advance();
+      } else {
+        if (c == '{') {
+          ++depth;
+        } else if (c == '}' && --depth < 0) {
+          SourceLoc at = f.loc;
+          at.line = line;
+          at.col = col;
+          error(at, msg);
+          return;
+        }
+        advance();
+      }
+    }
+    if (depth > 0) error(f.loc, msg);
   }
 
   void check_function_params(FuncDecl* f) {

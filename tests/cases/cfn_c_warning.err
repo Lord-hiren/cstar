@@ -1,0 +1,4 @@
+cfn_c_warning.cst:3:
+shift count
+cfn_c_warning.cst:7:
+does not return a value

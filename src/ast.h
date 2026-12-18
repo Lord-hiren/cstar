@@ -338,6 +338,8 @@ struct CIncludeDecl {
   std::string header;  // as written between the quotes
   bool system = false; // `<...>`
   SourceLoc loc;
+  // A local header's absolute path, set by resolve_local_headers (12-02).
+  std::string resolved;
 };
 
 enum class TopKind { Stmt, Func, Main, Import, CInclude };

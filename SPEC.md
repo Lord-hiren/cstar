@@ -3010,11 +3010,10 @@ files themselves are never needed to run the compiled executable.
 > [docs/design/interop-notes.md](docs/design/interop-notes.md); prototypes of each mechanism are
 > in `tests/spikes/interop/`.
 >
-> **During 0.5 development** the section is implemented in steps. Until their step lands, the C
-> types `ptr` (plan 13-01) and `buffer` (14-01) are rejected with `C type '<t>' is not supported
-> yet`, and a local header with `local header '<file>' is not supported yet` (12-02). These
-> messages are temporary: they are removed by the step that implements the feature, and are not
-> part of the 0.5 release.
+> **During 0.5 development** the section is implemented in steps. C functions and `cinclude`
+> (§15.3) are complete. Until their step lands, the C types `ptr` (plan 13-01) and `buffer` (14-01)
+> are rejected with `C type '<t>' is not supported yet`. This message is temporary: it is removed
+> by the step that implements the type, and is not part of the 0.5 release.
 
 Native interop lets a cstar program do four things:
 - **C functions** (§15.3): run C code written in a function body, with typed parameters;
@@ -3130,16 +3129,19 @@ print(greet("cstar"))              # hello, cstar
   part of a valid sequence becomes U+FFFD, so the exception raised is always the one asked for.
 - **`cinclude "<header>"`** at the top level adds `#include <header>`. `cinclude "file.h"` adds a
   local header, resolved from the folder of the `.cst` file that names it. Its contents are part of
-  the run-cache key, like an imported module (§14.7). Includes from every module are emitted once
-  each, before any C body, in first-seen order. `<stdint.h>`, `<stddef.h>`, `<stdbool.h>` and
-  `<string.h>` are always included.
+  the run-cache key, like an imported module (§14.7), and so are the contents of every local header
+  it reaches through `#include "…"` lines (followed recursively; `<…>` includes are not). Includes
+  from every module are emitted once each, before any C body, in first-seen order. `<stdint.h>`,
+  `<stddef.h>`, `<stdbool.h>` and `<string.h>` are always included.
 - **What a body may call:** the C library, the math library and the OS API the program already
   links against (`kernel32` on Windows). There is no `-l` option in 0.5: to call another library,
   use `extern` (§15.4).
 - **Errors in C.** clang compiles the body with `#line` markers, so its diagnostics name the `.cst`
   file and line. A C error fails `run`/`build` with exit code 1. Warnings in a C body are shown and
-  do not fail the build. `cstar check` does not run clang, so it checks the declaration but not the
-  C code.
+  do not fail the build. Before that, cstar checks that the braces `{` `}` of each body balance,
+  counted outside C string and character literals and comments; an unbalanced body is a cstar
+  compile error. `cstar check` does not run clang, so it checks the declaration and the braces but
+  not the C code.
 
 ### 15.4 extern declarations and libraries (normative)
 
@@ -3308,6 +3310,7 @@ The full reasoning is in [docs/internals/runtime.md](docs/internals/runtime.md#n
 | `None` as a parameter type | `'None' cannot be a C parameter type` |
 | C keyword as a parameter name | `'<p>' is a C keyword and cannot name a parameter` |
 | empty C body | `cfunc '<f>' has an empty C body` |
+| unbalanced `{` `}` in a C body | `cfunc '<f>' has unbalanced braces in its C body` |
 | empty `extern` block | `extern block needs at least one declaration` |
 | not at the top level | `'cfunc' is only allowed at the top level` / `'extern' is only allowed at the top level` / `'cinclude' is only allowed at the top level` |
 | local header missing | `cannot find header '<file>'` |

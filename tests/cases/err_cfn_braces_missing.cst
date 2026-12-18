@@ -1,0 +1,7 @@
+// cfunc: a missing } in a C body is a cstar compile error at the cfunc (SPEC §15.3, §15.8)
+print("never")
+cfunc g(a: int) -> int:
+    while (a > 0) {
+        a--;
+    return a;
+print(g(3))

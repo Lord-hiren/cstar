@@ -44,4 +44,14 @@ struct LinkResult {
 bool link_imports(Program& program, const std::string& entry_path,
                   bool strict, LinkResult& result, Diagnostics& diags);
 
+// SPEC §15.3: resolves every `cinclude "file.h"` (after link_imports, so
+// module items are included) from the folder of the .cst file that names
+// it, sets CIncludeDecl::resolved, and appends run-cache key material for
+// each local header and for every local header those include through
+// `#include "…"` lines, recursively: "H\0" path "\0" contents "\0", in
+// first-seen order. `key_blob` stays empty for a program without local
+// headers. Returns false after reporting `cannot find header '<file>'`.
+bool resolve_local_headers(Program& program, const std::string& entry_path,
+                           std::string& key_blob, Diagnostics& diags);
+
 }  // namespace cstar

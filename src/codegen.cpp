@@ -10574,12 +10574,25 @@ std::string cfunc_body_name(const FuncDecl& f) {
 // marker so clang names the .cst file and line. A program with neither
 // emits nothing here, so its gen.c is unchanged.
 void Emitter::emit_native_prelude() {
+  // One first-seen order for system headers (deduplicated by name) and
+  // local headers (by resolved path; on Windows written with '/').
   std::vector<std::string> headers;
-  for (const TopLevel& t : prog_.items)
-    if (t.kind == TopKind::CInclude && t.cinclude->system &&
-        std::find(headers.begin(), headers.end(), t.cinclude->header) ==
-            headers.end())
-      headers.push_back(t.cinclude->header);
+  for (const TopLevel& t : prog_.items) {
+    if (t.kind != TopKind::CInclude) continue;
+    std::string h = t.cinclude->header;
+    if (!t.cinclude->system) {
+      if (t.cinclude->resolved.empty())
+        fail("cinclude '" + t.cinclude->header + "': unresolved local header");
+      h = t.cinclude->resolved;
+#ifdef _WIN32
+      for (char& c : h)
+        if (c == '\\') c = '/';
+#endif
+      h = "\"" + h + "\"";
+    }
+    if (std::find(headers.begin(), headers.end(), h) == headers.end())
+      headers.push_back(h);
+  }
   std::vector<const FuncDecl*> cfuncs;
   for (const FuncDecl* f : all_functions())
     if (f->cfunc) cfuncs.push_back(f);
@@ -10619,12 +10632,19 @@ void Emitter::emit_native_prelude() {
     line("#line " + std::to_string(cf.body_line) + " \"" + c_escape(file) + "\"");
     out_ += cf.body;
     if (!cf.body.empty() && cf.body.back() != '\n') out_ += '\n';
+    // The closing brace counts as the body's last line, so a diagnostic
+    // about the function's end (-Wreturn-type) names the .cst file too.
+    int last = cf.body_line;
+    for (char c : cf.body)
+      if (c == '\n') ++last;
+    if (!cf.body.empty() && cf.body.back() == '\n') --last;
+    line("#line " + std::to_string(last) + " \"" + c_escape(file) + "\"");
+    line("}");
     // Back to gen.c's own numbering for everything generated after it.
     size_t n = 1;
     for (char c : out_)
       if (c == '\n') ++n;
     line("#line " + std::to_string(n + 1) + " \"gen.c\"");
-    line("}");
     line("");
   }
 }

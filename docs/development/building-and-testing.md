@@ -371,7 +371,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **392 checks = 377 program cases + 15 extra checks**. A full run
+Current size: **443 checks = 426 program cases + 17 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -391,7 +391,7 @@ case, with stdin taken from `<name>.in` if present, else `/dev/null` (so
 Because `.err` matching is by substring, **quoted error messages in the SPEC are
 normative**: change the wording and cases fail.
 
-Fifteen extra CLI-level checks follow the cases:
+Seventeen extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -410,6 +410,8 @@ Fifteen extra CLI-level checks follow the cases:
 | `cacheless_cleanup` | a `run` that cannot cache (an unusable cache dir) gives a cached run's output and exit code and leaves `$TMPDIR` empty (known issue #8) |
 | `sha256_builtin` | the built-in SHA-256 (`src/sha256.cpp`) passes the FIPS 180-4 vectors and matches `sha256sum` on random buffers of every length 0–300 and around 64 KiB and 1 MiB |
 | `http_local` | the HTTP builtins against a local echo server (`tests/http/echo_server.py`, needs `python3`). It covers headers, POST bodies, a `None` body, a 404, an unfollowed redirect, a UTF-8 body, a 300 KB body and a closed port. The output must equal `tests/http/expected.out`, the same file the Windows run is held to. Data is piped into stdin, which a `None` body must never send |
+| `argenv` | `args()` and `env()` see real arguments and environment variables through both `run` and `build` |
+| `header_cache` | local C headers key the run cache (SPEC §15.3): editing a header reached through a nested `#include "…"`, then the header the program names, recompiles and changes the output each time; an unchanged rerun is served from the cache |
 
 ### Isolation
 

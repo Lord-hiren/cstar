@@ -1,0 +1,8 @@
+// cfunc: an extra } in a C body is a cstar compile error at its line, not a clang error in gen.c (SPEC §15.3, §15.8)
+cfunc f(a: int) -> int:
+    if (a) {
+        return 1;
+    }
+    }
+    return 0;
+print(f(1))
