@@ -16,23 +16,23 @@ See: .paul/PROJECT.md (updated 2026-12-18 — after Phase 12)
 ## Current Position
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
-Phase: 13 of 14 — 3rd of 4 in v0.5 (FFI: `extern` blocks, the `ptr` type) — Planning
-Plan: 13-01 applied (3 tasks, commits 88732af, 6095a8b, 1b8286f); 13-02 Windows parity follows
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-18 — Applied 13-01. Gates: make + make windows warning-free; runtime llvm-mingw cross-compile clean; make test 467/467 (447 cases + 20 CLI); A/B vs /root/p1301/cstar-base over the 426 earlier cases: only err_cfn_not_yet differs (changed on purpose in task 1); source_path_cache fails on the 12-02 driver and extern_cache fails without the libs: key (both confirmed); gen.c for ext_types/ptr_value: wrapper order check→bind→copy→call→result→unprotect, no warning under the driver's flags (-Wall -Wextra shows a pre-existing unused cs_nl_i/cs_nl_ok_i in the native-int lane, the 12-02 driver emits it too); smoke 1473/1473; check_docs 367 links, 62 samples; build == run for all 10 new run cases; 10 M cos calls: extern 0.37 s, cfunc 0.36–0.37 s
+Phase: 13 of 14 — 3rd of 4 in v0.5 (FFI: `extern` blocks, the `ptr` type) — In Progress
+Plan: 13-01 complete (unified); 13-02 Windows parity next
+Status: Ready for next PLAN
+Last activity: 2026-12-18 — Unified 13-01 (.paul/phases/13-ffi-extern/13-01-SUMMARY.md: all six ACs pass; gates and numbers recorded there). At UNIFY two internals-doc sentences were corrected (a `ptr` lives in `as.ptr`; extern slots follow the alias and module mangling)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (6 of 6 phases; 15 plans done; publish pending)
 - v0.5 Native Interop: [█████░░░░░] 50% (2 of 4 phases)
-- Phase 13: [█████░░░░░] 50% (13-01 applied; 13-02 next)
+- Phase 13: [█████░░░░░] 50% (13-01 ✓; 13-02 next)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [Plan 13-01 applied, ready for UNIFY]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN (13-02)]
 ```
 
 ## Accumulated Context
@@ -57,6 +57,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | 2026-11-13 (04-01 checkpoint): publish — fast-forward `main` to the release commit, push `main` + tag `v0.3.0`, check CI; you create the GitHub Release page (no `gh` here) | Phase 4 | `main` on GitHub becomes cstar 0.3.0 |
 | 2026-11-17 (05-02 checkpoint): Windows toolchain = llvm-mingw (clang + lld + MinGW-w64 UCRT), cross-building cstar.exe from WSL; first candidate for the Phase 7 bundled compiler | Phase 5 | One clang everywhere; MSVC and zig not used |
 | 2026-11-17 (05-01): the driver's OS access goes through `src/platform.h` (POSIX: `platform_posix.cpp`); `run_program` returns an exit code where the process can't be replaced; the run-cache key uses a built-in SHA-256 (no `sha256sum`) | Phase 5 | Windows = one more implementation file; one install requirement fewer |
+| 2026-12-18 (13-01 unify): 13-01 complete. Externs call through typed slots `cs_xp_<cstar name>` (alias, module mangling) bound by C symbol between the argument checks and the text copies; `cs_extern_sym(lib, c_name, line)` (no cstar-name argument: no OSError names it); the names-tried list is a protected GC text; ptr is the immediate CS_PTR in `as.ptr`, never traced; the run-cache key gained `path:` (always) and `libs:` (when present), so every cached program rebuilt once; the harness builds tests/ffi/cstest.c first (run `bash tests/ffi/build.sh` before an ext case alone); 10 M `cos` calls: extern = cfunc | Phase 13 | 13-02 adds the Windows side; ext_errors must become OS-neutral there |
 | 2026-12-18 (13-01 planning, your answers): Phase 13 = two plans as ROADMAP (13-01 Linux end to end, the Windows loader written but only cross-compiled; 13-02 Windows parity: test DLL, Windows harness, CI); an OS suffix filters library paths too (`lib/x.so` Linux only, `lib/x.dll` Windows only; SPEC §15.4 sentence); fix the reproduced run-cache bug in 13-01 (the key covers the entry path as given — it is printed in runtime errors — plus resolved relative library paths; every entry rebuilt once). Planned: externs are FuncDecls with an extern-marked CFuncInfo; arguments checked before the library loads; `p.address` = signed bit pattern (`(void*)-1` → -1); test .so built by the harness into git-ignored tests/cases/lib/ffi/ | Phase 13 | 13-01 executable now; Windows suite red on ext cases until 13-02 |
 | 2026-12-18 (12-02 unify): Phase 12 complete. Long text copies are protected GC blocks (the handler's protect-depth restore frees them on `cstar_raise`; gc_cfn_text: 200 000 raises, RSS flat); local-header key material only when present (419 keys unchanged); C-body warnings name `.cst` lines and are the program's, a warning in gen.c is a generator bug (CLAUDE.md + code-generation.md); warnings are not replayed on a run-cache hit | Phase 12 | Phase 13 reuses the text/bytes helpers, protected copies, `cs_native_line` and `cstar_raise` |
 | 2026-12-16 (12-02 planning, your answers): a brace-balance check in C bodies with the new message `cfunc '<f>' has unbalanced braces in its C body` (SPEC §15.8 first); the run-cache key follows `#include "…"` in local headers recursively. Planned: long text copies are protected GC blocks (no malloc, no scratch list: the handler's protect-depth restore frees them on a `cstar_raise`); `cstar_raise` NULL/unknown class → RuntimeError, NULL message → empty, invalid UTF-8 → U+FFFD; `<p>_len` clash = `duplicate parameter`; the closing `}` gets a `.cst` `#line` | Phase 12 | 12-02 finishes §15.3; only ptr/buffer stay interim |
@@ -103,7 +104,8 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; "freely code in app" meaning (memory-access scope settled in SPEC §15, 2026-12-16) | Init | S | v0.8 / v0.4 planning |
-| Run the cfn_* cases on Windows (`make test-windows` or CI on a pushed branch), incl. 12-02's text/bytes/raise/local-header cases; `make windows` is warning-free | 12-01, 12-02 | S | Windows PC or 13-02 CI |
+| Run the cfn_* and ext_* cases on Windows (`make test-windows` or CI on a pushed branch); `make windows` is warning-free. ext_errors is Linux-only as written (`.out` lines 1–2 list the `.so` names tried; the relative-path check expects `(tried /`): make it OS-neutral or give Windows its own expectation | 12-01, 12-02, 13-01 | S | 13-02 |
+| The native-int lane can emit `cs_nl_<v>`/`cs_nl_ok_<v>` that are set but never read (`-Wunused-but-set-variable` under `-Wall -Wextra`, e.g. `for i in range(n)` whose body never reads `i`); the 12-02 driver emits the same; the driver doesn't pass `-Wall`, so no user sees it | 13-01 | S | Any codegen plan |
 | quick-reference.md §20 "Not available yet" is stale (says Linux-only, no args/env) | 12-01 | S | Any docs pass |
 | Run the Windows interop prototypes (`tests/spikes/interop/`, built warning-free only) and check the expected OS differences | 11-01 | S | 13-02 (CI on Windows) or the Windows PC |
 | Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01; the setup refuses install folders over 150 characters since 07-02, the SDK's longest path being 80.) | 05-02 | S | Phase 10 |
@@ -129,8 +131,8 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-13-ffi-extern (from phase-12-c-functions 0a60ef3; local only); 13-01 plan committed there
+Last commit: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Branch: phase-13-ffi-extern (from phase-12-c-functions 0a60ef3; local only); 13-01 complete there. Don't push it before 13-02 (the Windows job would fail the ext cases)
 phase-12-c-functions: Phase 12 complete at 0a60ef3 (12-01 + 12-02; local only)
 phase-11-interop-design: Phase 11 complete at db1afb9 (local only)
 phase-10-v04-release: Phase 10 complete at 22319e2; tag v0.4.0 → 2c5a001 (both local only)
@@ -147,9 +149,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: Plan 13-01 applied (all gates green)
-Next action: /paul:unify .paul/phases/13-ffi-extern/13-01-PLAN.md (writes 13-01-SUMMARY.md), then plan 13-02; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
-Resume file: .paul/phases/13-ffi-extern/13-01-PLAN.md
+Stopped at: Plan 13-01 unified (loop closed)
+Next action: /paul:plan for 13-02 (Windows parity: test DLL, the Windows harness, CI, OS-neutral ext_errors); separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Resume file: .paul/phases/13-ffi-extern/13-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*

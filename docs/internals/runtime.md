@@ -39,7 +39,8 @@ typedef struct cs_value {
   union { int64_t i; double d; bool b;
           struct { const char* p; size_t len; } s;     /* text and bytes */
           struct { int64_t start, stop, step; } r;     /* lazy range */
-          struct cs_obj* o; } as;                      /* heap objects */
+          struct cs_obj* o;                            /* heap objects */
+          void* ptr; } as;                             /* ptr (SPEC §15.2) */
 } cs_value;
 ```
 
@@ -52,7 +53,7 @@ NUL), `CS_BYTES`, `CS_RANGE`, then the heap tags `CS_LIST`, `CS_MAP`, `CS_SET`,
 immediate `CS_PTR`, and the internal sentinel `CS_MISSING`.
 
 * `CS_PTR` (`ptr`, SPEC §15.2) keeps an address that native code returned in
-  `as.i`. It is an immediate, not a heap object: the collector never traces
+  `as.ptr`. It is an immediate, not a heap object: the collector never traces
   it and it keeps nothing alive. `NULL` never becomes a `CS_PTR` (it converts
   to `None`). `==`, `is`, `hash` and `id()` use the address; `.address` reads
   it as a signed `int`. `cs_carg_ptr` / `cs_cret_ptr` convert at the native
@@ -244,8 +245,8 @@ Further rules:
   (its first string for messages, the file names to try on this OS, and a handle that starts
   `NULL`). `cs_extern_sym(lib, c_name, line)` opens the library on its first use, trying each
   name in order, then resolves the symbol. A failure raises the SPEC §15.8 `OSError` (the list of
-  names tried is a protected GC text while the message is built) and changes nothing, so the next
-  call retries. The OS half is `cs_os_lib_open` / `cs_os_lib_sym`: `dlopen(RTLD_NOW |
+  names tried is a protected GC text while the message is built). A library that did load stays
+  loaded, and the declaration's slot stays `NULL`, so the next call retries the load or the lookup. The OS half is `cs_os_lib_open` / `cs_os_lib_sym`: `dlopen(RTLD_NOW |
   RTLD_LOCAL)` and `dlsym` in `cstar_rt.c`, `LoadLibraryExW` and `GetProcAddress` in
   `cstar_rt_win.c`. No OS error text (`dlerror`, `GetLastError`) reaches a message.
 

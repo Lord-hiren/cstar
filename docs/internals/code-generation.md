@@ -232,9 +232,13 @@ paths from the declaring file's folder; those resolved paths are part of the
 run-cache key. The native prelude then gets, for each library that a
 surviving declaration uses:
 
-1. a names array `cs_xn<N>` (none when every string was skipped on this OS)
-   and `static cs_extlib cs_xl<N> = {"<first string>", cs_xn<N>, <count>, NULL};`;
-2. per declaration, a typed slot `static <rt> (*cs_xp_<name>)(<types>);`.
+1. a names array `cs_xn<N>` and
+   `static cs_extlib cs_xl<N> = {"<first string>", cs_xn<N>, <count>, NULL};`
+   (`NULL` and a count of `0u`, with no array, when every string was skipped
+   on this OS);
+2. per declaration, a typed slot `static <rt> (*cs_xp_<name>)(<types>);`,
+   named after the declaration's generated function (`cs_fn_<name>`), so
+   `<name>` is the cstar name, the alias when given, mangled in a module.
    `bytes` maps to `const void*`, `text` to `const char*`, `ptr` to `void*`
    and every other type to its C type; no parameters is `(void)`.
 
