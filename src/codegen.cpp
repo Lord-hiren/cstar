@@ -10595,7 +10595,7 @@ void Emitter::emit_native_prelude() {
   }
   std::vector<const FuncDecl*> cfuncs;
   for (const FuncDecl* f : all_functions())
-    if (f->cfunc) cfuncs.push_back(f);
+    if (f->cfunc && !f->cfunc->is_extern) cfuncs.push_back(f);
   if (headers.empty() && cfuncs.empty()) return;
 
   line("#include <stdint.h>");
@@ -10656,6 +10656,8 @@ void Emitter::emit_native_prelude() {
 // arguments stay rooted in the caller's bound vector (§15.7 rule 2).
 void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
   const CFuncInfo& cf = *f.cfunc;
+  if (cf.is_extern)
+    fail("extern '" + f.name + "': code generation is not implemented yet");
   const std::string fn = "\"" + c_escape(display_ident(f.name)) + "\"";
   line("static cs_value " + f.c_name + "(cs_value* bound, cs_cell** env) {");
   line("  (void)env;");
@@ -10708,6 +10710,9 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
         line("  size_t cs_l" + std::to_string(i) + ";");
         conv = "cs_carg_bytes(" + arg + ", &cs_l" + std::to_string(i) + ", " + tail;
         break;
+      case CTypeKind::Ptr:  // SPEC §15.2: a ptr's address, None → NULL
+        conv = "cs_carg_ptr(" + arg + ", " + tail;
+        break;
       default:
         fail("cfunc '" + f.name + "': C type '" + cf.ctypes[i] +
              "' has no conversion yet");
@@ -10755,6 +10760,9 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
       break;
     case CTypeKind::Text:
       res = "cs_cret_text(" + call + ", " + fn + ", cs_ln)";
+      break;
+    case CTypeKind::Ptr:  // SPEC §15.2: NULL → None
+      res = "cs_cret_ptr(" + call + ")";
       break;
     default:
       fail("cfunc '" + f.name + "': C result type '" + cf.result +

@@ -130,6 +130,9 @@ class Parser {
         tl.kind = TopKind::Func;
         if (!parse_cfunc(tl.func)) return false;
         prog_.items.push_back(std::move(tl));
+      } else if (at_extern()) {
+        // SPEC §15.4: one TopLevel function item per declaration.
+        if (!parse_extern_block()) return false;
       } else if (at(TokKind::KwMain)) {
         TopLevel tl;
         tl.kind = TopKind::Main;
@@ -268,7 +271,7 @@ class Parser {
     return fail(cur(), "unexpected token '" + token_display(cur()) + "'");
   }
 
-  // ---- native interop declarations (SPEC §4.5, §15.3) -------------------
+  // ---- native interop declarations (SPEC §4.5, §15.3, §15.4) -------------
   // The words are not reserved: each is a declaration only in its shape.
   bool at_cfunc() const {
     return at(TokKind::Ident) && cur().text == "cfunc" &&
@@ -278,6 +281,10 @@ class Parser {
     return at(TokKind::Ident) && cur().text == "cinclude" &&
            peek(1).kind == TokKind::String &&
            (peek(2).kind == TokKind::Newline || peek(2).kind == TokKind::Eof);
+  }
+  bool at_extern() const {
+    return at(TokKind::Ident) && cur().text == "extern" &&
+           peek(1).kind == TokKind::String;
   }
 
   // cinclude_decl := "cinclude" STRING NL
@@ -303,18 +310,12 @@ class Parser {
     return true;
   }
 
-  // cfunc_decl := "cfunc" IDENT "(" [ cparam { "," cparam } ] ")"
-  //               [ "->" ctype ] ":" NL C_BODY        cparam := IDENT ":" ctype
-  bool parse_cfunc(std::unique_ptr<FuncDecl>& out) {
-    advance();  // cfunc
-    auto fn = std::make_unique<FuncDecl>();
-    fn->name = cur().text;
-    fn->loc = cur().loc;
-    fn->cfunc = std::make_unique<CFuncInfo>();
-    CFuncInfo& cf = *fn->cfunc;
-    const std::string shown = "'" + fn->name + "'";
-    advance();  // NAME
-    advance();  // (
+  // The typed parameter list of a C function or an extern declaration, from
+  // just after its '(' through the ')', then an optional `-> ctype`
+  // (SPEC §15.3 rules, shared by §15.4). `shown` is the quoted cstar name
+  // that the messages use.
+  bool parse_cparams_and_result(FuncDecl& fn, CFuncInfo& cf,
+                                const std::string& shown) {
     const std::string only_typed =
         shown + ": C functions take only typed positional parameters";
     if (!at(TokKind::RParen)) {
@@ -334,8 +335,8 @@ class Parser {
         SourceLoc tloc;
         if (!parse_ctype(t, tloc)) return false;
         if (at(TokKind::Assign)) return fail(cur(), only_typed);
-        fn->params.push_back(pname.text);
-        fn->defaults.push_back(nullptr);
+        fn.params.push_back(pname.text);
+        fn.defaults.push_back(nullptr);
         cf.ctypes.push_back(t);
         cf.ctype_locs.push_back(tloc);
         if (at(TokKind::Comma)) {
@@ -352,6 +353,99 @@ class Parser {
       cf.has_result = true;
       if (!parse_ctype(cf.result, cf.result_loc)) return false;
     }
+    return true;
+  }
+
+  // extern_decl  := "extern" STRING { "," STRING } ":" NL
+  //                 INDENT extern_proto { extern_proto } DEDENT
+  // Each declaration becomes its own TopLevel function item; they share one
+  // ExternLib record (SPEC §15.4).
+  bool parse_extern_block() {
+    const Token& kw = cur();
+    auto lib = std::make_shared<ExternLib>();
+    lib->loc = kw.loc;
+    advance();  // extern
+    while (true) {
+      if (!at(TokKind::String)) return fail(cur(), "expected a library name");
+      lib->strings.push_back(cur().sval);
+      advance();
+      if (!at(TokKind::Comma)) break;
+      advance();  // ,
+    }
+    if (!expect(TokKind::Colon, "expected ':'")) return false;
+    if (!expect(TokKind::Newline)) return false;
+    if (!at(TokKind::Indent))
+      return fail(kw, "extern block needs at least one declaration");
+    advance();  // INDENT
+    while (!at(TokKind::Dedent) && !at(TokKind::Eof)) {
+      if (at(TokKind::Newline)) {
+        advance();
+        continue;
+      }
+      TopLevel tl;
+      tl.kind = TopKind::Func;
+      if (!parse_extern_proto(lib, tl.func)) return false;
+      prog_.items.push_back(std::move(tl));
+    }
+    if (at(TokKind::Dedent)) advance();
+    return true;
+  }
+
+  // extern_proto := IDENT "(" [ cparam { "," cparam } ] ")" [ "->" ctype ]
+  //                 [ "as" IDENT ] NL
+  bool parse_extern_proto(const std::shared_ptr<ExternLib>& lib,
+                          std::unique_ptr<FuncDecl>& out) {
+    if (!at(TokKind::Ident)) return fail(cur(), "expected a declaration");
+    auto fn = std::make_unique<FuncDecl>();
+    fn->name = cur().text;
+    fn->loc = cur().loc;
+    fn->cfunc = std::make_unique<CFuncInfo>();
+    CFuncInfo& cf = *fn->cfunc;
+    cf.is_extern = true;
+    cf.c_symbol = fn->name;
+    cf.lib = lib;
+    // SPEC §15.8: `<f>` is the cstar name, the alias when the line has one,
+    // so look ahead for `as IDENT` before the parameters report anything.
+    std::string cstar_name = fn->name;
+    int depth = 0;
+    for (size_t k = 1;; ++k) {
+      const Token& t = peek(k);
+      if (t.kind == TokKind::Newline || t.kind == TokKind::Eof) break;
+      if (t.kind == TokKind::LParen) ++depth;
+      if (t.kind == TokKind::RParen) --depth;
+      if (depth == 0 && t.kind == TokKind::KwAs &&
+          peek(k + 1).kind == TokKind::Ident) {
+        cstar_name = peek(k + 1).text;
+        break;
+      }
+    }
+    advance();  // NAME
+    if (!expect(TokKind::LParen, "expected '('")) return false;
+    if (!parse_cparams_and_result(*fn, cf, "'" + cstar_name + "'")) return false;
+    if (at(TokKind::KwAs)) {
+      advance();  // as
+      if (!at(TokKind::Ident)) return fail(cur(), "expected identifier");
+      fn->name = cur().text;
+      advance();
+    }
+    if (!expect(TokKind::Newline)) return false;
+    out = std::move(fn);
+    return true;
+  }
+
+  // cfunc_decl := "cfunc" IDENT "(" [ cparam { "," cparam } ] ")"
+  //               [ "->" ctype ] ":" NL C_BODY        cparam := IDENT ":" ctype
+  bool parse_cfunc(std::unique_ptr<FuncDecl>& out) {
+    advance();  // cfunc
+    auto fn = std::make_unique<FuncDecl>();
+    fn->name = cur().text;
+    fn->loc = cur().loc;
+    fn->cfunc = std::make_unique<CFuncInfo>();
+    CFuncInfo& cf = *fn->cfunc;
+    const std::string shown = "'" + fn->name + "'";
+    advance();  // NAME
+    advance();  // (
+    if (!parse_cparams_and_result(*fn, cf, shown)) return false;
     if (!expect(TokKind::Colon, "expected ':'")) return false;
     if (!expect(TokKind::Newline)) return false;
     if (!at(TokKind::RawC)) return fail(cur(), "expected a C body");
@@ -604,6 +698,8 @@ class Parser {
           return fail(tk, "'cfunc' is only allowed at the top level");
         if (at_cinclude())
           return fail(tk, "'cinclude' is only allowed at the top level");
+        if (at_extern())
+          return fail(tk, "'extern' is only allowed at the top level");
         // v0.3 nested function declaration: `name(params):` (detected by the
         // '(' … ')' after the name plus the trailing depth-0 ':'; `name(x)`
         // without the colon is a call expression statement).

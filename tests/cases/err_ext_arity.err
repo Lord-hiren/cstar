@@ -1,0 +1,4 @@
+err_ext_arity.cst:6:7: error: function 'hypot' expects 2 argument(s), got 1
+err_ext_arity.cst:7:7: error: function 'hypot' expects 2 argument(s), got 3
+err_ext_arity.cst:8:7: error: unexpected argument name 'z' in call to 'hypot'
+err_ext_arity.cst:9:7: error: argument 'x' got multiple values in call to 'remainder'

@@ -1,0 +1,1 @@
+err_ext_nested.cst:3:5: error: 'extern' is only allowed at the top level

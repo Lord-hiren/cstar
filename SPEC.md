@@ -621,11 +621,12 @@ function or `main:` the same shapes are the errors of §15.8.
 
 ### 5.1 Runtime tags
 
-Values carry one of eighteen dynamic tags: `unset`, `None`, `int` (64-bit
+Values carry one of nineteen dynamic tags: `unset`, `None`, `int` (64-bit
 signed), `float` (IEEE-754 double), `bool`, `text`, `bytes`, `range`
 (§6.9), the Stage 2B heap types `list`, `map`, `set`, `tuple`,
 `function` (§5.8, §8), the Stage 2C heap types `class`, `instance`
-and `method` (§5.12), and the vector types `fvec` and `ivec` (§5.11.9).
+and `method` (§5.12), the vector types `fvec` and `ivec` (§5.11.9), and
+`ptr`, an address that native code returned (§15.2, 0.5).
 Reassignment always works and may change the tag of a variable.
 
 **Approved 2B change:** the type that Stage 2A called `string` is displayed
@@ -639,7 +640,7 @@ Arithmetic is performed on **evaluated values**; there are **no implicit
 conversions between categories** — notably no int→text and no bool→int.
 These type names are exactly the ones used in error messages: `int`,
 `float`, `bool`, `text`, `bytes`, `range`, `list`, `map`, `set`, `tuple`,
-`function`, `class`, `method`, `fvec`, `ivec`, `None`, `unset` (an
+`function`, `class`, `method`, `fvec`, `ivec`, `ptr`, `None`, `unset` (an
 `instance` reports its
 **class name** as its type — §5.12). The `type()` builtin (§5.11) uses the
 same spellings except that `None` is reported as `none`; `type()` of an
@@ -1057,7 +1058,7 @@ positional binds **stop** (§5.11.5.10).
 | `hasattr(obj, name)` | `bool` — true **iff** `getattr` without a default would not raise (one shared probe) |
 | `hash(obj)` | `int` (§5.3 wrap): the runtime's value hash as `int64`; unhashable (`list`/`map`/`set`, instances) → `TypeError` `unhashable type: '<t>'` |
 | `hex(x)` | `0x…` text, `-0x…` for negatives; same `TypeError` as `bin` |
-| `id(obj)` | `int`: heap objects → their address with bit 63 set (a disambiguating sign fold); immediates (`int`/`float`/`bool`/`None`) → a deterministic value-tagged fold, so `id(1) == id(1)` while `id(True) != id(1)` and `id(1) != id(1.0)`; identical static text literals may share storage and therefore an id |
+| `id(obj)` | `int`: heap objects → their address with bit 63 set (a disambiguating sign fold); immediates (`int`/`float`/`bool`/`None`, and a `ptr` by its address, §15.2) → a deterministic value-tagged fold, so `id(1) == id(1)` while `id(True) != id(1)` and `id(1) != id(1.0)`; identical static text literals may share storage and therefore an id |
 | `isinstance(obj, classinfo)` | `bool` with **exact type matching** (§5.11.5.5); `classinfo` is a bare builtin-type name (rewritten at compile time — `int`, `text`, `type` → the type-name string, …), a type-name string (`"int"`), an exception class or user class, or a tuple of those; a shadowing parameter/local of that name wins over the rewrite |
 | `iter(obj)` | a boxed iterator: `text`/`bytes` by code point, `list`/`tuple`/`set` by element, `map` by key, `range`, `file` by line; `iter(iterator)` is the argument unchanged (Python: `iter(it) is it`); non-iterable → `TypeError` `'<t>' object is not iterable` |
 | `list(iterable?)` | eager `list` copy; no argument → `[]` |
@@ -2999,6 +3000,13 @@ order, the canonical path and full contents of every loaded module (§11.6).
 Editing an imported file therefore re-keys the cached program; the module
 files themselves are never needed to run the compiled executable.
 
+Every `run` cache key also includes the entry file's path exactly as given
+on the command line (`index.cst` when none is given), because the program
+prints that path in its runtime errors (§9.3): the same text run under
+another path is compiled again. When an `extern` block names a library by a
+relative path (§15.4), the resolved path is fixed into the program at compile
+time, so it is part of the key too.
+
 ---
 
 ## 15. Native interop (v0.5)
@@ -3011,9 +3019,10 @@ files themselves are never needed to run the compiled executable.
 > in `tests/spikes/interop/`.
 >
 > **During 0.5 development** the section is implemented in steps. C functions and `cinclude`
-> (§15.3) are complete. Until their step lands, the C types `ptr` (plan 13-01) and `buffer` (14-01)
-> are rejected with `C type '<t>' is not supported yet`. This message is temporary: it is removed
-> by the step that implements the type, and is not part of the 0.5 release.
+> (§15.3) are complete. `extern` declarations (§15.4) and the `ptr` type run on Linux (plan
+> 13-01); Windows follows in 13-02. Until its step lands, the C type `buffer` (14-01) is rejected
+> with `C type '<t>' is not supported yet`. This message is temporary: it is removed by the step
+> that implements the type, and is not part of the 0.5 release.
 
 Native interop lets a cstar program do four things:
 - **C functions** (§15.3): run C code written in a function body, with typed parameters;
@@ -3078,7 +3087,9 @@ A parameter or result of a C function or extern declaration has one of these typ
   - it holds an address and nothing else; it is never `NULL`, because `NULL` converts to `None`;
   - it displays as `<ptr 0x…>`, with the address in lower-case hex (the address differs between
     runs, like object identity);
-  - `p.address` reads the address as an `int`;
+  - `p.address` reads the address as an `int`: the 64-bit pattern read as a signed number, so
+    an address at or above 2⁶³, such as `(void*)-1`, reads as a negative `int` (`-1`) and
+    displays as `<ptr 0xffffffffffffffff>`;
   - `==`, `!=` and `is` compare addresses; a `ptr` is hashable and always truthy;
   - there is no arithmetic and no way to make a `ptr` from an `int` in 0.5 (§15.9);
   - a `ptr` never keeps anything alive (§15.7).
@@ -3173,10 +3184,15 @@ print(cos(0.0), strlen("héllo"), c_abs(-7))   # 1.0 6 7
   | String | Linux | Windows |
   |---|---|---|
   | `"c"`, `"m"` | `libc.so.6`, `libm.so.6` | `ucrtbase.dll` |
-  | has a folder part (`/` or `\`) | the path; if relative, from the folder of the declaring `.cst` file, fixed at compile time | the same |
-  | ends in `.so` or `.so.N…` | the name | skipped |
-  | ends in `.dll` | skipped | the name |
+  | ends in `.so` or `.so.N…` | the string | skipped |
+  | ends in `.dll` (any letter case) | skipped | the string |
+  | has a folder part (`/` or `\`) | the string | the string |
   | bare name `x` | `libx.so`, `x.so` | `x.dll`, `libx.dll` |
+
+  The first row that matches applies, so a suffix decides the OS for a path too: `"lib/x.so"`
+  is tried only on Linux, `"lib/x.dll"` only on Windows, and `"lib/x"` on both. A string with a
+  folder part that is relative is resolved from the folder of the declaring `.cst` file, fixed
+  at compile time; the names tried in an error show the resolved path.
 
   If every string is skipped on the current OS, the block has no file to try. The program still
   compiles, and the first call raises (§15.8). A program can therefore carry a block for each OS
@@ -3190,6 +3206,8 @@ print(cos(0.0), strlen("héllo"), c_abs(-7))   # 1.0 6 7
     library from another folder, name it with its path.
 - **When.** A library is loaded at the first call of any function from its block, and its symbols
   are resolved at each function's first call:
+  - the arguments of a call are checked (§15.2) before its library is loaded or its symbol
+    resolved, so an argument error never depends on whether the library is present;
   - loaded libraries stay loaded until the program exits;
   - a failed load or lookup raises `OSError` at that call (§15.8) and is retried at the next call,
     so `try`/`except` can test whether a library is present;

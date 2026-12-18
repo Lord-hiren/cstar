@@ -1,0 +1,10 @@
+// extern: two declarations, a declaration and a cstar function, and two aliases can clash: duplicate function (SPEC §15.4, §15.8, §9.2)
+extern "c":
+    labs(x: i64) -> i64
+    labs(x: i64) -> i64
+    llabs(x: i64) -> i64 as twice
+    strlen(s: text) -> usize as length
+    strnlen(s: text, n: usize) -> usize as length
+
+twice(x):
+    return x * 2

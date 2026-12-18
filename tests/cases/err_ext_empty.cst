@@ -1,0 +1,3 @@
+// extern: a block without a declaration is a compile error at the extern word (SPEC §15.4, §15.8)
+extern "c":
+print("never runs")

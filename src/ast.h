@@ -251,10 +251,25 @@ struct Stmt {
   std::vector<FuncDecl> class_methods;
 };
 
+// SPEC §15.4: one `extern "lib", …:` block. Every declaration of the block
+// shares this record (codegen emits one library slot per record that a
+// surviving declaration uses).
+struct ExternLib {
+  std::vector<std::string> strings;  // the library strings, as written
+  SourceLoc loc;                     // the `extern` word
+  // The file names to try on the driver's OS, in order (§15.4 table; a
+  // relative path already resolved). Filled by resolve_extern_libraries.
+  std::vector<std::string> candidates;
+  int id = -1;                       // codegen: the slot number
+};
+
 // SPEC §15.3: what a `cfunc` declaration adds to its FuncDecl. A C function
 // is an ordinary function value (calls, arity, mangling, `f = g` reuse the
 // FuncDecl machinery); its `body` stays empty and codegen emits the raw C
-// body plus a converting wrapper instead.
+// body plus a converting wrapper instead. An `extern` declaration (§15.4) is
+// the same with `is_extern` set: no body, and the wrapper calls the C symbol
+// through a typed pointer resolved from `lib` at the first call. Every
+// `f->cfunc` exclusion (int-lane twins, the no-raise set) covers both.
 struct CFuncInfo {
   std::vector<std::string> ctypes;    // parallel to FuncDecl::params, as written
   std::vector<SourceLoc> ctype_locs;  // parallel: where each type was written
@@ -263,6 +278,9 @@ struct CFuncInfo {
   SourceLoc result_loc;
   std::string body;                   // the C body, verbatim (SPEC §15.3)
   int body_line = 0;                  // source line of the body's first line
+  bool is_extern = false;             // SPEC §15.4: an extern declaration
+  std::string c_symbol;               // extern: the C name (NAME, never ALIAS)
+  std::shared_ptr<ExternLib> lib;     // extern: the block's library record
 };
 
 struct FuncDecl {

@@ -975,6 +975,7 @@ const char* cs_type_name(cs_value v) {
     case CS_FILE: return "file";         /* SPEC §5.11.5 */
     case CS_FVEC: return "fvec";         /* SIMD float64 vector */
     case CS_IVEC: return "ivec";         /* SIMD int64 vector */
+    case CS_PTR: return "ptr";           /* SPEC §15.2 */
     case CS_MISSING: return "unset"; /* internal sentinel; never observable */
   }
   return "unset";
@@ -1092,6 +1093,9 @@ static void cs_gc_mark_value(cs_value v) {
       if (v.as.s.p != NULL && cs_gc_tset_has(v.as.s.p))
         cs_gc_push(cs_gc_blk_of(v.as.s.p));
       break;
+    case CS_PTR: /* SPEC §15.7 rule 6: a ptr never keeps anything alive —
+                  * its address is native memory (or not memory at all) and
+                  * is never looked up in the heap */
     default:
       break;
   }
@@ -1644,6 +1648,8 @@ static int cs_value_eq(cs_value a, cs_value b) {
     case CS_ITERATOR:     /* SPEC §5.11.5: iterators/files by identity */
     case CS_FILE:
       return a.as.o == b.as.o;
+    case CS_PTR: /* SPEC §15.2: by address */
+      return a.as.ptr == b.as.ptr;
     case CS_MISSING:
     default:
       return 0; /* unreachable: handled at entry */
@@ -1883,6 +1889,15 @@ const uint8_t* cs_carg_bytes(cs_value v, size_t* len, const char* fn,
                         fn, arg, cs_type_name(v));
   *len = v.as.s.len;
   return (const uint8_t*)v.as.s.p;
+}
+
+/* SPEC §15.2: a ptr passes its address, None passes NULL. */
+void* cs_carg_ptr(cs_value v, const char* fn, const char* arg, int line) {
+  if (v.tag == CS_PTR) return v.as.ptr;
+  if (v.tag != CS_NONE)
+    cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be ptr, got %s",
+                        fn, arg, cs_type_name(v));
+  return NULL;
 }
 
 /* cstar_raise (SPEC §15.3): a NULL or unknown class is RuntimeError, a NULL
@@ -2365,6 +2380,13 @@ static void cs_display_buf(cs_buf* b, cs_value v, int line) {
       cs_buf_addn(b, "' of ", 5u, line);
       cs_buf_addn(b, cn, strlen(cn), line);
       cs_buf_addc(b, '>', line);
+      break;
+    }
+    case CS_PTR: { /* SPEC §15.2: `<ptr 0x7f3a…>`, lower-case hex */
+      char buf[40];
+      int n = snprintf(buf, sizeof(buf), "<ptr 0x%" PRIxPTR ">",
+                       (uintptr_t)v.as.ptr);
+      cs_buf_addn(b, buf, (size_t)n, line);
       break;
     }
     case CS_UNSET:
@@ -2935,6 +2957,10 @@ static uint64_t cs_hash_value(cs_value v, int line) {
         h = (h ^ e) * CS_HASH_PRIME;
       }
       return h;
+    }
+    case CS_PTR: { /* SPEC §15.2: hashable by address (== is by address) */
+      uint64_t h = CS_HASH_BASIS ^ (uint64_t)19;
+      return (h ^ (uint64_t)(uintptr_t)v.as.ptr) * CS_HASH_PRIME;
     }
     case CS_LIST:
     case CS_MAP:
@@ -4046,6 +4072,10 @@ cs_value cs_getattr(cs_value obj, const char* name, int line) {
     if (strcmp(name, "name") == 0)
       return cs_str(obj.as.o->as.file.path, strlen(obj.as.o->as.file.path));
   }
+  if (obj.tag == CS_PTR && strcmp(name, "address") == 0)
+    /* SPEC §15.2: the 64-bit pattern read as a signed int, so an address
+     * at or above 2^63 (`(void*)-1`) reads as a negative int. */
+    return cs_int((int64_t)(uint64_t)(uintptr_t)obj.as.ptr);
   cs_runtime_error_as("AttributeError", line,
                       "'%s' object has no attribute '%s'", cs_attr_owner(obj),
                       name);
@@ -4113,6 +4143,8 @@ bool cs_identical(cs_value a, cs_value b, int line) {
     case CS_ITERATOR:     /* SPEC §5.11.5 */
     case CS_FILE:
       return a.as.o == b.as.o;
+    case CS_PTR: /* SPEC §15.2: the same address */
+      return a.as.ptr == b.as.ptr;
     default: /* int/float/bool/none/range: same tag, equal by value */
       return cs_value_eq(a, b) != 0;
   }
@@ -6203,6 +6235,9 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
       cs_buf_addn(b, v.as.o->as.file.path, strlen(v.as.o->as.file.path), line);
       cs_buf_addn(b, "'>", 2u, line);
       break;
+    case CS_PTR: /* SPEC §15.2: repr == display (`<ptr 0x…>`) */
+      cs_display_buf(b, v, line);
+      break;
     default: /* CS_UNSET / CS_MISSING are unreachable behind cs_no_missing */
       break;
   }
@@ -6856,6 +6891,7 @@ static bool cs_attr_probe(cs_value obj, const char* name, int line) {
     return strcmp(name, "type") == 0 || strcmp(name, "message") == 0;
   if (obj.tag == CS_FILE)
     return strcmp(name, "closed") == 0 || strcmp(name, "name") == 0;
+  if (obj.tag == CS_PTR) return strcmp(name, "address") == 0; /* §15.2 */
   return false;
 }
 
@@ -7040,6 +7076,8 @@ cs_value cs_builtin_id(cs_value obj, int line) {
       else if (obj.tag == CS_RANGE)
         payload = (uint64_t)obj.as.r.start ^ ((uint64_t)obj.as.r.stop << 21) ^
                   (uint64_t)obj.as.r.step;
+      else if (obj.tag == CS_PTR) /* SPEC §15.2: an immediate address */
+        payload = (uint64_t)(uintptr_t)obj.as.ptr;
       payload ^= (uint64_t)obj.tag * 0x9E3779B97F4A7C15ULL;
       payload ^= payload >> 29;
       payload *= 0xBF58476D1CE4E5B9ULL;

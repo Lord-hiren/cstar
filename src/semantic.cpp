@@ -257,7 +257,9 @@ class Checker {
 
   // Parameter validation + min_args/max_args (M1 wording; 2B §6/§11).
   // SPEC §15.3/§15.8: the declaration of a C function (its C body is
-  // checked by clang, at run/build time only).
+  // checked by clang, at run/build time only). An extern declaration
+  // (§15.4) follows the same parameter and result rules; it has no body,
+  // and its `bytes` is one pointer (no hidden `<p>_len`).
   void check_cfunc(const FuncDecl& f) {
     const CFuncInfo& cf = *f.cfunc;
     const std::string fname = display_ident(f.name);
@@ -285,6 +287,7 @@ class Checker {
         error(cf.result_loc,
               "C type '" + cf.result + "' is not supported yet");
     }
+    if (cf.is_extern) return;
     // SPEC §15.3: a bytes parameter's hidden `<p>_len` is a parameter name
     // too, so a declared parameter of that name is a duplicate.
     for (size_t i = 0; i < f.params.size(); ++i) {

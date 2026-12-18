@@ -1,0 +1,2 @@
+err_ext_unknown_type.cst:3:13: error: unknown C type 'long'
+err_ext_unknown_type.cst:3:22: error: unknown C type 'int64'

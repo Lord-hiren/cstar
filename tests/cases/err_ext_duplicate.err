@@ -1,0 +1,3 @@
+err_ext_duplicate.cst:4:5: error: duplicate function 'labs'
+err_ext_duplicate.cst:7:5: error: duplicate function 'length'
+err_ext_duplicate.cst:9:1: error: duplicate function 'twice'

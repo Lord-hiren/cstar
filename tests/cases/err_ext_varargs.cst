@@ -1,0 +1,3 @@
+// extern: *args (a variadic C function) is a compile error (SPEC §15.4, §15.8, §15.9)
+extern "c":
+    printf(fmt: text, *args) -> i32

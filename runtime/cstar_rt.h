@@ -94,6 +94,9 @@ typedef enum cs_tag {
   /* ---- SIMD vector types (performance: guaranteed vectorization) ---- */
   CS_FVEC,     /* heap object: contiguous float64 vector (64-byte aligned) */
   CS_IVEC,     /* heap object: contiguous int64 vector (64-byte aligned) */
+  /* ---- SPEC §15.2 (0.5): native interop ---- */
+  CS_PTR,      /* immediate: an address native code returned (`ptr`); never
+                * NULL (NULL converts to None) and never traced (§15.7) */
   CS_MISSING   /* §13 binder sentinel: omitted parameter slot. MUST NEVER
                 * escape into user operations; ops hitting it report
                 * `internal error: missing argument`. */
@@ -131,6 +134,9 @@ typedef struct cs_value {
      * behind a header with a reserved (unused) refcount field. 2B leaks
      * every heap object — no reclamation (scheduled for 2C). */
     struct cs_obj* o;
+    /* SPEC §15.2: a `ptr` — an address only, never dereferenced or traced
+     * by the runtime. */
+    void* ptr;
   } as;
 } cs_value;
 
@@ -190,6 +196,16 @@ static inline cs_value cs_bytes_of(const char* bytes, size_t len) {
 /* Use ONLY with a C bytes literal (e.g. b"..."): computes the byte length,
  * including any interior NUL bytes, at compile time. */
 #define CS_BYTES(literal) cs_bytes_of((literal), sizeof(literal) - 1u)
+
+/* SPEC §15.2: a `ptr` value; NULL converts to None. */
+static inline cs_value cs_ptr(void* p) {
+  cs_value r = {CS_NONE, {0}};
+  if (p != NULL) {
+    r.tag = CS_PTR;
+    r.as.ptr = p;
+  }
+  return r;
+}
 
 /* §13 binder sentinel value: placed in the bound vector's omitted
  * default/vararg/kwarg slots. Never let it reach a user operation. */
@@ -510,7 +526,7 @@ void cs_print(const cs_value* args, size_t n, int line);
 
 /* Normative type name: "unset" "None" "int" "float" "bool" "text" (the
  * CS_STRING tag is Text; M2-2B approved change — was "string") "bytes"
- * "range" "list" "map" "set" "tuple" "function". */
+ * "range" "list" "map" "set" "tuple" "function" … "ptr" (SPEC §5.1). */
 const char* cs_type_name(cs_value v);
 
 /* ---- SPEC §15.2/§15.3: C function boundary (0.5) -----------------------
@@ -543,6 +559,10 @@ const char* cs_carg_text_copy(cs_value v, char* stackbuf, int line);
 const uint8_t* cs_carg_bytes(cs_value v, size_t* len, const char* fn,
                              const char* arg, int line);
 CS_NORETURN void cs_native_raise(const char* cls, const char* msg);
+/* ptr (13-01): a ptr argument passes its address and None passes NULL;
+ * anything else is the §15.8 TypeError. A NULL result is None. */
+void* cs_carg_ptr(cs_value v, const char* fn, const char* arg, int line);
+static inline cs_value cs_cret_ptr(void* r) { return cs_ptr(r); }
 
 /* ---- M2 Stage 2B additions (docs/contracts/m2b-semantics.md §2, §4-§9, §12,
  * §13, §15). Same discipline as above: every failing call reports the
@@ -1802,6 +1822,7 @@ static inline bool cs_truthy(cs_value v, int line) {
     case CS_ITERATOR:
     case CS_FILE: return true; /* SPEC §5.11.5: iterators and open files
                                 * are always truthy (Python: no __bool__) */
+    case CS_PTR: return true;  /* SPEC §15.2: never NULL, always truthy */
     case CS_RANGE:
       /* Exact emptiness for any int64 bounds — this test never overflows:
        * step>0 → start < stop; step<0 → start > stop. */

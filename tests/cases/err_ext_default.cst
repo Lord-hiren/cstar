@@ -1,0 +1,3 @@
+// extern: a default value is a compile error that names the cstar name, the alias when given (SPEC §15.4, §15.8)
+extern "c":
+    abs(x: i32 = 0) -> i32 as iabs

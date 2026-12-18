@@ -1,0 +1,40 @@
+// ptr: 100 000 ptr values whose addresses are not heap blocks survive repeated collect() unchanged; a ptr is never traced (SPEC §15.2, §15.7 rule 6)
+cfunc fake(i: i64) -> ptr:
+    // addresses that are no heap block: small, odd, near the top, and the all-ones pattern
+    if (i % 4 == 0) return (void*)(uintptr_t)(0x1000 + (uint64_t)i * 8);
+    if (i % 4 == 1) return (void*)(uintptr_t)((uint64_t)i * 2 + 1);
+    if (i % 4 == 2) return (void*)(uintptr_t)(UINT64_MAX - (uint64_t)i);
+    return (void*)(uintptr_t)(0x7f0000000000ULL + (uint64_t)i * 4096);
+
+expected(i):
+    if i % 4 == 0:
+        return 4096 + i * 8
+    if i % 4 == 1:
+        return i * 2 + 1
+    if i % 4 == 2:
+        return -1 - i
+    return 139637976727552 + i * 4096
+
+ps = []
+keys = {}
+for i in range(100000):
+    p = fake(i)
+    ps.append(p)
+    if i % 1000 == 0:
+        keys[p] = i
+for pass_no in range(3):
+    // garbage between the collections, so the sweep has work to do
+    junk = []
+    for j in range(20000):
+        junk.append([j, str(j)])
+    junk = None
+    collect()
+bad = 0
+for i in range(100000):
+    if ps[i].address != expected(i):
+        bad += 1
+found = 0
+for i in range(0, 100000, 1000):
+    if keys[fake(i)] == i:
+        found += 1
+print(len(ps), bad, found, ps[2], ps[99999].address == expected(99999))

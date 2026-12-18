@@ -1,0 +1,24 @@
+<ptr 0x1000> <ptr 0x2000> <ptr 0xffffffffffffffff>
+4096 8192 -1
+ptr ptr
+None none
+<ptr 0x1000> <ptr 0x1000> <ptr 0x1000> [<ptr 0x1000>, <ptr 0xffffffffffffffff>]
+True False False True True False
+False False False False False False True
+True True False
+page failed 3 True False
+truthy True False
+4096 -1 0 True
+True False 8192
+<ptr 0x1000> absent True
+TypeError: unsupported operand types for <: ptr and ptr
+TypeError: unsupported operand types for +: ptr and int
+TypeError: unsupported operand type for unary -: ptr
+AttributeError: 'ptr' object has no attribute 'size'
+TypeError: cannot assign attribute 'address' on 'ptr'
+TypeError: object of type 'ptr' has no length()
+TypeError: int() expects text, bytes, int, float or bool, got ptr
+TypeError: 'ptr' object is not iterable
+TypeError: 'ptr' object has no method 'read'
+TypeError: addr_of() argument 'p' must be ptr, got int
+TypeError: addr_of() argument 'p' must be ptr, got int

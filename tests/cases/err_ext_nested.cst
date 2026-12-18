@@ -1,0 +1,7 @@
+// extern: a block inside a function is a compile error (SPEC §15.4, §15.8)
+f():
+    extern "c":
+        abs(x: i32) -> i32
+    return 1
+
+print(f())

@@ -1,0 +1,3 @@
+// extern: None is not a C parameter type (SPEC §15.2, §15.8)
+extern "c":
+    labs(x: None) -> i64

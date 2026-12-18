@@ -1,0 +1,9 @@
+// extern: arity and named-argument errors at call sites are compile errors, as for any function (SPEC §15.4, §9.2)
+extern "m":
+    hypot(x: float, y: float) -> float
+    fmod(x: float, y: float) -> float as remainder
+
+print(hypot(2.0))
+print(hypot(2.0, 3.0, 4.0))
+print(hypot(2.0, z=3.0))
+print(remainder(1.0, x=2.0))

@@ -1,0 +1,1 @@
+err_ext_untyped_param.cst:3:9: error: parameter 'x' of 'iabs' needs a C type

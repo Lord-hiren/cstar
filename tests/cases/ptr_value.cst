@@ -1,0 +1,82 @@
+// ptr: display, .address, equality, hashing, truthiness, map keys and set members, errors, and a NULL result (SPEC §15.2, §5.1)
+cfunc at(n: u64) -> ptr:
+    return (void*)(uintptr_t)n;
+cfunc minus_one() -> ptr:
+    return (void*)(intptr_t)-1;
+cfunc null() -> ptr:
+    return NULL;
+cfunc addr_of(p: ptr) -> i64:
+    return (int64_t)(intptr_t)p;
+
+a = at(4096)
+b = at(4096)
+c = at(8192)
+m = minus_one()
+print(a, c, m)
+print(a.address, c.address, m.address)
+print(type(a), type(m))
+print(null(), type(null()))
+print(str(a), repr(a), format(a, ""), [a, m])
+// == and != compare addresses; == against any other type is False
+print(a == b, a != b, a == c, a != c, a is b, a is c)
+print(a == 4096, a == 4096.0, a == None, a == "a", a == [a], 4096 == a, a != 4096)
+// hashable by address: map keys and set members
+print(hash(a) == hash(b), id(a) == id(b), id(a) == id(c))
+d = {a: "page", m: "failed"}
+print(d[b], d[minus_one()], len({a, b, c, m}), b in d, at(1) in d)
+// always truthy
+if a:
+    print("truthy", bool(m), not a)
+// passed back to C: the address, None → NULL
+print(addr_of(a), addr_of(m), addr_of(None), addr_of(b) == b.address)
+print(hasattr(a, "address"), hasattr(a, "size"), getattr(c, "address"))
+collect()
+print(a, d[c] if c in d else "absent", a == at(4096))
+
+// ordering, arithmetic and other attributes: the existing errors
+try:
+    print(a < c)
+except TypeError as e:
+    print(e)
+try:
+    print(a + 1)
+except TypeError as e:
+    print(e)
+try:
+    print(-a)
+except TypeError as e:
+    print(e)
+try:
+    print(a.size)
+except AttributeError as e:
+    print(e)
+try:
+    a.address = 1
+except TypeError as e:
+    print(e)
+try:
+    print(len(a))
+except TypeError as e:
+    print(e)
+try:
+    print(int(a))
+except TypeError as e:
+    print(e)
+try:
+    for x in a:
+        print(x)
+except TypeError as e:
+    print(e)
+try:
+    print(a.read())
+except TypeError as e:
+    print(e)
+// a non-ptr argument for a ptr parameter
+try:
+    print(addr_of(4096))
+except TypeError as e:
+    print(e)
+try:
+    print(addr_of(a.address))
+except TypeError as e:
+    print(e)
