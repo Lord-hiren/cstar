@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-18 — after Phase 12)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 13 of 14 — 3rd of 4 in v0.5 (FFI: `extern` blocks, the `ptr` type) — In Progress
-Plan: 13-02 created, awaiting approval (13-01 complete)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-18 — Created .paul/phases/13-ffi-extern/13-02-PLAN.md (Windows parity: OS-neutral ext_errors, `\` in resolved Windows paths, the harness builds cstest.dll, 3 Windows search/retry/cache checks, a push checkpoint for CI on real Windows)
+Plan: 13-02 applying — Tasks 1–2 done (c378f4a, 5b85bbf), waiting at the push checkpoint (Task 3)
+Status: APPLY in progress — checkpoint: you push phase-13-ffi-extern, CI on real Windows is the proof
+Last activity: 2026-12-19 — 13-02 Tasks 1–2 applied (local gates green: 467/467, smoke, check_docs, make windows sdk warning-free). Before: 2026-12-18 created .paul/phases/13-ffi-extern/13-02-PLAN.md (Windows parity: OS-neutral ext_errors, `\` in resolved Windows paths, the harness builds cstest.dll, 3 Windows search/retry/cache checks, a push checkpoint for CI on real Windows)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 13-02 created, awaiting approval]
+  ✓        ◐        ○     [13-02: Tasks 1–2 done; push checkpoint open]
 ```
 
 ## Accumulated Context
@@ -149,9 +149,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-12-18
-Stopped at: Plan 13-02 created
-Next action: Review and approve plan, then /paul:apply .paul/phases/13-ffi-extern/13-02-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
+Last session: 2026-12-19
+Stopped at: 13-02 Task 3 checkpoint (push the branch, report CI)
+Next action: push phase-13-ffi-extern, report CI ("green" or the failures), then /paul:unify .paul/phases/13-ffi-extern/13-02-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
 Resume file: .paul/phases/13-ffi-extern/13-02-PLAN.md
 
 ---
