@@ -1,0 +1,33 @@
+// tests/procmem/peek.cst — the reader of the procmem checks (SPEC §15.6).
+// usage: peek MODE PID [ADDRESS]
+//   rw:   reads the 8 bytes at ADDRESS, writes 42 there (little-endian i64), reads again
+//   open: only opens the process
+//   gone: opens the process and reads 8 bytes at ADDRESS
+// Prints the results, or the OSError's text with the process id written PID and the address ADDR
+// (an unexpected text is printed as it is).
+a = args()
+mode = a[0]
+pid = int(a[1])
+addr = 0
+if len(a) > 2:
+    addr = int(a[2])
+try:
+    p = proc_open(pid)
+    if mode == "rw":
+        print(list(p.read(addr, 8)))
+        w = buffer(8)
+        w.write_i64(0, 42)
+        p.write(addr, w)
+        print(list(p.read(addr, 8)))
+    elif mode == "gone":
+        print(p.read(addr, 8))
+    p.close()
+    print("ok")
+except OSError as e:
+    known = {}
+    known["no process with id " + str(pid)] = "no process with id PID"
+    known["permission denied for process " + str(pid)] = "permission denied for process PID"
+    for what in ["read", "write"]:
+        full = "cannot " + what + " 8 bytes at 0x" + format(addr, "x") + " in process " + str(pid)
+        known[full] = "cannot " + what + " 8 bytes at 0xADDR in process PID"
+    print(known.get(e.message, e.message))

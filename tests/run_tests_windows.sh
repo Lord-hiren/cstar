@@ -23,7 +23,8 @@
 # variables (the argenv check), the missing-compiler message, and extern on
 # Windows (tests/winext/: extern_dll_search — the program's folder and
 # System32 only, never the current folder or PATH; extern_retry_win;
-# extern_cache_win); and, for information, a throw/catch timing (next to
+# extern_cache_win); another process's memory (tests/procmem/: procmem_other_win,
+# procmem_denied_win — the System process, pid 4 — and procmem_gone_win); and, for information, a throw/catch timing (next to
 # Linux when a Linux build/cstar is there, i.e. from WSL).
 #
 # The C compiler is the SDK's own (build-win/sdk/toolchain: llvm-mingw's clang,
@@ -468,6 +469,74 @@ done
 n_exe="$(find "$x/cache" -name '*.exe' | wc -l | tr -d ' ')"
 [ "$n_exe" = 2 ] || d+="  expected 2 cached programs, found $n_exe"$'\n'
 e2e extern_cache_win "$d"
+
+# Another process's memory (SPEC §15.6), as run_tests.sh's procmem checks:
+# tests/procmem/target.c built with the SDK's clang, tests/procmem/peek.cst
+# with cstar.exe. Windows needs no `allow`: a same-user process opens. The
+# System process (pid 4) refuses every program that has not enabled
+# SeDebugPrivilege. A process that has exited gives `no process with id`
+# when no handle to it is left, else the open succeeds and the read gives
+# `cannot read` (SPEC §15.6: the handle stays valid); both are accepted.
+x="$w/procmem"
+rx="$rw/procmem"
+mkdir -p "$x"
+pm_setup=""
+"$sdk/toolchain/bin/clang.exe" -std=c11 -O2 -Wall -Wextra -Werror \
+  "$(winpath "$repo_root/tests/procmem/target.c")" -o "$(winpath "$x/target.exe")" \
+  2>"$x/cc.err" || pm_setup+="  cannot build target.exe: $(head -n 3 "$x/cc.err")"$'\n'
+win_cstar "$run_root/cache" "$run_root/tmp" build tests/procmem/peek.cst -o "$rx/peek.exe" \
+  >/dev/null 2>"$x/b.err" || pm_setup+="  cannot build peek.exe: $(head -n 3 "$x/b.err")"$'\n'
+d="$pm_setup"
+if [ -z "$d" ]; then
+  rm -f "$x/go" "$x/t.out"
+  # stdin is a pipe whose writer sends one line once $x/go exists (at most 60 s)
+  { for _ in $(seq 1 1200); do [ -f "$x/go" ] && break; sleep 0.05; done; echo go; } |
+    "$x/target.exe" >"$x/t.out" 2>&1 &
+  pm_proc=$!
+  pm_tpid=""
+  pm_taddr=""
+  for _ in $(seq 1 200); do
+    read -r pm_tpid pm_taddr <"$x/t.out" 2>/dev/null
+    pm_taddr="${pm_taddr%$'\r'}"
+    [ -n "$pm_taddr" ] && break
+    sleep 0.05
+  done
+  if [ -z "$pm_taddr" ]; then
+    d+="  the target did not start: $(head -n 3 "$x/t.out")"$'\n'
+  else
+    got="$("$x/peek.exe" rw "$pm_tpid" "$pm_taddr" 2>&1)"
+    want="[136, 119, 102, 85, 68, 51, 34, 17]"$'\n'"[42, 0, 0, 0, 0, 0, 0, 0]"$'\n'"ok"
+    [ "$got" = "$want" ] || d+="  peek rw: expected:"$'\n'"$want"$'\n'"  got:"$'\n'"$got"$'\n'
+  fi
+  touch "$x/go"
+  wait "$pm_proc" 2>/dev/null
+  got="$(sed -n 2p "$x/t.out" | tr -d '\r')"
+  [ "$got" = 42 ] || d+="  the target holds '$got' afterwards, expected 42"$'\n'
+fi
+e2e procmem_other_win "$d"
+d="$pm_setup"
+if [ -z "$d" ]; then
+  got="$("$x/peek.exe" open 4 2>&1)"
+  [ "$got" = "permission denied for process PID" ] ||
+    d+="  peek open 4: expected 'permission denied for process PID', got '$got'"$'\n'
+fi
+e2e procmem_denied_win "$d"
+d="$pm_setup"
+if [ -z "$d" ]; then
+  "$x/target.exe" </dev/null >"$x/gone.out" 2>&1
+  read -r pm_tpid pm_taddr <"$x/gone.out"
+  pm_taddr="${pm_taddr%$'\r'}"
+  if [ -z "${pm_taddr:-}" ]; then
+    d+="  the target did not run: $(head -n 3 "$x/gone.out")"$'\n'
+  else
+    got="$("$x/peek.exe" gone "$pm_tpid" "$pm_taddr" 2>&1)"
+    case "$got" in
+      "no process with id PID" | "cannot read 8 bytes at 0xADDR in process PID") ;;
+      *) d+="  peek gone: got '$got'"$'\n' ;;
+    esac
+  fi
+fi
+e2e procmem_gone_win "$d"
 
 echo "end-to-end: $e2e_pass passed, $e2e_fail failed, $e2e_skip skipped"
 

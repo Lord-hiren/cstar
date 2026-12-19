@@ -229,6 +229,11 @@ runs end-to-end checks of the Windows run path:
   must name the resolved path, written with `\` only.
 - `extern_cache_win`: `tests/winext/tag.cst` in two folders, each with its own
   `lib/cstest.dll`, run with one shared cache, prints each folder's tag.
+- `procmem_other_win`, `procmem_denied_win`, `procmem_gone_win`: the Linux
+  `procmem_` checks with `target.exe` built by the SDK's clang. A same-user
+  process opens without any `allow`; the refused process is System (pid 4);
+  a process that has exited gives `no process with id <pid>` or, while a
+  handle to it is still open somewhere, `cannot read …` (SPEC §15.6).
 
 Finally it prints an in-program throw/catch timing next to Linux, for
 information. The run takes well under a minute. The cache and `%TEMP%` are
@@ -383,7 +388,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **467 checks = 447 program cases + 20 extra checks**. A full run
+Current size: **486 checks = 463 program cases + 23 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -444,6 +449,9 @@ Twenty extra CLI-level checks follow the cases:
 | `source_path_cache` | the entry path as given keys the run cache (SPEC §14.7): the same failing text run as `t.cst`, then `a/t.cst`, prints its own path each time (the 12-02 driver printed `t.cst` twice), and the reruns are cache hits |
 | `extern_cache` | resolved relative `extern` library paths key the run cache (SPEC §14.7, §15.4): one `prog.cst` text in two folders, each next to a test library with another `cst_tag()`, prints its own folder's tag on every run; a `build` run from `/` still loads its folder's library |
 | `extern_retry` | a failed library load is retried at the next call (SPEC §15.4): the program gets an `OSError`, copies the library into place itself, and the second call succeeds |
+| `procmem_other` | another process's memory (SPEC §15.6): `tests/procmem/target.c` (built with `clang`) allows any reader (`PR_SET_PTRACER_ANY`) and prints its pid and the address of an int64; `tests/procmem/peek.cst` (built with `cstar`) reads its 8 bytes and writes 42 there, and the target then reports 42 |
+| `procmem_denied` | `proc_open` of a target that allows nothing raises `permission denied for process <pid>`: as root, peek runs as `nobody` (`setpriv`); otherwise Yama's `ptrace_scope` ≥ 1 refuses it. A non-root run with `ptrace_scope` 0 cannot be refused and reports SKIP, which fails the run under `CI=true` |
+| `procmem_gone` | a target that has exited and been waited for: `no process with id <pid>` |
 
 ### Isolation
 
@@ -465,7 +473,7 @@ Names are a prefix plus a topic; error cases start with `err_`.
 | `cls_`, `exc_`, `gc_` | classes, exceptions, garbage collection (Stage 2C) |
 | `varq_`, `xvar_` | cross-scope `variable.` access |
 | `imp_` | modules/imports; fixtures they import live in `tests/cases/lib/` |
-| `cfn_`, `ext_`, `ptr_` | native interop (SPEC §15): C functions, `extern` blocks (they call the test library `tests/ffi/cstest.c` and libc/libm), `ptr` values; `rt_ext_*` and `gc_ext_*` are their uncaught-error and collector cases |
+| `cfn_`, `ext_`, `ptr_`, `proc_` | native interop (SPEC §15): C functions, `extern` blocks (they call the test library `tests/ffi/cstest.c` and libc/libm), `ptr` values, process memory (`proc_` cases open their own process; `tests/cases/lib/proctest.h` holds their C helpers); `rt_ext_*`, `rt_proc_*`, `gc_ext_*` and `gc_proc_*` are their uncaught-error and collector cases |
 | `des_`, `sl_`, `meth_`, `mem_`, `txt_`, `jn_`, `sw_`, `ops_`, `comp_`, `scope_`, `nint_`, `doc_` | destructuring, single-line suites (`sl_`), builtin methods, membership, text/bytes, comma-join, `switch`, operators, comparison, scope, native-int lane edge cases, the four canonical design examples (slicing lives under `col_slice_*`) |
 | `err_*` | compile-time and runtime failures, with `.err` and `.exit` sidecars |
 

@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus twenty CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus twenty-three CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -25,8 +25,11 @@
 # with real arguments and variables through run and build (argenv),
 # local C headers in the run-cache key (header_cache), the entry path as
 # given in the run-cache key (source_path_cache), a relative extern library
-# path in the key and in a built program (extern_cache), and a library that
-# appears between two extern calls (extern_retry).
+# path in the key and in a built program (extern_cache), a library that
+# appears between two extern calls (extern_retry), and another process's
+# memory (procmem_other, procmem_denied, procmem_gone; tests/procmem/).
+# A check that cannot run on this machine is reported as SKIP; under CI
+# (CI=true) a skip fails the run.
 
 set -u
 
@@ -48,10 +51,12 @@ export XDG_CACHE_HOME
 XDG_CACHE_HOME="$(mktemp -d)"
 work="$(mktemp -d)"
 http_pid=""
-trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
+pm_proc=""
+trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
 
 pass=0
 fail=0
+skip=0
 failure_names=()
 
 report_pass() {
@@ -66,6 +71,11 @@ report_fail() {
   if [ -n "${3:-}" ]; then
     printf '%s\n' "$3" | head -n 40
   fi
+}
+
+report_skip() {
+  skip=$((skip + 1))
+  echo "SKIP $1 $2 ($3)"
 }
 
 # The native library of the extern cases (SPEC §15.4), rebuilt every run.
@@ -771,7 +781,131 @@ else
   report_pass "$n" "extern_retry"
 fi
 
+# Extra checks (u)-(w): another process's memory (SPEC §15.6). The target
+# (tests/procmem/target.c, built with clang) prints its pid and the address of
+# an int64 holding 0x1122334455667788, then waits for a line on stdin; the
+# reader is tests/procmem/peek.cst, built with cstar.
+#   procmem_other:  the target allows any reader (PR_SET_PTRACER_ANY, which
+#                   Yama's ptrace_scope = 1 needs for a non-descendant); peek
+#                   reads the bytes, writes 42, and the target reports 42.
+#   procmem_denied: the target allows nothing; as root peek runs as nobody
+#                   (setpriv), otherwise ptrace_scope >= 1 refuses it. Where
+#                   nothing would refuse it (a non-root user, ptrace_scope 0)
+#                   the check is skipped.
+#   procmem_gone:   the target has exited and been waited for.
+pm="$work/procmem"
+mkdir -p "$pm"
+pm_setup=""
+clang -std=c11 -O2 -Wall -Wextra -Werror tests/procmem/target.c -o "$pm/target" \
+  2>"$pm/cc.err" || pm_setup+="  cannot build tests/procmem/target.c: $(head -n 3 "$pm/cc.err")"$'\n'
+"$cstar" build tests/procmem/peek.cst -o "$pm/peek" 2>"$pm/b.err" ||
+  pm_setup+="  cannot build tests/procmem/peek.cst: $(head -n 3 "$pm/b.err")"$'\n'
+pm_tpid=""
+pm_taddr=""
+pm_start() {  # pm_start [allow] — the target; its stdin is a pipe whose
+              # writer sends one line once $pm/go exists (at most 60 s)
+  rm -f "$pm/go" "$pm/t.out"
+  { for _ in $(seq 1 1200); do [ -f "$pm/go" ] && break; sleep 0.05; done; echo go; } |
+    "$pm/target" "$@" >"$pm/t.out" 2>&1 &
+  pm_proc=$!
+  pm_tpid=""
+  pm_taddr=""
+  for _ in $(seq 1 100); do
+    read -r pm_tpid pm_taddr <"$pm/t.out" 2>/dev/null
+    [ -n "$pm_taddr" ] && break
+    sleep 0.05
+  done
+}
+pm_stop() {  # pm_stop — one line to the target, then wait for it
+  touch "$pm/go"
+  wait "$pm_proc" 2>/dev/null
+  pm_proc=""
+}
+
+n=$((n + 1))
+detail="$pm_setup"
+if [ -z "$detail" ]; then
+  pm_start allow
+  if [ -z "$pm_taddr" ]; then
+    detail+="  the target did not start: $(head -n 3 "$pm/t.out")"$'\n'
+  else
+    got="$("$pm/peek" rw "$pm_tpid" "$pm_taddr" 2>&1)"
+    want="[136, 119, 102, 85, 68, 51, 34, 17]"$'\n'"[42, 0, 0, 0, 0, 0, 0, 0]"$'\n'"ok"
+    [ "$got" = "$want" ] || detail+="  peek rw: expected:"$'\n'"$want"$'\n'"  got:"$'\n'"$got"$'\n'
+  fi
+  pm_stop
+  got="$(sed -n 2p "$pm/t.out")"
+  [ "$got" = 42 ] || detail+="  the target holds '$got' afterwards, expected 42"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "procmem_other" "$detail"
+else
+  report_pass "$n" "procmem_other"
+fi
+
+n=$((n + 1))
+detail="$pm_setup"
+pm_skip=""
+pm_as=()
+if [ "$(id -u)" = 0 ]; then
+  if command -v setpriv >/dev/null 2>&1; then
+    pm_as=(setpriv --reuid=65534 --regid=65534 --clear-groups)
+    chmod o+x "$work"
+    chmod 755 "$pm"
+  else
+    pm_skip="running as root and setpriv is missing"
+  fi
+elif [ "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)" = 0 ]; then
+  pm_skip="ptrace_scope is 0 and this user may read its own processes"
+fi
+if [ -n "$pm_skip" ] && [ -z "$detail" ]; then
+  report_skip "$n" "procmem_denied" "$pm_skip"
+else
+  if [ -z "$detail" ]; then
+    pm_start
+    if [ -z "$pm_taddr" ]; then
+      detail+="  the target did not start: $(head -n 3 "$pm/t.out")"$'\n'
+    else
+      got="$("${pm_as[@]}" "$pm/peek" open "$pm_tpid" 2>&1)"
+      want="permission denied for process PID"
+      [ "$got" = "$want" ] || detail+="  peek open: expected '$want', got '$got'"$'\n'
+    fi
+    pm_stop
+  fi
+  if [ -n "$detail" ]; then
+    report_fail "$n" "procmem_denied" "$detail"
+  else
+    report_pass "$n" "procmem_denied"
+  fi
+fi
+
+n=$((n + 1))
+detail="$pm_setup"
+if [ -z "$detail" ]; then
+  "$pm/target" </dev/null >"$pm/gone.out" 2>&1
+  read -r pm_tpid pm_taddr <"$pm/gone.out"
+  if [ -z "${pm_taddr:-}" ]; then
+    detail+="  the target did not run: $(head -n 3 "$pm/gone.out")"$'\n'
+  else
+    got="$("$pm/peek" gone "$pm_tpid" "$pm_taddr" 2>&1)"
+    want="no process with id PID"
+    [ "$got" = "$want" ] || detail+="  peek gone: expected '$want', got '$got'"$'\n'
+  fi
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "procmem_gone" "$detail"
+else
+  report_pass "$n" "procmem_gone"
+fi
+
 echo "passed: $pass failed: $fail"
+if [ "$skip" -gt 0 ]; then
+  echo "skipped: $skip"
+  if [ "${CI:-}" = true ]; then
+    echo "error: $skip check(s) skipped; CI must run every check"
+    exit 1
+  fi
+fi
 if [ "$fail" -gt 0 ]; then
   echo "failed cases:"
   i=0
