@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-19 — after Phase 13)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 14 of 14 — 4th of 4 in v0.5 (Memory: `buffer`, process memory) — In Progress (1 of 2 plans)
-Plan: 14-02 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-19 — Created .paul/phases/14-memory/14-02-PLAN.md (process memory: proc_open/read/write/close on Linux and Windows, own-process cases, other-process harness checks; 3 tasks, autonomous). Before: unified 14-01
+Plan: 14-02 applied
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-19 — Applied 14-02 (340ea3c, a509449, 28b8572): proc_open/read/write/close on Linux and Windows, all-or-nothing writes (read first, restore on failure), procmem harness checks, 83 builtins; make test 486/0, smoke 1625/0, check_docs 0 broken, A/B 456 cases 0 diffs. Windows run waits on a push
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 14-02 created, awaiting approval]
+  ✓        ✓        ○     [Applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -155,8 +155,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: Plan 14-02 created
-Next action: Review and approve plan, then /paul:apply .paul/phases/14-memory/14-02-PLAN.md; separately, push phase-13-ffi-extern for the Windows CI run, and publish v0.4.0 then /paul:complete-milestone for v0.4
+Stopped at: 14-02 APPLY complete
+Next action: /paul:unify .paul/phases/14-memory/14-02-PLAN.md; separately, push phase-13-ffi-extern for the Windows CI run, and publish v0.4.0 then /paul:complete-milestone for v0.4
 Resume file: .paul/phases/14-memory/14-02-PLAN.md
 
 ---
