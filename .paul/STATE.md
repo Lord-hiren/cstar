@@ -19,7 +19,7 @@ Milestone: v0.5 Native Interop (started 2026-12-15) — ✅ code-complete 2026-1
 Phase: 14 of 14 — 4th of 4 in v0.5 (Memory: `buffer`, process memory) — ✅ Complete (2 of 2 plans)
 Plan: 14-02 complete (unified)
 Status: Phase 14 complete, milestone v0.5 code-complete — ready for the push / publish / milestone close
-Last activity: 2026-12-19 — Unified 14-02 (SUMMARY; transition: ROADMAP, PROJECT). Gates on 09e87c4: make/windows/sdk warning-free, make test 486/0 (procmem_other/denied/gone PASS), smoke 1625/0, check_docs 64 + 372/0. Local main fast-forwarded to 09e87c4 (your request)
+Last activity: 2026-12-19 — CI fix round on phase-14-memory (e94ba07, b925240, e743556) after the first CI run of 11–14 on main (a3aa34e) failed: Windows clang diagnostics CRLF → driver relays stderr with LF; proctest.h MAP_ANONYMOUS on glibc < 2.39; gc_cfn_text /proc/self/statm on Windows → lib/memtest.h; editor reg query OEM code page → reg export. Local: make test 486/0, smoke 1630/0, links 372/0, 22.04 container PASS; Windows unverified until pushed
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-19 (CI fix round): first CI on main a3aa34e red in windows-test (3 CR cases, gc_cfn_text), linux-install 22.04/debian 12 (MAP_ANONYMOUS), windows-install (extension_finds_cli, red since the Phase 11 push, so the local v0.4.0 tag 2c5a001 has it too). Fixed on phase-14-memory, not pushed, main unchanged | Phase 14 | Push phase-14-memory for a CI run; v0.4.0 tag's windows-install would fail the release job |
 | 2026-12-19 (your request "merge all with main"): local `main` fast-forwarded to phase-14-memory 09e87c4 (43 commits over 22319e2, Phases 11–14, no merge commit); every phase branch is contained; nothing pushed. main was fast-forwarded again after the Phase 14 transition commit | Phase 14 | You push main + the phase branches |
 | 2026-12-19 (14-02 unify): Phase 14 and v0.5 code-complete. proc_open → CS_PROCESS (pid, open flag, Windows HANDLE; Linux holds none: /proc/<pid>/mem open = access check only); writes all-or-nothing by read-first + restore; reads into malloc scratch, GC bytes after success; fixed `is`/`id()` for buffers (bi_buffer_identity); procmem_other/denied/gone in both harnesses (denied as nobody via setpriv when root; SKIP fails under CI=true); 83 builtins. Two sessions applied 14-02 concurrently: no lost or duplicate commits, only the second Task 3's differences kept (09e87c4) | Phase 14 | First Windows CI run covers Phases 11–14 |
 | 2026-12-19 (14-01 unify): 14-01 complete. Buffer index texts name the type (`buffer index out of range`); bool is not int for buffer methods and `b[i] = v`; repr(buffer) == display; `write()` is memmove; the generator marks hidden `<p>_len` used (also fixes bytes under -Wextra); err_cfn_not_yet deleted; no interim C type remains; builtins 82 (SPEC §3.5/§5.11.1 first) | Phase 14 | 14-02 reads/writes process memory into buffers; proc_open makes 83 |
