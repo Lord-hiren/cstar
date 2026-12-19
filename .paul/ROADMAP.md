@@ -24,7 +24,7 @@ unlocks the next:
 |---|---------|------|--------|--------|
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
-| 3 | v0.5 | Native Interop | 11–14 | 🚧 In Progress (Phase 11 ✅ 2026-12-16; Phase 12 ✅ 2026-12-18; Phase 13 ✅ 2026-12-19, Windows CI pending push; Phase 14 next) |
+| 3 | v0.5 | Native Interop | 11–14 | ✅ Code-complete (2026-12-19; all of SPEC §15; Windows CI of Phases 11–14 pending push) |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | 📋 Planned |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
@@ -211,14 +211,14 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 **Goal:** Inline C, calls into any C library, and direct memory access.
 **Prerequisite:** v0.4 complete
-**Status:** 🚧 3 of 4 phases complete (Phase 11, 2026-12-16; Phase 12, 2026-12-18; Phase 13, 2026-12-19); normative design: SPEC §15
+**Status:** ✅ 4 of 4 phases complete (Phase 11, 2026-12-16; Phase 12, 2026-12-18; Phases 13 and 14, 2026-12-19); SPEC §15 fully implemented; the real-Windows CI run of Phases 11–14 waits on a push
 
 | Phase | Focus | Research |
 |-------|-------|----------|
 | 11 | ✅ Complete 2026-12-16 (1/1 plans) — Interop design: SPEC §4.5 + §15 approved, GC rules in runtime.md, prototypes in tests/spikes/interop/ (Linux runs, Windows builds) | Done in 11-01 |
 | 12 | ✅ Complete 2026-12-18 (2/2 plans) — C functions (`cinclude`, `cfunc`) — split 2026-12-16 into 12-01 (✅ 2026-12-16): raw-C lexing, declarations and their errors, static C function + wrapper, number/bool types, `cinclude "<system>"`, `#line`, editor words; 12-02 (✅ 2026-12-18): text/bytes conversions, `cs_text_from_c`, `cstar_raise` with leak-free unwinding, local headers in the cache key, clang diagnostics and the gen.c-warning rule scoped to generated code | Done in 12-01/12-02 |
 | 13 | ✅ Complete 2026-12-19 (2/2 plans; Windows CI pending push) — FFI: `extern` blocks — 13-01 (✅ 2026-12-18): library-name rules (an OS suffix filters paths too), lazy dlopen + resolve, typed pointers, the `ptr` type (also in cfunc), errors, Linux tests (libc/libm + a test .so the harness builds), the Windows loader cross-compiled only, and the run-cache fix (key covers the source path and resolved library paths); 13-02 (✅ 2026-12-19): Windows parity — OS-neutral ext_errors, `\` in resolved Windows paths, the Windows harness builds cstest.dll and checks the search rules end to end (extern_dll_search, extern_retry_win, extern_cache_win); the real-Windows CI run waits on a push | Done in 13-01/13-02 |
-| 14 | 🚧 In Progress (14-01 ✅ 2026-12-19: buffer; 14-02 planned 2026-12-19) — Memory: 14-01 the `buffer` type (heap kind, methods, indexing/slicing, bytes(b), passing to C, GC); 14-02 process memory (`proc_open`, Linux + Windows, permission tests in CI) | Unlikely (prototyped) |
+| 14 | ✅ Complete 2026-12-19 (2/2 plans; Windows CI pending push) — Memory: 14-01 (✅): the `buffer` type (heap kind, typed methods, indexing/slicing, bytes(b), no-copy C type, GC); 14-02 (✅): process memory — `proc_open` with all-or-nothing read/write/close on Linux (process_vm_readv/writev) and Windows (Read/WriteProcessMemory), collector-closed handles, second-process harness checks (other, denied, gone); 83 builtins | Done in 14-01/14-02 |
 
 ### v0.6 Built-in Server & JSON
 
