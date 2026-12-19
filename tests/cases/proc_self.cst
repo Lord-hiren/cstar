@@ -1,0 +1,46 @@
+// proc_open on the program's own process: read and write through it, p.pid/p.closed, display, close twice (SPEC §15.6)
+cfunc mypid() -> int:
+    #ifdef _WIN32
+    extern int _getpid(void);
+    return _getpid();
+    #else
+    extern int getpid(void);
+    return getpid();
+    #endif
+
+pid = mypid()
+p = proc_open(pid)
+print(type(p), p.pid == pid, p.closed, bool(p))
+print(str(p) == "<process " + str(pid) + ">", repr(p) == str(p))
+
+b = buffer_from(b"hello, world")
+a = b.ptr().address
+print(p.read(a, 5), p.read(a + 7, 5))
+p.write(a, b"HELLO")
+print(b.read(0, 12))
+src = buffer_from(b"WORLD")
+p.write(a + 7, src)
+print(b.read(0, 12))
+
+// typed values written by the buffer, read through the process
+n = buffer(8)
+n.write_i64(0, -2)
+raw = p.read(n.ptr().address, 8)
+print(raw, list(raw))
+p.write(n.ptr().address, bytes([1, 2, 0, 0, 0, 0, 0, 0]))
+print(n.read_i64(0))
+
+// zero-length transfers never reach the OS, at any address >= 0
+print(p.read(0, 0), p.read(a, 0), p.write(0, b""), p.write(0, buffer(0)))
+
+p.close()
+print(p.closed, str(p) == "<process " + str(pid) + ">")
+p.close()
+print(p.closed)
+
+// two handles to the same process are two objects
+q = proc_open(pid)
+r = proc_open(pid)
+print(q == r, q == q, q is r, q != r, id(q) == id(r))
+q.close()
+r.close()

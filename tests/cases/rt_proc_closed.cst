@@ -1,0 +1,13 @@
+// an uncaught OSError from a closed process names the file and line (SPEC §15.6, §15.8)
+cfunc mypid() -> int:
+    #ifdef _WIN32
+    extern int _getpid(void);
+    return _getpid();
+    #else
+    extern int getpid(void);
+    return getpid();
+    #endif
+p = proc_open(mypid())
+p.close()
+print("closed", p.closed)
+print(p.read(0, 1))

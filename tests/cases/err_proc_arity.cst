@@ -1,0 +1,3 @@
+// proc_open takes exactly one argument: a compile error, checked by hand like buffer (SPEC §3.5, §15.6)
+p = proc_open(1, 2)
+q = proc_open()

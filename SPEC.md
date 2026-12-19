@@ -232,8 +232,8 @@ forms():
   keywords — but share this reserved-name treatment (§8).
 - **Shadowable builtin names** (0.4.0): `args` and `env` (§5.11.10) are
   builtins but **not reserved**. They bring the count of builtins to
-  **eighty**; `buffer` and `buffer_from` (0.5, §15.5) are shadowable the same
-  way and bring it to **eighty-two**. `args` is the conventional name of a `*args` parameter, so
+  **eighty**; `buffer`, `buffer_from` (0.5, §15.5) and `proc_open` (0.5, §15.6)
+  are shadowable the same way and bring it to **eighty-three**. `args` is the conventional name of a `*args` parameter, so
   reserving it would break ordinary programs. Any user binding of the name
   that is visible at a call wins over the builtin: a parameter (including
   `*args`/`**kwargs`), a local or global variable, a loop variable, a
@@ -943,15 +943,16 @@ present); a non-`text` argument where `text` is required →
 
 #### 5.11.1 Scope, call-only rule and arity checks
 
-There are **eighty-two** builtins (§3.5): the fifteen original
+There are **eighty-three** builtins (§3.5): the fifteen original
 builtins (§5.11.2), forty-three Python-parity builtins (§5.11.3), nine
 always-failing stubs (§5.11.6), the compile-time-rejected
 `eval`/`exec`/`compile` trio (§5.11.6), three network builtins (§5.11.8),
 five vector builtins (§5.11.9), the two shadowable builtins `args` and
-`env` (§5.11.10) and the two shadowable buffer builtins `buffer` and
-`buffer_from` (0.5, §15.5). Seventy-eight of them are reserved names; `args`,
-`env`, `buffer` and `buffer_from` give way to any user binding of the same
-name (§3.5). Every one is
+`env` (§5.11.10), the two shadowable buffer builtins `buffer` and
+`buffer_from` (0.5, §15.5) and the shadowable `proc_open` (0.5, §15.6).
+Seventy-eight of them are reserved names; `args`, `env`, `buffer`,
+`buffer_from` and `proc_open` give way to any user binding of the same name
+(§3.5). Every one is
 **call-target-only**:
 it cannot be read as a value, assigned, used as a parameter or loop
 variable, or redeclared — so `callable(print)`, `type(abs)` or
@@ -3294,8 +3295,9 @@ p.write(address, b"\x2a\x00\x00\x00\x00\x00\x00\x00")
 p.close()
 ```
 
-- **Opening a process.** `proc_open(pid)` returns a `process` object; `pid` is an `int`.
-  `p.pid` is the id and `p.closed` reports whether it is closed. Opening checks that the process
+- **Opening a process.** `proc_open(pid)` returns a `process` object; `pid` is an `int` (not a
+  `bool`). An id ≤ 0 or above 2³¹−1 is `no process with id <pid>`. A program may open its own
+  process. `p.pid` is the id and `p.closed` reports whether it is closed. Opening checks that the process
   exists and that the OS allows this program to read and write its memory:
   - **Linux:** the kernel's ptrace access check, the same one `process_vm_readv` makes (Yama's
     `ptrace_scope`, user ids, `CAP_SYS_PTRACE`). With the common setting `ptrace_scope = 1`, an
@@ -3306,13 +3308,22 @@ p.close()
   - `p.read(address, n)` returns exactly `n` bytes; `p.write(address, data)` writes a `bytes` or
     `buffer`;
   - addresses are `int`s ≥ 0 and `n` is ≥ 0;
+  - the checks run in this order: a closed process first (`<method>() on a closed process`), then
+    the argument types, then the values, then the OS. `p.read(a, 0)` and an empty write never
+    reach the OS;
   - a read or write is all-or-nothing: if any part of the range is unmapped or not allowed, it
     raises and returns nothing;
   - on Linux, page protection is respected (`process_vm_readv`/`process_vm_writev`), so a
     read-only page cannot be written. On Windows, `WriteProcessMemory` may write some read-only
-    pages. This difference is documented, not hidden.
+    pages. This difference is documented, not hidden;
+  - a process that exits after `proc_open` gives `no process with id <pid>` at the next read or
+    write on Linux, and `cannot read …`/`cannot write …` on Windows, where the handle stays valid.
 - **Closing.** `p.close()` releases the handle, and closing twice is allowed. Using a closed
-  process raises. The collector closes the handle of an unreachable process object.
+  process raises. The collector closes the handle of an unreachable process object. On Linux no
+  handle is held: opening only runs the access check.
+- **The value.** A `process` displays as `<process <pid>>`, also once closed (like a `file`), and
+  its repr is the same. `==` and `is` compare identity; a process is not hashable (`unhashable
+  type: 'process'`) and is always truthy. Its attributes are `pid` and `closed`.
 - **Finding addresses** (memory maps, symbols, scanning) is not part of 0.5.
 
 ### 15.7 Garbage-collector rules for native code (normative)
@@ -3376,6 +3387,7 @@ The full reasoning is in [docs/internals/runtime.md](docs/internals/runtime.md#n
 | `OSError` | `permission denied for process <pid>` |
 | `OSError` | `cannot read <n> bytes at 0x<addr> in process <pid>` / `cannot write <n> bytes at 0x<addr> in process <pid>` |
 | `OSError` | `<method>() on a closed process` |
+| `TypeError` | `proc_open() argument 'pid' must be int, got <t>` / `<method>() argument '<p>' must be <type>, got <t>` (process methods: `address`, `n` int; `data` bytes or buffer) |
 | `ValueError` | `<method>() address must not be negative, got <a>` / `read() size must not be negative, got <n>` (also `buffer.read`) |
 | any | the class and message given to `cstar_raise` |
 

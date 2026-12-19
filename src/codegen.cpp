@@ -1826,6 +1826,8 @@ std::string Emitter::builtin_call_text(const Expr& e,
   /* SPEC §15.5: the buffer type (shadowable names). */
   if (n == "buffer") return "cs_builtin_buffer(" + a[0] + ", " + ln + ")";
   if (n == "buffer_from") return "cs_builtin_buffer_from(" + a[0] + ", " + ln + ")";
+  /* SPEC §15.6: another process's memory (shadowable name). */
+  if (n == "proc_open") return "cs_builtin_proc_open(" + a[0] + ", " + ln + ")";
   /* SIMD vector constructors and the inner product (fvec/ivec). */
   if (n == "fvec") return "cs_builtin_fvec(" + a[0] + ", " + ln + ")";
   if (n == "ivec") return "cs_builtin_ivec(" + a[0] + ", " + ln + ")";

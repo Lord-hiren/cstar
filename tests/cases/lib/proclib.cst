@@ -1,0 +1,6 @@
+# fixture for bi_proc_shadow: a module that calls the proc_open() builtin while functions in the entry bind the name locally.
+opens(pid):
+    p = proc_open(pid)
+    ok = p.pid == pid
+    p.close()
+    return ok

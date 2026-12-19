@@ -38,6 +38,8 @@
 #include <unistd.h> /* write/isatty: the stdout fast path (cs_out_*) */
 #include <curl/curl.h> /* HTTP builtin (cs_builtin_http): libcurl */
 #include <dlfcn.h>  /* dlopen/dlsym: extern libraries (in glibc ≥ 2.34) */
+#include <fcntl.h>  /* open: the proc_open access check (SPEC §15.6) */
+#include <sys/uio.h> /* struct iovec: process_vm_readv/writev */
 #endif
 
 /* ---- operating-system layer -------------------------------------------- *
@@ -69,6 +71,15 @@ static char* cs_os_getenv(const char* name, size_t* len);
  * Libraries are never closed. */
 static void* cs_os_lib_open(const char* utf8_name);
 static void* cs_os_lib_sym(void* handle, const char* name);
+/* proc_open (SPEC §15.6). cs_os_proc_open runs the OS access check for
+ * reading and writing `pid`'s memory and, on Windows, stores the handle in
+ * *h. Transfers are all-or-nothing: a partial one is CS_PROC_FAULT. */
+enum { CS_PROC_OK = 0, CS_PROC_NOSUCH, CS_PROC_DENIED, CS_PROC_FAULT };
+static int cs_os_proc_open(int64_t pid, void** h);
+static int cs_os_proc_read(void* h, int64_t pid, uint64_t addr, void* dst, size_t n);
+static int cs_os_proc_write(void* h, int64_t pid, uint64_t addr, const void* src,
+                            size_t n);
+static void cs_os_proc_close(void* h);
 
 #ifndef _WIN32
 static void cs_os_init(void) {}
@@ -147,6 +158,62 @@ static void* cs_os_lib_open(const char* utf8_name) {
 static void* cs_os_lib_sym(void* handle, const char* name) {
   return dlsym(handle, name);
 }
+
+/* SPEC §15.6 on Linux. The file is compiled with _POSIX_C_SOURCE, which
+ * hides these glibc functions; they are declared here instead of switching
+ * the whole runtime to _GNU_SOURCE (struct iovec is POSIX). */
+ssize_t process_vm_readv(pid_t pid, const struct iovec* local, unsigned long liovcnt,
+                         const struct iovec* remote, unsigned long riovcnt,
+                         unsigned long flags);
+ssize_t process_vm_writev(pid_t pid, const struct iovec* local, unsigned long liovcnt,
+                          const struct iovec* remote, unsigned long riovcnt,
+                          unsigned long flags);
+
+/* Opening /proc/<pid>/mem runs the kernel's ptrace access check (the one
+ * process_vm_readv makes) and nothing else: the descriptor is closed at
+ * once, so no handle is held. */
+static int cs_os_proc_open(int64_t pid, void** h) {
+  char path[64];
+  int fd;
+  *h = NULL;
+  snprintf(path, sizeof path, "/proc/%" PRId64 "/mem", pid);
+  fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0)
+    return (errno == EACCES || errno == EPERM) ? CS_PROC_DENIED : CS_PROC_NOSUCH;
+  close(fd);
+  return CS_PROC_OK;
+}
+
+static int cs_os_proc_xfer(int64_t pid, uint64_t addr, void* local, size_t n,
+                           int writing) {
+  struct iovec l, r;
+  ssize_t got;
+  l.iov_base = local;
+  l.iov_len = n;
+  r.iov_base = (void*)(uintptr_t)addr;
+  r.iov_len = n;
+  got = writing ? process_vm_writev((pid_t)pid, &l, 1, &r, 1, 0)
+                : process_vm_readv((pid_t)pid, &l, 1, &r, 1, 0);
+  if (got < 0) {
+    if (errno == ESRCH) return CS_PROC_NOSUCH;
+    if (errno == EPERM) return CS_PROC_DENIED;
+    return CS_PROC_FAULT;
+  }
+  return (size_t)got == n ? CS_PROC_OK : CS_PROC_FAULT;
+}
+
+static int cs_os_proc_read(void* h, int64_t pid, uint64_t addr, void* dst, size_t n) {
+  (void)h;
+  return cs_os_proc_xfer(pid, addr, dst, n, 0);
+}
+
+static int cs_os_proc_write(void* h, int64_t pid, uint64_t addr, const void* src,
+                            size_t n) {
+  (void)h;
+  return cs_os_proc_xfer(pid, addr, (void*)(uintptr_t)src, n, 1);
+}
+
+static void cs_os_proc_close(void* h) { (void)h; }
 #endif
 
 /* ---- process state --------------------------------------------------- */
@@ -997,6 +1064,7 @@ const char* cs_type_name(cs_value v) {
     case CS_IVEC: return "ivec";         /* SIMD int64 vector */
     case CS_PTR: return "ptr";           /* SPEC §15.2 */
     case CS_BUFFER: return "buffer";     /* SPEC §15.5 */
+    case CS_PROCESS: return "process";   /* SPEC §15.6 */
     case CS_MISSING: return "unset"; /* internal sentinel; never observable */
   }
   return "unset";
@@ -1102,6 +1170,7 @@ static void cs_gc_mark_value(cs_value v) {
                      * freed by the sweep, never traced) */
     case CS_IVEC:
     case CS_BUFFER: /* SPEC §15.5: leaf payload, storage freed by the sweep */
+    case CS_PROCESS: /* SPEC §15.6: leaf payload, handle closed by the sweep */
     case CS_ITERATOR: /* SPEC §5.11.5: boxed iteration state — the sweep
                        * frees its source iterator, so a live one that is
                        * never marked dies at the first collection */
@@ -1268,6 +1337,12 @@ static void cs_gc_sweep(void) {
         cs_file_close_obj((cs_obj*)payload);
         free(((cs_obj*)payload)->as.file.path);
         ((cs_obj*)payload)->as.file.path = NULL;
+      } else if (kind == CS_PROCESS) {
+        /* SPEC §15.6/§15.7 rule 7: the handle belongs to its object */
+        cs_obj* po = (cs_obj*)payload;
+        if (po->as.proc.open) cs_os_proc_close(po->as.proc.h);
+        po->as.proc.open = false;
+        po->as.proc.h = NULL;
       }
       if (b->h.prev != NULL) b->h.prev->h.next = next;
       else cs_gc_head = next;
@@ -1682,6 +1757,7 @@ static int cs_value_eq(cs_value a, cs_value b) {
     case CS_BOUND_METHOD: /* M2-2C §3 */
     case CS_ITERATOR:     /* SPEC §5.11.5: iterators/files by identity */
     case CS_FILE:
+    case CS_PROCESS:      /* SPEC §15.6 */
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: by address */
       return a.as.ptr == b.as.ptr;
@@ -2342,6 +2418,12 @@ static void cs_display_buf(cs_buf* b, cs_value v, int line) {
                   line);
       cs_buf_addn(b, "'>", 2u, line);
       break;
+    case CS_PROCESS: { /* SPEC §15.6: <process <pid>>, also once closed */
+      char t[40];
+      int k = snprintf(t, sizeof t, "<process %" PRId64 ">", v.as.o->as.proc.pid);
+      cs_buf_addn(b, t, (size_t)k, line);
+      break;
+    }
     case CS_RANGE:
       cs_buf_addn(b, "range(", 6u, line);
       cs_display_buf(b, cs_int(v.as.r.start), line);
@@ -4191,6 +4273,10 @@ cs_value cs_getattr(cs_value obj, const char* name, int line) {
     if (strcmp(name, "name") == 0)
       return cs_str(obj.as.o->as.file.path, strlen(obj.as.o->as.file.path));
   }
+  if (obj.tag == CS_PROCESS) { /* SPEC §15.6 */
+    if (strcmp(name, "pid") == 0) return cs_int(obj.as.o->as.proc.pid);
+    if (strcmp(name, "closed") == 0) return cs_bool(!obj.as.o->as.proc.open);
+  }
   if (obj.tag == CS_PTR && strcmp(name, "address") == 0)
     /* SPEC §15.2: the 64-bit pattern read as a signed int, so an address
      * at or above 2^63 (`(void*)-1`) reads as a negative int. */
@@ -4261,6 +4347,8 @@ bool cs_identical(cs_value a, cs_value b, int line) {
     case CS_BOUND_METHOD: /* same heap object */
     case CS_ITERATOR:     /* SPEC §5.11.5 */
     case CS_FILE:
+    case CS_BUFFER:       /* SPEC §15.5: a buffer is an object */
+    case CS_PROCESS:      /* SPEC §15.6 */
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: the same address */
       return a.as.ptr == b.as.ptr;
@@ -6202,6 +6290,9 @@ static void cs_bm_write(cs_obj* o, cs_bt t, bool be, cs_value off, cs_value val,
   cs_bm_store((uint8_t*)o->as.vec.data + at, size, be, u);
 }
 
+static cs_value cs_method_process(cs_value obj, const char* m, const cs_value* args,
+                                  size_t n, int line);
+
 static cs_value cs_method_buffer(cs_value obj, const char* m, const cs_value* args,
                                  size_t n, int line) {
   static const char* T = "buffer";
@@ -6257,6 +6348,128 @@ static cs_value cs_method_buffer(cs_value obj, const char* m, const cs_value* ar
   if (strncmp(m, "write_", 6u) == 0 && cs_bt_parse(m + 6, &t, &be)) {
     cs_arity_fixed(T, m, 2u, n, line);
     cs_bm_write(o, t, be, args[0], args[1], m, line);
+    return cs_none();
+  }
+  cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
+  return cs_none(); /* not reached */
+}
+
+/* ---- process memory (SPEC §15.6) ---------------------------------------- */
+
+static void cs_proc_raise(int r, const char* what, int64_t n, uint64_t addr, int64_t pid,
+                          int line) {
+  if (r == CS_PROC_NOSUCH)
+    cs_runtime_error_as("OSError", line, "no process with id %" PRId64, pid);
+  if (r == CS_PROC_DENIED)
+    cs_runtime_error_as("OSError", line, "permission denied for process %" PRId64, pid);
+  cs_runtime_error_as("OSError", line,
+                      "cannot %s %" PRId64 " bytes at 0x%" PRIx64 " in process %" PRId64, what,
+                      n, addr, pid);
+}
+
+cs_value cs_builtin_proc_open(cs_value pid, int line) {
+  cs_obj* o;
+  void* h = NULL;
+  int r;
+  cs_no_missing(pid, line);
+  if (pid.tag != CS_INT) /* bool is not int (SPEC §5.1) */
+    cs_runtime_error_as("TypeError", line, "proc_open() argument 'pid' must be int, got %s",
+                        cs_type_name(pid));
+  if (pid.as.i <= 0 || pid.as.i > INT32_MAX)
+    cs_runtime_error_as("OSError", line, "no process with id %" PRId64, pid.as.i);
+  r = cs_os_proc_open(pid.as.i, &h);
+  if (r != CS_PROC_OK) cs_proc_raise(r, "open", 0, 0u, pid.as.i, line);
+  o = cs_obj_new(CS_PROCESS, line); /* may collect: h is not yet owned */
+  o->as.proc.pid = pid.as.i;
+  o->as.proc.open = true;
+  o->as.proc.h = h;
+  return cs_obj_value(o, CS_PROCESS);
+}
+
+
+static cs_value cs_method_process(cs_value obj, const char* m, const cs_value* args,
+                                  size_t n, int line) {
+  static const char* T = "process";
+  cs_obj* o = obj.as.o;
+  if (strcmp(m, "close") == 0) {
+    cs_arity_fixed(T, m, 0u, n, line);
+    if (o->as.proc.open) cs_os_proc_close(o->as.proc.h);
+    o->as.proc.open = false;
+    o->as.proc.h = NULL;
+    return cs_none();
+  }
+  if (strcmp(m, "read") == 0) {
+    int64_t addr, cnt;
+    char* tmp;
+    char* p;
+    int r;
+    cs_arity_fixed(T, m, 2u, n, line);
+    if (!o->as.proc.open)
+      cs_runtime_error_as("OSError", line, "read() on a closed process");
+    addr = cs_bm_int(args[0], m, "address", line);
+    cnt = cs_bm_int(args[1], m, "n", line);
+    if (addr < 0)
+      cs_runtime_error_as("ValueError", line,
+                          "read() address must not be negative, got %" PRId64, addr);
+    if (cnt < 0)
+      cs_runtime_error_as("ValueError", line, "read() size must not be negative, got %" PRId64,
+                          cnt);
+    if (cnt == 0) return cs_bytes_of(NULL, 0u);
+    /* read into scratch first: a failed read allocates nothing in the GC */
+    tmp = (char*)malloc((size_t)cnt);
+    if (tmp == NULL) cs_runtime_error(line, "out of memory");
+    r = cs_os_proc_read(o->as.proc.h, o->as.proc.pid, (uint64_t)addr, tmp, (size_t)cnt);
+    if (r != CS_PROC_OK) {
+      free(tmp);
+      cs_proc_raise(r, "read", cnt, (uint64_t)addr, o->as.proc.pid, line);
+    }
+    p = cs_gc_buf(CS_GC_BYTES, (size_t)cnt, line);
+    memcpy(p, tmp, (size_t)cnt);
+    free(tmp);
+    return cs_bytes_of(p, (size_t)cnt);
+  }
+  if (strcmp(m, "write") == 0) {
+    int64_t addr;
+    const void* src;
+    size_t len;
+    int r;
+    cs_arity_fixed(T, m, 2u, n, line);
+    if (!o->as.proc.open)
+      cs_runtime_error_as("OSError", line, "write() on a closed process");
+    addr = cs_bm_int(args[0], m, "address", line);
+    if (args[1].tag == CS_BYTES) {
+      src = args[1].as.s.p;
+      len = args[1].as.s.len;
+    } else if (args[1].tag == CS_BUFFER) {
+      src = args[1].as.o->as.vec.data;
+      len = args[1].as.o->as.vec.len;
+    } else {
+      cs_runtime_error_as("TypeError", line,
+                          "write() argument 'data' must be bytes or buffer, got %s",
+                          cs_type_name(args[1]));
+      return cs_none(); /* not reached */
+    }
+    if (addr < 0)
+      cs_runtime_error_as("ValueError", line,
+                          "write() address must not be negative, got %" PRId64, addr);
+    if (len == 0u) return cs_none();
+    /* All-or-nothing (SPEC §15.6): both OSes stop a write at the first bad
+     * page and keep what they wrote before it. Read the range first (it
+     * must be mapped), and if the write fails, write the original bytes
+     * back over it: that undoes exactly the part that was written. */
+    {
+      char* orig = (char*)malloc(len);
+      if (orig == NULL) cs_runtime_error(line, "out of memory");
+      r = cs_os_proc_read(o->as.proc.h, o->as.proc.pid, (uint64_t)addr, orig, len);
+      if (r == CS_PROC_OK) {
+        r = cs_os_proc_write(o->as.proc.h, o->as.proc.pid, (uint64_t)addr, src, len);
+        if (r != CS_PROC_OK)
+          (void)cs_os_proc_write(o->as.proc.h, o->as.proc.pid, (uint64_t)addr, orig, len);
+      }
+      free(orig);
+    }
+    if (r != CS_PROC_OK)
+      cs_proc_raise(r, "write", (int64_t)len, (uint64_t)addr, o->as.proc.pid, line);
     return cs_none();
   }
   cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
@@ -6350,6 +6563,7 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
     case CS_BYTES: return cs_method_bytes(obj, name, args, nargs, line);
     case CS_FILE: return cs_method_file(obj, name, args, nargs, line);
     case CS_BUFFER: return cs_method_buffer(obj, name, args, nargs, line);
+    case CS_PROCESS: return cs_method_process(obj, name, args, nargs, line);
     default:
       cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'",
                        cs_type_name(obj), name);
@@ -6658,6 +6872,7 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
       break;
     case CS_PTR: /* SPEC §15.2: repr == display (`<ptr 0x…>`) */
     case CS_BUFFER: /* SPEC §15.5: repr == display (`<buffer of N bytes>`) */
+    case CS_PROCESS: /* SPEC §15.6: repr == display (`<process <pid>>`) */
       cs_display_buf(b, v, line);
       break;
     default: /* CS_UNSET / CS_MISSING are unreachable behind cs_no_missing */
@@ -7314,6 +7529,8 @@ static bool cs_attr_probe(cs_value obj, const char* name, int line) {
   if (obj.tag == CS_FILE)
     return strcmp(name, "closed") == 0 || strcmp(name, "name") == 0;
   if (obj.tag == CS_PTR) return strcmp(name, "address") == 0; /* §15.2 */
+  if (obj.tag == CS_PROCESS) /* §15.6 */
+    return strcmp(name, "pid") == 0 || strcmp(name, "closed") == 0;
   return false;
 }
 
@@ -7483,6 +7700,8 @@ cs_value cs_builtin_id(cs_value obj, int line) {
     case CS_BOUND_METHOD:
     case CS_ITERATOR:
     case CS_FILE:
+    case CS_BUFFER:  /* SPEC §15.5 */
+    case CS_PROCESS: /* SPEC §15.6 */
       /* heap objects: the pointer with bit 63 set (SPEC §5.11.5) — no two
        * live heap objects share one. */
       return cs_int((int64_t)((uint64_t)(uintptr_t)obj.as.o | (1ULL << 63)));

@@ -1,0 +1,2 @@
+err_proc_arity.cst:2:5: error: 'proc_open' expects 1 argument(s), got 2
+err_proc_arity.cst:3:5: error: 'proc_open' expects 1 argument(s), got 0

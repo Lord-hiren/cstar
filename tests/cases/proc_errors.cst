@@ -1,0 +1,151 @@
+// process errors: unmapped memory, a range that runs off a mapping (all or nothing), negative values, wrong types, closed handles, ids that are no process, unhashable (SPEC §15.6, §15.8)
+cfunc mypid() -> int:
+    #ifdef _WIN32
+    extern int _getpid(void);
+    return _getpid();
+    #else
+    extern int getpid(void);
+    return getpid();
+    #endif
+
+cfunc on_windows() -> bool:
+    #ifdef _WIN32
+    return 1;
+    #else
+    return 0;
+    #endif
+
+cinclude "lib/proctest.h"
+cfunc two_pages() -> ptr:
+    return proctest_two_pages();
+
+cfunc ro_data() -> ptr:
+    static const char ro[16] = "read-only bytes";
+    return (void*)ro;
+
+pid = mypid()
+p = proc_open(pid)
+P = " in process " + str(pid)
+
+try:
+    p.read(0, 4)
+except OSError as e:
+    print("read 0:", e.message == "cannot read 4 bytes at 0x0" + P)
+try:
+    p.write(0, b"ab")
+except OSError as e:
+    print("write 0:", e.message == "cannot write 2 bytes at 0x0" + P)
+
+// all or nothing: a range that starts on a mapped page and runs onto an
+// inaccessible one fails whole — the read returns nothing, the write changes nothing
+pg = two_pages().address
+edge = pg + 4096 - 4
+p.write(edge, b"ABCD")
+try:
+    print(p.read(edge, 8))
+except OSError as e:
+    print("cross read:", e.message == "cannot read 8 bytes at 0x" + format(edge, "x") + P)
+try:
+    p.write(edge, b"wxyz1234")
+except OSError as e:
+    print("cross write:", e.message == "cannot write 8 bytes at 0x" + format(edge, "x") + P)
+print("unchanged:", p.read(edge, 4))
+print("whole page:", len(p.read(pg, 4096)))
+
+big = 1 << 47
+try:
+    print(p.read(big, 1))
+except OSError as e:
+    print("high:", e.message == "cannot read 1 bytes at 0x" + format(big, "x") + P)
+
+// a read-only page: Linux refuses the write, Windows may make it (SPEC §15.6); both print ok
+ro = ro_data().address
+orig = p.read(ro, 15)
+print(orig)
+try:
+    p.write(ro, orig)
+    print("ro:", "ok" if on_windows() else "wrote")
+except OSError as e:
+    print("ro:", "ok" if e.message == "cannot write 15 bytes at 0x" + format(ro, "x") + P else e.message)
+
+for args in [[-1, 4], [0, -4], [-1, -4]]:
+    try:
+        p.read(args[0], args[1])
+    except ValueError as e:
+        print(e.message)
+try:
+    p.write(-8, b"x")
+except ValueError as e:
+    print(e.message)
+try:
+    p.write(-8, b"")
+except ValueError as e:
+    print(e.message)
+
+for bad in [1.5, "0", True, None]:
+    try:
+        p.read(bad, 1)
+    except TypeError as e:
+        print(e.message)
+try:
+    p.read(0, False)
+except TypeError as e:
+    print(e.message)
+for bad in ["ab", [1, 2], 7]:
+    try:
+        p.write(0, bad)
+    except TypeError as e:
+        print(e.message)
+try:
+    p.write("0", 7)
+except TypeError as e:
+    print(e.message)
+
+try:
+    p.read()
+except TypeError as e:
+    print(e.message)
+try:
+    p.close(1)
+except TypeError as e:
+    print(e.message)
+try:
+    p.peek(0)
+except TypeError as e:
+    print(e.message)
+try:
+    print(p.handle)
+except AttributeError as e:
+    print(e.message)
+print(hasattr(p, "pid"), hasattr(p, "closed"), hasattr(p, "read"))
+
+try:
+    s = {p}
+except TypeError as e:
+    print(e.message)
+try:
+    m = {}
+    m[p] = 1
+except TypeError as e:
+    print(e.message)
+
+p.close()
+for name in ["read", "write"]:
+    try:
+        if name == "read":
+            p.read(-1, "x")
+        else:
+            p.write(-1, 5)
+    except OSError as e:
+        print(e.message)
+
+for bad in [0, -1, -9223372036854775807 - 1, 2147483648, 2147483647]:
+    try:
+        proc_open(bad)
+    except OSError as e:
+        print(e.message)
+for bad in ["1", True, 1.0, None]:
+    try:
+        proc_open(bad)
+    except TypeError as e:
+        print(e.message)

@@ -571,3 +571,39 @@ static void* cs_os_lib_sym(void* handle, const char* name) {
   memcpy(&p, &f, sizeof p);
   return p;
 }
+
+/* ---- other-process memory (SPEC §15.6) ---------------------------------- */
+
+static int cs_os_proc_open(int64_t pid, void** h) {
+  HANDLE p = OpenProcess(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION |
+                             PROCESS_QUERY_LIMITED_INFORMATION,
+                         FALSE, (DWORD)pid);
+  *h = NULL;
+  if (p == NULL)
+    return GetLastError() == ERROR_ACCESS_DENIED ? CS_PROC_DENIED : CS_PROC_NOSUCH;
+  *h = (void*)p;
+  return CS_PROC_OK;
+}
+
+static int cs_os_proc_read(void* h, int64_t pid, uint64_t addr, void* dst, size_t n) {
+  SIZE_T got = 0;
+  (void)pid;
+  if (ReadProcessMemory((HANDLE)h, (LPCVOID)(uintptr_t)addr, dst, (SIZE_T)n, &got) &&
+      got == (SIZE_T)n)
+    return CS_PROC_OK;
+  return GetLastError() == ERROR_ACCESS_DENIED ? CS_PROC_DENIED : CS_PROC_FAULT;
+}
+
+static int cs_os_proc_write(void* h, int64_t pid, uint64_t addr, const void* src,
+                            size_t n) {
+  SIZE_T put = 0;
+  (void)pid;
+  if (WriteProcessMemory((HANDLE)h, (LPVOID)(uintptr_t)addr, src, (SIZE_T)n, &put) &&
+      put == (SIZE_T)n)
+    return CS_PROC_OK;
+  return GetLastError() == ERROR_ACCESS_DENIED ? CS_PROC_DENIED : CS_PROC_FAULT;
+}
+
+static void cs_os_proc_close(void* h) {
+  if (h != NULL) CloseHandle((HANDLE)h);
+}

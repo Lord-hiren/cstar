@@ -100,6 +100,9 @@ typedef enum cs_tag {
   CS_BUFFER,   /* heap object (SPEC §15.5): fixed-length raw bytes in
                 * `as.vec` (len, data); the storage is zeroed, never moves,
                 * is at least 1 byte (never NULL) and is freed by the sweep */
+  CS_PROCESS,  /* heap object (SPEC §15.6): another process opened by
+                * proc_open; owns its OS handle (Windows), which close()
+                * and the sweep release */
   CS_MISSING   /* §13 binder sentinel: omitted parameter slot. MUST NEVER
                 * escape into user operations; ops hitting it report
                 * `internal error: missing argument`. */
@@ -914,6 +917,8 @@ cs_value cs_builtin_env(cs_value name, cs_value dflt, int line);
 /* SPEC §15.5: the buffer type (shadowable builtins, like args/env). */
 cs_value cs_builtin_buffer(cs_value n, int line);
 cs_value cs_builtin_buffer_from(cs_value x, int line);
+/* SPEC §15.6: open another process's memory (shadowable builtin). */
+cs_value cs_builtin_proc_open(cs_value pid, int line);
 cs_value cs_builtin_zip(const cs_value* pos, size_t npos, int line);
 
 /* Attribute deletion (SPEC §5.11.5 delattr): removes a dynamic instance
@@ -1027,6 +1032,11 @@ struct cs_obj {
                          * Python — and freed only by the sweep) */
       struct cs_obj* next_open; /* open-file registry link (SPEC §5.11.5) */
     } file; /* CS_FILE */
+    struct {
+      int64_t pid;
+      bool open;  /* false once closed (close() or the sweep) */
+      void* h;    /* the OS handle (Windows HANDLE); unused on Linux */
+    } proc; /* CS_PROCESS (SPEC §15.6) */
   } as;
 };
 
@@ -1849,6 +1859,7 @@ static inline bool cs_truthy(cs_value v, int line) {
                                 * are always truthy (Python: no __bool__) */
     case CS_PTR: return true;  /* SPEC §15.2: never NULL, always truthy */
     case CS_BUFFER: return true; /* SPEC §15.5: always truthy, even empty */
+    case CS_PROCESS: return true; /* SPEC §15.6: always truthy */
     case CS_RANGE:
       /* Exact emptiness for any int64 bounds — this test never overflows:
        * step>0 → start < stop; step<0 → start > stop. */

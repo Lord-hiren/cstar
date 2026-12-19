@@ -1,0 +1,11 @@
+process True False True
+True True
+b"hello" b"world"
+b"HELLO, world"
+b"HELLO, WORLD"
+b"\xfe\xff\xff\xff\xff\xff\xff\xff" [254, 255, 255, 255, 255, 255, 255, 255]
+513
+b"" b"" None None
+True True
+True
+False True False True False

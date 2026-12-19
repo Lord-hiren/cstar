@@ -1,0 +1,28 @@
+// 20 000 processes opened and dropped without close(): the collector closes each handle, so the open-handle count stays bounded (SPEC §15.6, §15.7 rule 7)
+cinclude "lib/proctest.h"
+cfunc handles() -> int:
+    return proctest_handles();
+
+cfunc mypid() -> int:
+    #ifdef _WIN32
+    extern int _getpid(void);
+    return _getpid();
+    #else
+    extern int getpid(void);
+    return getpid();
+    #endif
+
+pid = mypid()
+before = handles()
+peak = before
+ok = 0
+for i in range(20000):
+    p = proc_open(pid)
+    if p.pid == pid:
+        ok += 1
+    junk = buffer(65536)   // allocation pressure: a collection about every 16 opens
+    if i % 1000 == 0:
+        h = handles()
+        if h > peak:
+            peak = h
+print(ok, before >= 0, "bounded" if peak - before < 64 else "grew by " + str(peak - before))

@@ -1,0 +1,7 @@
+// two buffers are two objects: `is` and id() tell them apart even with equal contents, while == compares contents (SPEC §15.5; regression: 14-01 made every buffer identical)
+a = buffer(2)
+b = buffer(2)
+c = a
+print(a is b, a is c, a is not b, id(a) == id(b), id(a) == id(c), a == b)
+b[0] = 1
+print(a == b, a is b)

@@ -1,0 +1,41 @@
+read 0: True
+write 0: True
+cross read: True
+cross write: True
+unchanged: b"ABCD"
+whole page: 4096
+high: True
+b"read-only bytes"
+ro: ok
+read() address must not be negative, got -1
+read() size must not be negative, got -4
+read() address must not be negative, got -1
+write() address must not be negative, got -8
+write() address must not be negative, got -8
+read() argument 'address' must be int, got float
+read() argument 'address' must be int, got text
+read() argument 'address' must be int, got bool
+read() argument 'address' must be int, got None
+read() argument 'n' must be int, got bool
+write() argument 'data' must be bytes or buffer, got text
+write() argument 'data' must be bytes or buffer, got list
+write() argument 'data' must be bytes or buffer, got int
+write() argument 'address' must be int, got text
+'process.read() takes 2 argument(s), got 0
+'process.close() takes 0 argument(s), got 1
+'process' object has no method 'peek'
+'process' object has no attribute 'handle'
+True True False
+unhashable type: 'process'
+unhashable type: 'process'
+read() on a closed process
+write() on a closed process
+no process with id 0
+no process with id -1
+no process with id -9223372036854775808
+no process with id 2147483648
+no process with id 2147483647
+proc_open() argument 'pid' must be int, got text
+proc_open() argument 'pid' must be int, got bool
+proc_open() argument 'pid' must be int, got float
+proc_open() argument 'pid' must be int, got None

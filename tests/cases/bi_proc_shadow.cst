@@ -1,0 +1,33 @@
+// proc_open is shadowable like buffer: a parameter, local or nested function of the name wins, and elsewhere the call reaches the builtin, in the entry and in an imported module (a global of the name is covered by bi_buffer_shadow) (SPEC §3.5, §15.6)
+from lib.proclib import opens
+
+cfunc mypid() -> int:
+    #ifdef _WIN32
+    extern int _getpid(void);
+    return _getpid();
+    #else
+    extern int getpid(void);
+    return getpid();
+    #endif
+
+param(proc_open):
+    return proc_open + 1
+
+local():
+    proc_open = "local"
+    return proc_open
+
+nested():
+    proc_open(n):
+        return "nested " + str(n)
+    return proc_open(3)
+
+builtin_here(pid):
+    p = proc_open(pid)
+    t = type(p)
+    p.close()
+    return t
+
+pid = mypid()
+print(builtin_here(pid), opens(pid))
+print(param(41), local(), nested())
