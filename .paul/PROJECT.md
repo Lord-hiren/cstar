@@ -64,12 +64,13 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] Release-grade installers: upgrades tested on both OSes, the setup refuses while cstar runs, winget manifests (`cstar.cstar`) — Phase 10
 - [x] Code signing pipeline: two rounds (exes, then the setup) through SignPath Foundation once configured; test-signed branches; unsigned releases until then — Phase 10
 - [x] C functions: `cfunc name(p: ctype, …) -> ctype:` with a C body and `cinclude` (system and local headers): every §15.2 number type, bool, None, text and bytes; `cstar_raise` from C; errors at the cstar call line; C diagnostics at `.cst` lines; local headers in the run-cache key — Phase 12 (Linux; Windows runs pending)
+- [x] `extern "lib", …:` blocks call shared-library functions through typed C pointers (no libffi): lazy load at the first call, retried after a failure; OS suffixes filter names and paths; relative paths resolved from the `.cst` folder and part of the run-cache key; Windows searches the program's folder and System32 only; the opaque `ptr` type — Phase 13 (Linux verified; the Windows harness checks are written, their CI run pending your push)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
 ### Active (In Progress)
 
-- [ ] **v0.5 Native Interop** (phases 11–14, started 2026-12-15): C functions (`cfunc`), typed `extern` calls into shared libraries, a `buffer` type and other-process memory. Phase 11 done 2026-12-16: SPEC §15 approved, every mechanism prototyped (Linux runs, Windows builds). Phase 12 done 2026-12-18: C functions (SPEC §15.3 complete). Next: Phase 13, `extern` blocks and `ptr`
+- [ ] **v0.5 Native Interop** (phases 11–14, started 2026-12-15): C functions (`cfunc`), typed `extern` calls into shared libraries, a `buffer` type and other-process memory. Phase 11 done 2026-12-16: SPEC §15 approved, every mechanism prototyped (Linux runs, Windows builds). Phase 12 done 2026-12-18: C functions (SPEC §15.3 complete). Phase 13 done 2026-12-19: `extern` blocks and `ptr` (SPEC §15.4; Windows CI pending a push). Next: Phase 14, `buffer` and process memory
 - [ ] **v0.4 Cross-platform SDK** (phases 5–10, started 2026-11-17): a native Windows SDK anyone can install — one installer (`.msi` / winget), a bundled C compiler, no WSL; Linux keeps working and gets a tarball / `.deb`; the same tests pass natively on both in CI
 
 ### Planned (Next)
@@ -158,6 +159,8 @@ and Linux, with servers, packages and low-level memory access built in.
 | A cfunc is a FuncDecl with a C body; the call line reaches its wrapper through the runtime global `cs_native_line`; cfuncs are excluded from every analysis that reads cstar bodies | No ABI change; an empty cstar body is not "no effects" (try elision once missed cfunc errors) | 2026-12-16 | Active |
 | Long text copies for C are protected GC blocks; a `cstar_raise` longjmp is cleaned up by the handler's protect-depth restore | Closes Phase 11's leak gap with no new unwind machinery | 2026-12-16 | Active |
 | Local headers key the run cache (recursively), and only programs that have one get the extra key material | No stale cached programs; every other cache key unchanged | 2026-12-18 | Active |
+| Externs call through typed slots bound at first call, arguments checked before the library loads; the run-cache key covers the source path and resolved library paths | No libffi; an argument error never depends on the library; no stale cached program after a move | 2026-12-18 | Active |
+| On Windows a resolved library path uses `\` only; one test expectation per case for both OSes (the case finds its OS and compares exact per-OS texts) | Byte-identical outputs without loosening tests | 2026-12-19 | Active |
 
 ## Success Metrics
 
@@ -190,4 +193,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-18 after Phase 12 (C functions: cfunc and cinclude, SPEC §15.3)*
+*Last updated: 2026-12-19 after Phase 13 (FFI: extern blocks and ptr, SPEC §15.4)*

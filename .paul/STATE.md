@@ -8,31 +8,31 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-18 — after Phase 12)
+See: .paul/PROJECT.md (updated 2026-12-19 — after Phase 13)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.5 Native Interop — Phase 13 FFI `extern` blocks and `ptr`, from SPEC §15.4 (v0.4 code-complete; publish 0.4.0 + /paul:complete-milestone still open)
+**Current focus:** v0.5 Native Interop — Phase 14 Memory (`buffer`, process memory), from SPEC §15.5–§15.6 (v0.4 code-complete; publish 0.4.0 + /paul:complete-milestone still open; Phases 11–13 not yet run on real Windows)
 
 ## Current Position
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
-Phase: 13 of 14 — 3rd of 4 in v0.5 (FFI: `extern` blocks, the `ptr` type) — In Progress
-Plan: 13-02 applying — Tasks 1–2 done (c378f4a, 5b85bbf), waiting at the push checkpoint (Task 3)
-Status: APPLY in progress — checkpoint: you push phase-13-ffi-extern, CI on real Windows is the proof
-Last activity: 2026-12-19 — 13-02 Tasks 1–2 applied (local gates green: 467/467, smoke, check_docs, make windows sdk warning-free). Before: 2026-12-18 created .paul/phases/13-ffi-extern/13-02-PLAN.md (Windows parity: OS-neutral ext_errors, `\` in resolved Windows paths, the harness builds cstest.dll, 3 Windows search/retry/cache checks, a push checkpoint for CI on real Windows)
+Phase: 14 of 14 — 4th of 4 in v0.5 (Memory: `buffer`, process memory) — Not started
+Plan: Not started (Phase 13 complete: 13-01 + 13-02)
+Status: Ready to plan
+Last activity: 2026-12-19 — 13-02 unified (push checkpoint answered "next" → later), Phase 13 complete, transitioned to Phase 14
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (6 of 6 phases; 15 plans done; publish pending)
-- v0.5 Native Interop: [█████░░░░░] 50% (2 of 4 phases)
-- Phase 13: [█████░░░░░] 50% (13-01 ✓; 13-02 next)
+- v0.5 Native Interop: [███████░░░] 75% (3 of 4 phases)
+- Phase 14: [░░░░░░░░░░] 0% (14-01 buffer, 14-02 process memory)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [13-02: Tasks 1–2 done; push checkpoint open]
+  ✓        ✓        ✓     [Loop complete — Phase 13 done, ready to plan Phase 14]
 ```
 
 ## Accumulated Context
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-19 (13-02 unify): Phase 13 complete. Push checkpoint answered "next" → later (Windows CI deferred, as 10-02/10-05). On Windows every `/` of a resolved relative library path becomes `\` (SPEC §15.4 first; joined as written, so `./r.dll` → `<dir>\.\r.dll`); SPEC: the program's folder = build output folder / the run cache for `run`; ext_errors finds its OS and compares exact per-OS texts (one .out); `tests/ffi/build.sh --dll`; the Windows harness builds cstest.dll with the SDK clang and runs extern_dll_search, extern_retry_win, extern_cache_win (fixtures tests/winext/); the spikes item moves to Phase 14 | Phase 13 | First Windows CI run of 11–13 may need a fix round |
 | Rename to cstar; milestone order by priority (see ROADMAP.md) | Init | Sets all future work |
 | Build the Windows checkout from WSL (`wsl -d Ubuntu-24.04 -- …`); long scratch work goes under `/root` (WSL clears `/tmp` when it idles out) | Phase 1–2 | Every build/test command goes through WSL |
 | LF everywhere; test expectations `-text` (byte-exact) | Phase 1 | Never convert line endings; `.out` files are stored exactly |
@@ -105,10 +106,10 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; "freely code in app" meaning (memory-access scope settled in SPEC §15, 2026-12-16) | Init | S | v0.8 / v0.4 planning |
-| Run the cfn_* and ext_* cases on Windows (`make test-windows` or CI on a pushed branch); `make windows` is warning-free. ext_errors is Linux-only as written (`.out` lines 1–2 list the `.so` names tried; the relative-path check expects `(tried /`): make it OS-neutral or give Windows its own expectation | 12-01, 12-02, 13-01 | S | 13-02 |
+| Push phase-13-ffi-extern (carries Phases 11–13) and get every CI job green: windows-test runs every cfn_/ext_/ptr_ case and the new extern_dll_search, extern_retry_win, extern_cache_win (likely failure points: bash calling the SDK's clang.exe; the canonical folder in extern_retry_win; PATH reaching the bare .exe). Fix failures with regression cases | 12-01 … 13-02 | S (you push) | Next session with GitHub credentials |
 | The native-int lane can emit `cs_nl_<v>`/`cs_nl_ok_<v>` that are set but never read (`-Wunused-but-set-variable` under `-Wall -Wextra`, e.g. `for i in range(n)` whose body never reads `i`); the 12-02 driver emits the same; the driver doesn't pass `-Wall`, so no user sees it | 13-01 | S | Any codegen plan |
 | quick-reference.md §20 "Not available yet" is stale (says Linux-only, no args/env) | 12-01 | S | Any docs pass |
-| Run the Windows interop prototypes (`tests/spikes/interop/`, built warning-free only) and check the expected OS differences | 11-01 | S | 13-02 (CI on Windows) or the Windows PC |
+| Windows checks for buffer/procmem (the c_function/extern_call prototypes are superseded by the real cases, 13-02) | 11-01 | S | Phase 14 |
 | Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01; the setup refuses install folders over 150 characters since 07-02, the SDK's longest path being 80.) | 05-02 | S | Phase 10 |
 | lintian on the `.deb`: `malformed-contact` (no e-mail by choice), `no-changelog`, `no-manual-page` | 07-02 | S | Phase 10 |
 | Windows speed: allocation-heavy code runs ~3× slower than Linux (UCRT malloc vs glibc; 1M small lists 81 ms vs 28 ms; 07-01 benchmark 125 vs 45 ms; arithmetic equal). Candidates: a bundled allocator (e.g. mimalloc) or a runtime arena | 06-01 | M | A later speed phase |
@@ -132,8 +133,8 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Last commit: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-13-ffi-extern (from phase-12-c-functions 0a60ef3; local only); 13-01 complete there. Don't push it before 13-02 (the Windows job would fail the ext cases)
+Last commit: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
+Branch: phase-13-ffi-extern (from phase-12-c-functions 0a60ef3; local only); Phase 13 complete there — ready to push (carries Phases 11–12). Phase 14 starts a phase-14 branch from it
 phase-12-c-functions: Phase 12 complete at 0a60ef3 (12-01 + 12-02; local only)
 phase-11-interop-design: Phase 11 complete at db1afb9 (local only)
 phase-10-v04-release: Phase 10 complete at 22319e2; tag v0.4.0 → 2c5a001 (both local only)
@@ -150,9 +151,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 13-02 Task 3 checkpoint (push the branch, report CI)
-Next action: push phase-13-ffi-extern, report CI ("green" or the failures), then /paul:unify .paul/phases/13-ffi-extern/13-02-PLAN.md; separately, publish v0.4.0 from a machine with GitHub credentials, then /paul:complete-milestone for v0.4
-Resume file: .paul/phases/13-ffi-extern/13-02-PLAN.md
+Stopped at: Phase 13 complete, ready to plan Phase 14
+Next action: /paul:plan for Phase 14 (14-01 the `buffer` type); separately, push phase-13-ffi-extern for the Windows CI run, and publish v0.4.0 then /paul:complete-milestone for v0.4
+Resume file: .paul/ROADMAP.md
 
 ---
 *STATE.md — Updated after every significant action*
