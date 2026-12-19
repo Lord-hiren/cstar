@@ -199,9 +199,11 @@ end. GitHub's runner, for example, checks out to `D:` and has no `D:\tmp`.
 `make test-windows` builds the SDK. `tests/run_tests_windows.sh` then runs every
 `tests/cases/*.cst` through `build-win/sdk/bin/cstar.exe run` as a real Windows
 process, with the same sidecar rules as `make test`. Only Windows' own folders
-are on `PATH`, so the SDK's bundled compiler is the only one there is. It also
-checks that stderr never contains a CR byte. It then runs end-to-end checks of
-the Windows run path:
+are on `PATH`, so the SDK's bundled compiler is the only one there is. Before
+the cases it builds the extern test library as `tests/cases/lib/ffi/cstest.dll`
+with the SDK's `clang.exe` (`tests/ffi/build.sh --dll`); a failed build stops the
+run with exit 1. It also checks that stderr never contains a CR byte. It then
+runs end-to-end checks of the Windows run path:
 
 - with the SDK's compiler hidden, a program run before still starts from the
   cache, and a new one gets the missing-compiler message and exit code 1;
@@ -217,6 +219,16 @@ the Windows run path:
   on Linux. `tests/argenv/run_windows.ps1` sets the variables inside Windows,
   one of them empty, and passes a raw command line, because WSL would drop the
   empty variable.
+- `extern_dll_search` (SPEC §15.4 "Search"): `tests/winext/search.cst`, built
+  with the test library next to it as `winsearch.dll`, loads it from any
+  current folder; a copy of the `.exe` without the DLL fails with the exact
+  names tried although the DLL is in the current folder and in a folder first
+  on `PATH`; and `cstar.exe run` does not find a DLL next to the source.
+- `extern_retry_win`: `tests/winext/retry.cst` fails to load `./r.dll`, copies
+  the library there itself, and loads it at the second call. The first error
+  must name the resolved path, written with `\` only.
+- `extern_cache_win`: `tests/winext/tag.cst` in two folders, each with its own
+  `lib/cstest.dll`, run with one shared cache, prints each folder's tag.
 
 Finally it prints an in-program throw/catch timing next to Linux, for
 information. The run takes well under a minute. The cache and `%TEMP%` are
@@ -404,6 +416,9 @@ build/cstar run tests/cases/ext_types.cst </dev/null | diff tests/cases/ext_type
 
 `build.sh [out-dir]` writes elsewhere, and `CST_TAG=n` sets what `cst_tag()`
 returns (the `extern_cache` check builds two libraries that differ only there).
+`build.sh --dll` writes `cstest.dll` instead, with `-shared` and no `-fPIC`; `CC`
+names a Windows-targeting clang, and a compiler that is a `.exe` gets its paths in
+Windows form (the Windows harness uses this with the SDK's `clang.exe`).
 
 Twenty extra CLI-level checks follow the cases:
 

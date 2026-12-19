@@ -30,7 +30,7 @@ the Unreleased section use the names of their time. For the narrative see
   its C body`. `cfunc`, `cinclude` and `extern` stay ordinary names outside
   their declaration shapes. The editor highlights C bodies as C and
   documents both words.
-- **extern blocks** (SPEC §15.4; Linux, Windows to follow): `extern "lib", …:`
+- **extern blocks** (SPEC §15.4; Linux and Windows): `extern "lib", …:`
   with indented typed declarations, `NAME(param: ctype, …) [-> ctype] [as
   ALIAS]`, calls functions in shared libraries through typed C function
   pointers, with no foreign-function library. `"c"` and `"m"` name the C and
@@ -39,7 +39,9 @@ the Unreleased section use the names of their time. For the narrative see
   the first call of a function from its block, after the arguments are
   checked; a failed load or lookup raises `OSError` (`cannot load library
   '<lib>' (tried …)`, `function '<name>' not found in library '<lib>'`) and is
-  retried at the next call.
+  retried at the next call. On Windows a library is searched for in the
+  program's folder and System32 only (never the current folder or `PATH`),
+  and a resolved path is written with `\` only.
 - **The `ptr` type** (SPEC §15.2): an opaque C pointer for `cfunc` and
   `extern` parameters and results. It displays as `<ptr 0x…>`, compares and
   hashes by address, is always truthy, and `p.address` reads the address as a

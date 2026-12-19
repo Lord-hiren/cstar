@@ -1,0 +1,8 @@
+// extern_dll_search (tests/run_tests_windows.sh): a bare library name is searched for in the program's folder and System32 only — never the current folder or PATH (SPEC §15.4 "Search")
+extern "winsearch":
+    cst_i32(x: i32) -> i32
+
+try:
+    print(cst_i32(7))
+except OSError as e:
+    print(e.message)

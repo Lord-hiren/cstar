@@ -105,7 +105,7 @@ runtime/          cstar_rt.{h,c}; OS calls via cs_os_* — POSIX in cstar_rt.c, 
 - To add a case, start the `.cst` with a one-line comment naming what it proves and its SPEC §. Generate the `.out` with `build/cstar run`, **review it** (cross-check against Python where parity applies), then add `.err`/`.exit` for failures.
 - Every bug fix lands with a regression case. Never loosen a test to make it pass.
 - The harness isolates `XDG_CACHE_HOME` and scratch dirs per run.
-- The `ext_`/`rt_ext_` cases call `tests/ffi/cstest.c`, which the harness builds into the git-ignored `tests/cases/lib/ffi/` before the cases. To run one of them on its own, run `bash tests/ffi/build.sh` once first.
+- The `ext_`/`rt_ext_` cases call `tests/ffi/cstest.c`, which the harness builds into the git-ignored `tests/cases/lib/ffi/` before the cases. To run one of them on its own, run `bash tests/ffi/build.sh` once first. The Windows harness builds `cstest.dll` there itself, with the SDK's clang (`build.sh --dll`).
 
 ## Rules that are easy to break
 

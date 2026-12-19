@@ -86,6 +86,13 @@ The roadmap split for Phases 12–14:
 | 14-01 | The `buffer` type: its heap kind, methods, indexing and slicing, `bytes(b)`, passing to C, GC marking and sweep |
 | 14-02 | Process memory: `proc_open` and the `process` object, Linux and Windows, permission tests in CI (containers, where ptrace rules are controllable) |
 
+> **Note (2026-12-19, plan 13-02):** Windows parity is done through the real cases: the Windows
+> harness builds the test library as `cstest.dll` with the SDK's clang, every `cfn_`/`ext_`/`ptr_`
+> case runs through `cstar.exe`, and three end-to-end checks prove the search rules (program
+> folder and System32 only), the retry and the run-cache key. Those cases supersede the
+> `c_function` and `extern_call` prototypes, so the prototypes were not run on Windows; `buffer`
+> and `procmem` are checked with Phase 14.
+
 > **Note (2026-12-18, plan 13-01):** two §15.4 points were settled while implementing `extern` on
 > Linux, and SPEC states both. **A suffix filters paths too.** The library-name table applies its
 > first matching row, so `"lib/x.so"` is tried only on Linux and `"lib/x.dll"` only on Windows;

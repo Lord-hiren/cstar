@@ -194,7 +194,7 @@ collection; the trade is that one extra iteration of garbage stays pinned.
 ## Native code and the GC
 
 > **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12) and `extern` with `ptr`
-> (Phase 13, Linux) are implemented on the development branch; `buffer` and `process` (Phase 14)
+> (Phase 13, Linux and Windows) are implemented on the development branch; `buffer` and `process` (Phase 14)
 > are still design. The
 > prototypes in `tests/spikes/interop/` check each rule against the collector.
 

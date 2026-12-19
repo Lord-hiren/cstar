@@ -14,7 +14,9 @@
 #                 winget manifests (make winget, checked); uploads the SDK,
 #                 both package sets and the manifests as artifacts;
 # - windows-test: the Windows suite (tests/run_tests_windows.sh) run natively
-#                 in Git Bash on a Windows runner against that SDK;
+#                 in Git Bash on a Windows runner against that SDK (it builds
+#                 the extern test DLL with the SDK's clang first, and checks
+#                 the extern search rules end to end);
 # - linux-install: each package upgraded over its older version, then the .deb
 #                 and the .tar.gz installed, used (the whole suite
 #                 through the installed cstar) and removed in clean Ubuntu

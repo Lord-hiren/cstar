@@ -409,9 +409,10 @@ else:
 On Windows, `"c"` and `"m"` both mean `ucrtbase.dll`, and a library is
 loaded with `LoadLibraryExW` and `LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`: the
 program's folder and System32. `PATH` and the current folder are not
-searched. To ship a DLL with a script, put it next to the `.cst` file and name
-it with a path, `extern "./scan.dll":`, which is resolved from the `.cst`
-file's folder.
-
-> Windows support for `extern` is the next step of 0.5 development; until it
-> lands, the rules above are what it will follow (SPEC §15.4).
+searched. With `cstar run` the program's folder is the run cache, not the
+`.cst` file's folder. To ship a DLL with a script, put it next to the `.cst`
+file and name it with a path, `extern "./scan.dll":`, which is resolved from
+the `.cst` file's folder (on Windows, written with `\` only: the names tried
+in an error show `C:\tools\scan\.\scan.dll`). A program made with
+`cstar build` also finds a DLL by its bare name in the `.exe`'s own folder,
+so `extern "scan":` works when `scan.dll` is shipped next to `scan.exe`.

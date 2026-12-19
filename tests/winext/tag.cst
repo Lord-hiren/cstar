@@ -1,0 +1,5 @@
+// extern_cache_win (tests/run_tests_windows.sh): a relative library path is resolved from the source's folder at compile time and keys the run cache, so one source in two folders loads each folder's own library (SPEC §14.7, §15.4)
+extern "lib/libcstest.so", "lib/cstest.dll":
+    cst_tag() -> i32
+
+print(cst_tag())

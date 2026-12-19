@@ -12,14 +12,19 @@
 #   * <name>.out  — exact byte match of stdout;
 #   * <name>.err  — every line a substring of stderr; absent: stderr empty;
 #   * <name>.exit — expected exit code (default 0); stdin is <name>.in or empty;
-# plus: stderr never contains a CR byte. Then end-to-end checks of the Windows
-# run path: a cache hit with the compiler gone, a cache-less run that leaves
-# %TEMP% empty, `build` + the .exe run directly, an uncaught error's exit code,
-# a %TEMP% path with non-ASCII characters, the HTTP builtins (WinHTTP) against
-# the local echo server of run_tests.sh's http_local check, args()/env() with
-# non-ASCII arguments and variables (the argenv check), and the missing-
-# compiler message; and, for information, a throw/catch timing (next to Linux
-# when a Linux build/cstar is there, i.e. from WSL).
+# plus: stderr never contains a CR byte. Before the cases it builds the extern
+# test library tests/cases/lib/ffi/cstest.dll with the SDK's clang.exe
+# (tests/ffi/build.sh --dll); a failed build stops the run (exit 1). Then
+# end-to-end checks of the Windows run path: a cache hit with the compiler
+# gone, a cache-less run that leaves %TEMP% empty, `build` + the .exe run
+# directly, an uncaught error's exit code, a %TEMP% path with non-ASCII
+# characters, the HTTP builtins (WinHTTP) against the local echo server of
+# run_tests.sh's http_local check, args()/env() with non-ASCII arguments and
+# variables (the argenv check), the missing-compiler message, and extern on
+# Windows (tests/winext/: extern_dll_search — the program's folder and
+# System32 only, never the current folder or PATH; extern_retry_win;
+# extern_cache_win); and, for information, a throw/catch timing (next to
+# Linux when a Linux build/cstar is there, i.e. from WSL).
 #
 # The C compiler is the SDK's own (build-win/sdk/toolchain: llvm-mingw's clang,
 # found by cstar.exe next to itself — SPEC §10). The Windows PATH holds only
@@ -116,6 +121,15 @@ cleanup() {
   [ -n "$made_tmp" ] && rm -rf "$tmp_dir"
 }
 trap cleanup EXIT
+
+# The extern test library, as Windows names it: tests/cases/lib/ffi/cstest.dll
+# (the ext_ cases name "lib/ffi/libcstest.so", "lib/ffi/cstest.dll"), built
+# with the SDK's own clang. Without it the ext cases cannot mean anything.
+ffi_dir="$repo_root/tests/cases/lib/ffi"
+if ! CC="$sdk/toolchain/bin/clang.exe" bash tests/ffi/build.sh --dll "$ffi_dir"; then
+  echo "error: cannot build $ffi_dir/cstest.dll with the SDK's clang" >&2
+  exit 1
+fi
 
 # win_cstar CACHE TEMP ARGS... — the SDK's cstar.exe with only Windows' own
 # folders on PATH (so its bundled compiler is the only one there is) and the
@@ -376,6 +390,84 @@ if [ -f "$w/argenv.exe" ]; then
     d+="  argenv.exe:"$'\n'"$(diff -u tests/argenv/expected.out "$w/argenv.built" | head -n 20 | sed 's/^/    /')"$'\n'
 fi
 e2e argenv_utf8 "$d"
+
+# extern on Windows (SPEC §15.4 "Search"): a bare name is looked for in the
+# program's folder and System32 only. tests/winext/search.cst, built into
+# app/ with the test library next to it as winsearch.dll, loads it from any
+# current folder. A copy of the .exe in bare/ (no DLL) must fail with the
+# exact names tried, although winsearch.dll is in the current folder and in a
+# folder first on PATH. With `run`, the program's folder is the cache, so a
+# DLL next to the source is not found either.
+d=""
+x="$w/dllsearch"
+rx="$rw/dllsearch"
+mkdir -p "$x/app" "$x/bare" "$x/cwd" "$x/onpath" "$x/src"
+for f in app cwd onpath src; do cp "$ffi_dir/cstest.dll" "$x/$f/winsearch.dll"; done
+cp tests/winext/search.cst "$x/src/search.cst"
+win_cstar "$run_root/cache" "$run_root/tmp" build tests/winext/search.cst \
+  -o "$rx/app/search.exe" >/dev/null 2>"$x/b.err" ||
+  d+="  build failed: $(head -n 3 "$x/b.err")"$'\n'
+if [ -f "$x/app/search.exe" ]; then
+  cp "$x/app/search.exe" "$x/bare/search.exe"
+  (cd "$w" && "$x/app/search.exe" >"$x/app.out" 2>"$x/app.err")
+  rc=$?
+  [ "$rc" -eq 0 ] || d+="  app/search.exe: exit $rc: $(head -n 3 "$x/app.err")"$'\n'
+  cmp -s tests/winext/search_found.out "$x/app.out" ||
+    d+="  app/search.exe (DLL in its folder): got '$(cat "$x/app.out")'"$'\n'
+  (cd "$x/cwd" && PATH="$x/onpath:$CSTAR_WIN_PATH" "$x/bare/search.exe" \
+    >"$x/bare.out" 2>"$x/bare.err")
+  rc=$?
+  [ "$rc" -eq 0 ] || d+="  bare/search.exe: exit $rc: $(head -n 3 "$x/bare.err")"$'\n'
+  cmp -s tests/winext/search_missing.out "$x/bare.out" ||
+    d+="  bare/search.exe (DLL only in the current folder and on PATH): got '$(cat "$x/bare.out")'"$'\n'
+fi
+(cd "$x/src" && win_cstar "$run_root/cache" "$run_root/tmp" run search.cst \
+  >"$x/run.out" 2>"$x/run.err")
+rc=$?
+[ "$rc" -eq 0 ] || d+="  run: exit $rc: $(head -n 3 "$x/run.err")"$'\n'
+cmp -s tests/winext/search_missing.out "$x/run.out" ||
+  d+="  run (DLL next to the source): got '$(cat "$x/run.out")'"$'\n'
+e2e extern_dll_search "$d"
+
+# A failed load is retried at the next call (SPEC §15.4 "When"), as
+# run_tests.sh's extern_retry: tests/winext/retry.cst copies the test library
+# to ./r.dll itself between its two calls. The first error names the resolved
+# path: the source's canonical folder, joined with `\` only.
+d=""
+x="$w/retry"
+mkdir -p "$x"
+rm -f "$x/r.dll"
+cp tests/winext/retry.cst "$x/retry.cst"
+win_cstar "$run_root/cache" "$run_root/tmp" run "$rw/retry/retry.cst" \
+  "$(winpath "$ffi_dir/cstest.dll")" "$(winpath "$x/r.dll")" \
+  >"$x/out" 2>"$x/err"
+rc=$?
+[ "$rc" -eq 0 ] || d+="  exit $rc: $(head -n 3 "$x/err")"$'\n'
+want="$(sed "s|@DIR@|$(winpath "$x" | sed 's/[\\&|]/\\&/g')|" tests/winext/retry.out)"
+[ "$(cat "$x/out")" = "$want" ] ||
+  d+="  expected:"$'\n'"$want"$'\n'"  got:"$'\n'"$(cat "$x/out")"$'\n'
+e2e extern_retry_win "$d"
+
+# A relative library path keys the run cache on Windows too (SPEC §14.7,
+# §15.4), as run_tests.sh's extern_cache: tests/winext/tag.cst in two folders,
+# each with its own lib/cstest.dll (cst_tag() 1 and 2), run from its folder
+# with one shared cache, must print that folder's tag every time.
+d=""
+x="$w/extcache"
+mkdir -p "$x/cache"
+for t in 1 2; do
+  mkdir -p "$x/f$t"
+  cp tests/winext/tag.cst "$x/f$t/tag.cst"
+  CST_TAG=$t CC="$sdk/toolchain/bin/clang.exe" bash tests/ffi/build.sh --dll "$x/f$t/lib" \
+    2>"$x/lib.err" || d+="  cannot build the tag $t library: $(head -n 3 "$x/lib.err")"$'\n'
+done
+for t in 1 2 1 2; do
+  got="$(cd "$x/f$t" && win_cstar "$x/cache" "$run_root/tmp" run tag.cst 2>&1)"
+  [ "$got" = "$t" ] || d+="  run in f$t: expected '$t', got '$got'"$'\n'
+done
+n_exe="$(find "$x/cache" -name '*.exe' | wc -l | tr -d ' ')"
+[ "$n_exe" = 2 ] || d+="  expected 2 cached programs, found $n_exe"$'\n'
+e2e extern_cache_win "$d"
 
 echo "end-to-end: $e2e_pass passed, $e2e_fail failed, $e2e_skip skipped"
 

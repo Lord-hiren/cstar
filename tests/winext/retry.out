@@ -1,0 +1,2 @@
+first: cannot load library './libr.so' (tried @DIR@\.\r.dll)
+second: 2

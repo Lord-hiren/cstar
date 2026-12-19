@@ -3019,8 +3019,8 @@ time, so it is part of the key too.
 > in `tests/spikes/interop/`.
 >
 > **During 0.5 development** the section is implemented in steps. C functions and `cinclude`
-> (§15.3) are complete. `extern` declarations (§15.4) and the `ptr` type run on Linux (plan
-> 13-01); Windows follows in 13-02. Until its step lands, the C type `buffer` (14-01) is rejected
+> (§15.3) are complete. `extern` declarations (§15.4) and the `ptr` type run on Linux and
+> Windows. Until its step lands, the C type `buffer` (14-01) is rejected
 > with `C type '<t>' is not supported yet`. This message is temporary: it is removed by the step
 > that implements the type, and is not part of the 0.5 release.
 
@@ -3202,7 +3202,9 @@ print(cos(0.0), strlen("héllo"), c_abs(-7))   # 1.0 6 7
   - **Linux:** each file name is passed to `dlopen(RTLD_NOW | RTLD_LOCAL)`, with the system search
     (`LD_LIBRARY_PATH`, the cache, `/lib`, `/usr/lib`).
   - **Windows:** `LoadLibraryExW` with `LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`, which searches the
-    program's folder and System32. A name with a folder part also gets `…_DLL_LOAD_DIR`.
+    program's folder and System32. A name with a folder part also gets `…_DLL_LOAD_DIR`. The
+    program's folder is the folder of the executable: the output folder of `cstar build`, and
+    the run cache for `cstar run`, so a DLL next to the `.cst` file is found only through a path.
   - Neither OS searches the current folder, and Windows does not search `PATH`. To load a
     library from another folder, name it with its path.
 - **When.** A library is loaded at the first call of any function from its block, and its symbols

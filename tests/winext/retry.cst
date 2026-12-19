@@ -1,0 +1,15 @@
+// extern_retry_win (tests/run_tests_windows.sh): a failed load is retried at the next call; the program copies the library into place between its two calls: args() = source, destination (SPEC §15.4 "When")
+extern "./libr.so", "./r.dll":
+    cst_i32(x: i32) -> i32
+
+try:
+    print(cst_i32(1))
+except OSError as e:
+    print("first:", e.message)
+src = open(args()[0], "rb")
+data = src.read()
+src.close()
+dst = open(args()[1], "wb")
+dst.write(data)
+dst.close()
+print("second:", cst_i32(2))
