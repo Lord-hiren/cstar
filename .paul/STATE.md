@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-19 — after Phase 13)
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
 Phase: 14 of 14 — 4th of 4 in v0.5 (Memory: `buffer`, process memory) — Planning
-Plan: 14-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-19 — Created .paul/phases/14-memory/14-01-PLAN.md (the `buffer` type: heap kind, builtins, methods, C type, GC checks; 3 tasks, autonomous). Before: Phase 13 complete
+Plan: 14-01 applied (3 tasks), ready for UNIFY
+Status: APPLY complete
+Last activity: 2026-12-19 — Applied 14-01: eeedcdb (buffer type), c9fc3ce (buffer as a C type), 20a5bf3 (editor/docs); make test 476/0, smoke 1610/1610, check_docs 64/370, make windows sdk warning-free, A/B 0 diffs. Before: Created the 14-01 plan
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 14-01 created, awaiting approval]
+  ✓        ✓        ○     [Plan 14-01 applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -153,8 +153,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: Plan 14-01 created
-Next action: Review and approve plan, then /paul:apply .paul/phases/14-memory/14-01-PLAN.md; separately, push phase-13-ffi-extern for the Windows CI run, and publish v0.4.0 then /paul:complete-milestone for v0.4
+Stopped at: 14-01 APPLY complete
+Next action: /paul:unify .paul/phases/14-memory/14-01-PLAN.md; separately, push phase-13-ffi-extern for the Windows CI run, and publish v0.4.0 then /paul:complete-milestone for v0.4
 Resume file: .paul/phases/14-memory/14-01-PLAN.md
 
 ---
