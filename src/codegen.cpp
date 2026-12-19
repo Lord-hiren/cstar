@@ -10579,11 +10579,17 @@ std::string extern_ptr_name(const FuncDecl& f) {
   return "cs_xp_" + f.c_name.substr(f.c_name.rfind("cs_fn_") == 0 ? 6 : 0);
 }
 
-// The C type an extern declaration's pointer uses for a C type: bytes is a
-// single pointer there (the program passes the length itself).
+// The C type an extern declaration's pointer uses for a C type: bytes and
+// buffer are a single pointer there (the program passes the length itself).
 std::string extern_c_type(const CTypeInfo& t) {
   if (t.kind == CTypeKind::Bytes) return "const void*";
+  if (t.kind == CTypeKind::Buffer) return "void*";
   return t.c_type;
+}
+
+// SPEC §15.2: a C function's bytes and buffer parameters bring a length.
+bool ctype_has_len(CTypeKind k) {
+  return k == CTypeKind::Bytes || k == CTypeKind::Buffer;
 }
 }  // namespace
 
@@ -10679,8 +10685,8 @@ void Emitter::emit_native_prelude() {
       if (!t) fail("cfunc '" + f->name + "': unchecked C type");
       if (i) sig += ", ";
       sig += std::string(t->c_type) + " " + f->params[i];
-      // SPEC §15.2: a bytes parameter also brings its length.
-      if (t->kind == CTypeKind::Bytes) sig += ", size_t " + f->params[i] + "_len";
+      // SPEC §15.2: a bytes or buffer parameter also brings its length.
+      if (ctype_has_len(t->kind)) sig += ", size_t " + f->params[i] + "_len";
     }
     if (sig.empty()) sig = "void";
     const CTypeInfo* rt = find_ctype(cf.result);
@@ -10688,6 +10694,11 @@ void Emitter::emit_native_prelude() {
     const std::string& file = f->loc.file.empty() ? prog_.file_path : f->loc.file;
     line("static " + std::string(rt->c_type) + " " + cfunc_body_name(*f) + "(" +
          sig + ") {");
+    // The hidden lengths are the generator's names, not the program's: a
+    // body that ignores one must not draw -Wunused-parameter on gen.c.
+    for (size_t i = 0; i < f->params.size(); ++i)
+      if (ctype_has_len(find_ctype(cf.ctypes[i])->kind))
+        line("  (void)" + f->params[i] + "_len;");
     line("#line " + std::to_string(cf.body_line) + " \"" + c_escape(file) + "\"");
     out_ += cf.body;
     if (!cf.body.empty() && cf.body.back() != '\n') out_ += '\n';
@@ -10770,6 +10781,10 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
       case CTypeKind::Ptr:  // SPEC §15.2: a ptr's address, None → NULL
         conv = "cs_carg_ptr(" + arg + ", " + tail;
         break;
+      case CTypeKind::Buffer:  // SPEC §15.5: the storage itself, no copy
+        line("  size_t cs_l" + std::to_string(i) + ";");
+        conv = "cs_carg_buffer(" + arg + ", &cs_l" + std::to_string(i) + ", " + tail;
+        break;
       default:
         fail("cfunc '" + f.name + "': C type '" + cf.ctypes[i] +
              "' has no conversion yet");
@@ -10780,7 +10795,7 @@ void Emitter::emit_cfunc_wrapper(const FuncDecl& f) {
     if (i) call += ", ";
     call += v;
     // SPEC §15.2: a C body gets the length too; an extern only the pointer.
-    if (t->kind == CTypeKind::Bytes && !cf.is_extern)
+    if (ctype_has_len(t->kind) && !cf.is_extern)
       call += ", cs_l" + std::to_string(i);
   }
   // SPEC §15.4: an extern binds at its first call, after its arguments are

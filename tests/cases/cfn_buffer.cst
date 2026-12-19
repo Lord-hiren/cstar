@@ -1,0 +1,51 @@
+// cfunc: a buffer argument is `uint8_t* <p>` plus `<p>_len`, with no copy: C writes the storage in place and cstar sees the writes after the call; a ptr from b.ptr() reaches the same storage; anything else is the §15.2 TypeError (SPEC §15.2, §15.3, §15.5)
+cfunc fill(b: buffer, v: u8) -> usize:
+    for (size_t i = 0; i < b_len; i++) b[i] = (uint8_t)(v + i);
+    return b_len;
+
+cfunc reverse(b: buffer) -> None:
+    for (size_t i = 0, j = b_len; i + 1 < j; i++, j--) {
+        uint8_t t = b[i]; b[i] = b[j - 1]; b[j - 1] = t;
+    }
+
+cfunc same_storage(b: buffer, p: ptr) -> bool:
+    return (void*)b == p;
+
+cfunc copy_into(dst: buffer, src: bytes) -> int:
+    size_t n = src_len < dst_len ? src_len : dst_len;
+    memcpy(dst, src, n);
+    return (int64_t)n;
+
+cfunc poke(p: ptr, at: usize, v: u8) -> None:
+    ((uint8_t*)p)[at] = v;
+
+b = buffer(6)
+print(fill(b, 10), list(b))
+reverse(b)
+print(list(b), bytes(b))
+print(same_storage(b, b.ptr()))
+print(copy_into(b, b"xyz"), bytes(b))
+print(copy_into(b, b"0123456789"), bytes(b))
+poke(b.ptr(), 5, 33)
+print(bytes(b), b.read_u8(5))
+
+e = buffer(0)
+print(fill(e, 1), list(e), reverse(e))
+one = buffer_from(b"q")
+reverse(one)
+print(bytes(one))
+
+// the argument is checked first: a bytes or None is not a buffer
+try:
+    fill(b"abc", 1)
+except TypeError as err:
+    print(err.message)
+try:
+    reverse(None)
+except TypeError as err:
+    print(err.message)
+try:
+    fill(b, 256)
+except ValueError as err:
+    print(err.message)
+print(bytes(b))

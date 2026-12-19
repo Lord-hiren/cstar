@@ -1,0 +1,15 @@
+// buffer: 200 000 buffers of 4 KiB (about 800 MB in all) are made, filled by C and dropped; the collector frees their storage, so memory stays bounded (peak RSS is measured outside the suite, as for gc_cfn_text) and the checksum is exact (SPEC §15.5, §15.7)
+cfunc stamp(b: buffer, v: u8) -> int:
+    for (size_t i = 0; i < b_len; i++) b[i] = (uint8_t)(v ^ i);
+    int64_t s = 0;
+    for (size_t i = 0; i < b_len; i++) s += b[i];
+    return s;
+
+total = 0
+last = None
+for i in range(200000):
+    b = buffer(4096)
+    total += stamp(b, i % 256) + b[4095]
+    if i % 50000 == 0:
+        last = buffer_from(b)
+print(total, len(last), last[0], last[1])

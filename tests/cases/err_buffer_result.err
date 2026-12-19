@@ -1,0 +1,3 @@
+err_buffer_result.cst:2:23: error: 'buffer' cannot be a C result type
+err_buffer_result.cst:4:7: error: duplicate parameter 'b_len' in function 'twice'
+err_buffer_result.cst:7:17: error: 'buffer' cannot be a C result type

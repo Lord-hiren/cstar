@@ -98,5 +98,17 @@ static int64_t cst_calls;
 CST_EXPORT void cst_noop(void) { cst_calls++; }
 CST_EXPORT int64_t cst_noop_calls(void) { return cst_calls; }
 
+/* ---- buffer (SPEC §15.5): writes in place, and reads through a ptr ---- */
+CST_EXPORT void cst_fill(void* p, size_t n, uint8_t v) {
+  uint8_t* b = (uint8_t*)p;
+  for (size_t i = 0; i < n; i++) b[i] = (uint8_t)(v + i);
+}
+CST_EXPORT uint64_t cst_sum(const void* p, size_t n) {
+  const uint8_t* b = (const uint8_t*)p;
+  uint64_t s = 0;
+  for (size_t i = 0; i < n; i++) s += b[i];
+  return s;
+}
+
 /* ---- the build tag ---- */
 CST_EXPORT int32_t cst_tag(void) { return CST_TAG; }

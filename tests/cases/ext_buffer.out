@@ -1,0 +1,8 @@
+[100, 101, 102, 103, 104, 105, 106, 107] 828 828
+[1, 2, 3, 103, 104, 105, 106, 107] 6
+[200, 201, 3, 103, 104, 105, 106, 107] 929 929
+0 0
+522240 522240 255 0 255
+never() argument 'p' must be buffer, got bytes
+cst_sum() argument 'p' must be buffer, got None
+OSError True

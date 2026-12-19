@@ -272,9 +272,6 @@ class Checker {
         error(cf.ctype_locs[i], "unknown C type '" + cf.ctypes[i] + "'");
       else if (t->kind == CTypeKind::Void)
         error(cf.ctype_locs[i], "'None' cannot be a C parameter type");
-      else if (ctype_not_supported_yet(t->kind))
-        error(cf.ctype_locs[i],
-              "C type '" + cf.ctypes[i] + "' is not supported yet");
     }
     if (cf.has_result) {
       const CTypeInfo* t = find_ctype(cf.result);
@@ -283,16 +280,14 @@ class Checker {
       else if (t->kind == CTypeKind::Bytes || t->kind == CTypeKind::Buffer)
         error(cf.result_loc,
               "'" + cf.result + "' cannot be a C result type");
-      else if (ctype_not_supported_yet(t->kind))
-        error(cf.result_loc,
-              "C type '" + cf.result + "' is not supported yet");
     }
     if (cf.is_extern) return;
-    // SPEC §15.3: a bytes parameter's hidden `<p>_len` is a parameter name
-    // too, so a declared parameter of that name is a duplicate.
+    // SPEC §15.3: a bytes or buffer parameter's hidden `<p>_len` is a
+    // parameter name too, so a declared parameter of that name is a duplicate.
     for (size_t i = 0; i < f.params.size(); ++i) {
       const CTypeInfo* t = find_ctype(cf.ctypes[i]);
-      if (!t || t->kind != CTypeKind::Bytes) continue;
+      if (!t || (t->kind != CTypeKind::Bytes && t->kind != CTypeKind::Buffer))
+        continue;
       const std::string len = f.params[i] + "_len";
       for (const std::string& q : f.params)
         if (q == len)

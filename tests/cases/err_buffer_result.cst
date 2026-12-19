@@ -1,0 +1,7 @@
+// cfunc and extern: buffer cannot be a C result type, and its hidden <p>_len parameter is a duplicate of a declared one; all three errors are reported (SPEC §15.2, §15.3, §15.8)
+cfunc make(n: int) -> buffer:
+    return 0;
+cfunc twice(b: buffer, b_len: int) -> int:
+    return 0;
+extern "c":
+    getbuf() -> buffer

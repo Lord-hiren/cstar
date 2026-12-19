@@ -1,7 +1,0 @@
-// cfunc and extern: buffer is rejected until its 0.5 plan lands, while ptr is accepted (SPEC §15 status note)
-cfunc f(c: ptr, d: buffer) -> int:
-    return 0;
-cfunc g() -> ptr:
-    return 0;
-extern "c":
-    memset(p: buffer, c: i32, n: usize) -> ptr

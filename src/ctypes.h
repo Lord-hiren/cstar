@@ -57,12 +57,6 @@ inline const CTypeInfo* find_ctype(const std::string& name) {
   return nullptr;
 }
 
-// During 0.5 development: C types whose plan has not landed yet
-// (SPEC §15 status note). ptr: 13-01; buffer: 14-01.
-inline bool ctype_not_supported_yet(CTypeKind k) {
-  return k == CTypeKind::Buffer;
-}
-
 // C11 keywords plus the <stdbool.h> macros: a parameter of a C function
 // cannot be named by one (SPEC §15.3).
 inline bool is_c_keyword(const std::string& w) {

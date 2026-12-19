@@ -1,2 +1,0 @@
-err_cfn_not_yet.cst:2:20: error: C type 'buffer' is not supported yet
-err_cfn_not_yet.cst:7:15: error: C type 'buffer' is not supported yet

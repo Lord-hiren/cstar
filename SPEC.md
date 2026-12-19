@@ -3019,10 +3019,8 @@ time, so it is part of the key too.
 > in `tests/spikes/interop/`.
 >
 > **During 0.5 development** the section is implemented in steps. C functions and `cinclude`
-> (§15.3) are complete. `extern` declarations (§15.4) and the `ptr` type run on Linux and
-> Windows. Until its step lands, the C type `buffer` (14-01) is rejected
-> with `C type '<t>' is not supported yet`. This message is temporary: it is removed by the step
-> that implements the type, and is not part of the 0.5 release.
+> (§15.3) are complete. `extern` declarations (§15.4), the `ptr` type and `buffer` (§15.5) run on
+> Linux and Windows. Process memory (§15.6) is the remaining step.
 
 Native interop lets a cstar program do four things:
 - **C functions** (§15.3): run C code written in a function body, with typed parameters;

@@ -1,0 +1,12 @@
+6 [10, 11, 12, 13, 14, 15]
+[15, 14, 13, 12, 11, 10] b"\x0f\x0e\x0d\x0c\x0b\x0a"
+True
+3 b"xyz\x0c\x0b\x0a"
+6 b"012345"
+b"01234!" 33
+0 [] None
+b"q"
+fill() argument 'b' must be buffer, got bytes
+reverse() argument 'b' must be buffer, got None
+fill() argument 'v' out of range for u8: 256
+b"01234!"

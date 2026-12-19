@@ -1,0 +1,39 @@
+// extern: a buffer parameter is a `void*` to the storage, written in place by the library and passed with its length as a separate usize; b.ptr() passes the same storage as a `ptr`; an argument TypeError comes before the library loads (SPEC §15.2, §15.4, §15.5)
+extern "lib/ffi/libcstest.so", "lib/ffi/cstest.dll":
+    cst_fill(p: buffer, n: usize, v: u8)
+    cst_sum(p: buffer, n: usize) -> u64
+    cst_fill(p: ptr, n: usize, v: u8) as fill_at
+    cst_sum(p: ptr, n: usize) -> u64 as sum_at
+
+extern "no_such_cstar_lib_for_buffers":
+    never(p: buffer, n: usize) -> i32
+
+b = buffer(8)
+cst_fill(b, len(b), 100)
+print(list(b), cst_sum(b, len(b)), sum(b))
+cst_fill(b, 3, 1)
+print(list(b), cst_sum(b, 3))
+
+// through b.ptr(): the same storage, with a ptr parameter
+fill_at(b.ptr(), 2, 200)
+print(list(b), sum_at(b.ptr(), len(b)), sum(b))
+print(cst_sum(buffer(0), 0), sum_at(buffer(0).ptr(), 0))
+
+// a larger buffer: the extern sees every byte
+big = buffer(4096)
+cst_fill(big, len(big), 0)
+print(cst_sum(big, len(big)), sum(big), big[255], big[256], big[4095])
+
+// the argument is checked before the library is looked for
+try:
+    never(b"abc", 3)
+except TypeError as err:
+    print(err.message)
+try:
+    cst_sum(None, 0)
+except TypeError as err:
+    print(err.message)
+try:
+    never(b, 8)
+except OSError as err:
+    print("OSError", "cannot load library 'no_such_cstar_lib_for_buffers'" in err.message)

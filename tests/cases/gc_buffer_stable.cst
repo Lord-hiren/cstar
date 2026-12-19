@@ -1,0 +1,46 @@
+// buffer: the storage never moves and keeps its contents across collections and heavy churn, C sees the same address every call, and a ptr from b.ptr() does not keep its buffer alive (SPEC §15.5, §15.7)
+cfunc where(b: buffer) -> ptr:
+    return b;
+
+cfunc csum(p: ptr, n: usize) -> int:
+    int64_t s = 0;
+    for (size_t i = 0; i < n; i++) s += ((const uint8_t*)p)[i];
+    return s;
+
+b = buffer(1000)
+for i in range(len(b)):
+    b[i] = (i * 7) % 256
+want = sum(b)
+addr = b.ptr().address
+print(want, where(b) == b.ptr(), csum(b.ptr(), len(b)) == want)
+
+moved = 0
+broken = 0
+keep = []
+for r in range(30):
+    for i in range(2000):
+        junk = buffer(64 + i % 200)
+        junk[0] = i % 256
+        words = [str(i), str(r), junk]
+        if i % 250 == 0:
+            keep.append(words)
+    collect()
+    if b.ptr().address != addr or where(b).address != addr:
+        moved += 1
+    if sum(b) != want or csum(b.ptr(), len(b)) != want or b[999] != (999 * 7) % 256:
+        broken += 1
+print("moved", moved, "broken", broken, "kept", len(keep))
+print(keep[5][2], keep[5][2][0])
+
+// a ptr alone does not keep a buffer alive: only reachable buffers survive
+keep = None
+collect()
+collect()
+k = buffer(10)
+p = k.ptr()
+print(collect() == 0)
+q = buffer(10).ptr()
+print(collect() > 0)
+k = None
+print(collect() > 0, p != q)
+print(sum(b) == want, b.ptr().address == addr)
