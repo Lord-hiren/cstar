@@ -1,11 +1,20 @@
-OSError: cannot load library 'nosuch_cstar_lib' (tried libnosuch_cstar_lib.so, nosuch_cstar_lib.so)
-OSError: cannot load library 'nosuch_cstar_lib' (tried libnosuch_cstar_lib.so, nosuch_cstar_lib.so)
-True True False
-True True False
+win_only ok
+win_only ok
+bare name ok
+bare name ok
+path prefix ok
+path suffix ok
+one name tried ok
+absolute ok
+one separator ok
+path prefix ok
+path suffix ok
+one name tried ok
+absolute ok
+one separator ok
 OSError: function 'no_such_function_in_libm' not found in library 'm'
 OSError: function 'no_such_function_in_libm' not found in library 'm'
 1.0
-OSError: cannot load library 'only_windows.dll' (no file name for this OS)
 TypeError: nothing() argument 'x' must be int, got text
 TypeError: nosym() argument 'x' must be float, got None
 done

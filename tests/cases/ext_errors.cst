@@ -1,4 +1,4 @@
-// extern: loading is lazy — a missing library, a missing relative path, a missing symbol, a block with no file for this OS, a block never called; each OSError is raised again at the next call; an argument error comes before any load (SPEC §15.4, §15.8)
+// extern: loading is lazy — a missing library, a missing relative path, a missing symbol, a block with no file for this OS, a block never called; each OSError is raised again at the next call; an argument error comes before any load; one expectation on Linux and Windows, each message compared with its exact text for the OS the program finds itself on (SPEC §15.4, §15.8)
 extern "nosuch_cstar_lib":
     nothing(x: i32) -> i32
 
@@ -15,21 +15,59 @@ extern "only_windows.dll", "ALSO_WINDOWS.DLL":
 extern "never_called_lib":
     never(x: i32) -> i32
 
+// Prints the label and "ok", or both texts when they differ.
+check(label, got, want):
+    if got == want:
+        print(label, "ok")
+    else:
+        print(label, "MISMATCH:", got, "| expected:", want)
+
+// Which OS: the .dll-only block has no file name on Linux and fails to load on Windows.
+win_only_linux = "cannot load library 'only_windows.dll' (no file name for this OS)"
+win_only_windows = "cannot load library 'only_windows.dll' (tried only_windows.dll, ALSO_WINDOWS.DLL)"
+windows = False
+for attempt in range(2):
+    try:
+        print(win_only())
+    except OSError as e:
+        if attempt == 0:
+            windows = e.message == win_only_windows
+        if windows:
+            check("win_only", e.message, win_only_windows)
+        else:
+            check("win_only", e.message, win_only_linux)
+
+if windows:
+    tried = "nosuch_cstar_lib.dll, libnosuch_cstar_lib.dll"
+    suffix = "\\no\\such\\dir\\nothing.dll)"
+else:
+    tried = "libnosuch_cstar_lib.so, nosuch_cstar_lib.so"
+    suffix = "/no/such/dir/libnothing.so)"
+
 for attempt in range(2):
     try:
         print(nothing(1))
     except OSError as e:
-        print(e)
+        check("bare name", e.message, "cannot load library 'nosuch_cstar_lib' (tried " + tried + ")")
 
-// the tried list shows the resolved absolute path, which depends on the checkout
-prefix = "cannot load library 'no/such/dir/libnothing.so' (tried /"
-suffix = "/no/such/dir/libnothing.so)"
+// The tried list holds one resolved absolute path, which depends on the checkout: its start,
+// its end and its separators are checked; the library is named by its first string as written.
+prefix = "cannot load library 'no/such/dir/libnothing.so' (tried "
 for attempt in range(2):
     try:
         print(nothing_at_path())
     except OSError as e:
         m = e.message
-        print(m[:len(prefix)] == prefix, m[len(m) - len(suffix):] == suffix, "nothing.dll" in m)
+        check("path prefix", m[:len(prefix)], prefix)
+        path = m[len(prefix):len(m) - 1]
+        check("path suffix", m[len(m) - len(suffix):], suffix)
+        check("one name tried", ", " in path, False)
+        if windows:
+            check("absolute", path[1:3], ":\\")
+            check("one separator", "/" in path, False)
+        else:
+            check("absolute", path[:1], "/")
+            check("one separator", "\\" in path, False)
 
 for attempt in range(2):
     try:
@@ -37,11 +75,6 @@ for attempt in range(2):
     except OSError as e:
         print(e)
 print(cos(0.0))
-
-try:
-    print(win_only())
-except OSError as e:
-    print(e)
 
 // an argument error is raised before the library is looked at
 try:

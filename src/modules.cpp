@@ -1224,7 +1224,13 @@ std::vector<std::string> library_candidates(const std::string& s,
   auto as_path = [&]() -> std::string {
     if (!folder || platform::is_absolute_path(s)) return s;
     if (resolved) *resolved = true;
-    return path_join(decl_dir, s);
+    std::string p = path_join(decl_dir, s);
+    // Windows spells a resolved path with its own separator only, in the
+    // program, the run-cache key and the names tried (SPEC §15.4).
+    if (windows)
+      for (char& ch : p)
+        if (ch == '/') ch = '\\';
+    return p;
   };
   if (has_so_suffix(s)) {
     if (windows) return {};

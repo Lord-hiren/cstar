@@ -3192,7 +3192,8 @@ print(cos(0.0), strlen("héllo"), c_abs(-7))   # 1.0 6 7
   The first row that matches applies, so a suffix decides the OS for a path too: `"lib/x.so"`
   is tried only on Linux, `"lib/x.dll"` only on Windows, and `"lib/x"` on both. A string with a
   folder part that is relative is resolved from the folder of the declaring `.cst` file, fixed
-  at compile time; the names tried in an error show the resolved path.
+  at compile time; the names tried in an error show the resolved path. On Windows, every `/` in a
+  resolved path is written as `\`.
 
   If every string is skipped on the current OS, the block has no file to try. The program still
   compiles, and the first call raises (§15.8). A program can therefore carry a block for each OS

@@ -59,7 +59,8 @@ bool resolve_local_headers(Program& program, const std::string& entry_path,
 // applies: "c"/"m"; an OS suffix (`.so`/`.so.N…`, `.dll` in any case: that
 // OS only, else nothing); a folder part ('/' or '\\': both OSes); a bare
 // name. A relative path with a folder part is joined to `decl_dir`, as
-// written (no normalisation); `*resolved` is set when that happened.
+// written (no normalisation), except that on Windows every '/' of the
+// joined path becomes '\\'; `*resolved` is set when that happened.
 std::vector<std::string> library_candidates(const std::string& s,
                                             const std::string& decl_dir,
                                             bool windows, bool* resolved);
