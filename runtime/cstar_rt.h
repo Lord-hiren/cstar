@@ -97,6 +97,9 @@ typedef enum cs_tag {
   /* ---- SPEC §15.2 (0.5): native interop ---- */
   CS_PTR,      /* immediate: an address native code returned (`ptr`); never
                 * NULL (NULL converts to None) and never traced (§15.7) */
+  CS_BUFFER,   /* heap object (SPEC §15.5): fixed-length raw bytes in
+                * `as.vec` (len, data); the storage is zeroed, never moves,
+                * is at least 1 byte (never NULL) and is freed by the sweep */
   CS_MISSING   /* §13 binder sentinel: omitted parameter slot. MUST NEVER
                 * escape into user operations; ops hitting it report
                 * `internal error: missing argument`. */
@@ -486,7 +489,8 @@ typedef enum cs_iter_kind {
   CS_ITER_FILE,   /* SPEC §5.11.5: `src` is a CS_FILE; yields one line
                     * (text, or bytes in binary mode) per next() */
   CS_ITER_FVEC,   /* fvec: successive float64 elements */
-  CS_ITER_IVEC    /* ivec: successive int64 elements */
+  CS_ITER_IVEC,   /* ivec: successive int64 elements */
+  CS_ITER_BUFFER  /* buffer (SPEC §15.5): successive bytes as ints */
 } cs_iter_kind;
 
 typedef struct cs_iter {
@@ -562,6 +566,10 @@ CS_NORETURN void cs_native_raise(const char* cls, const char* msg);
 /* ptr (13-01): a ptr argument passes its address and None passes NULL;
  * anything else is the §15.8 TypeError. A NULL result is None. */
 void* cs_carg_ptr(cs_value v, const char* fn, const char* arg, int line);
+/* SPEC §15.2/§15.5: a buffer passes a pointer to its storage (no copy; C
+ * writes in place) and, through *len, its length. */
+uint8_t* cs_carg_buffer(cs_value v, size_t* len, const char* fn, const char* arg,
+                        int line);
 static inline cs_value cs_cret_ptr(void* r) { return cs_ptr(r); }
 /* extern (SPEC §15.4, 13-01): one slot per library block of the program.
  * `names` are the file names to try on this OS, computed by the driver at
@@ -903,6 +911,9 @@ cs_value cs_builtin_url_encode(cs_value text, int line);
  * None) when unset; a non-text name → TypeError. */
 cs_value cs_builtin_args(int line);
 cs_value cs_builtin_env(cs_value name, cs_value dflt, int line);
+/* SPEC §15.5: the buffer type (shadowable builtins, like args/env). */
+cs_value cs_builtin_buffer(cs_value n, int line);
+cs_value cs_builtin_buffer_from(cs_value x, int line);
 cs_value cs_builtin_zip(const cs_value* pos, size_t npos, int line);
 
 /* Attribute deletion (SPEC §5.11.5 delattr): removes a dynamic instance
@@ -1837,6 +1848,7 @@ static inline bool cs_truthy(cs_value v, int line) {
     case CS_FILE: return true; /* SPEC §5.11.5: iterators and open files
                                 * are always truthy (Python: no __bool__) */
     case CS_PTR: return true;  /* SPEC §15.2: never NULL, always truthy */
+    case CS_BUFFER: return true; /* SPEC §15.5: always truthy, even empty */
     case CS_RANGE:
       /* Exact emptiness for any int64 bounds — this test never overflows:
        * step>0 → start < stop; step<0 → start > stop. */

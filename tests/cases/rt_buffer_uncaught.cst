@@ -1,0 +1,8 @@
+// rt: an uncaught buffer error ends the program with the file:line report and exit 1; the output before it is kept (SPEC §15.5, §15.8)
+b = buffer(8)
+b.write_u32(0, 7)
+print(b.read_u32(0))
+show(buf):
+    return buf.read_u64(4)
+print(show(b))
+print("not reached")

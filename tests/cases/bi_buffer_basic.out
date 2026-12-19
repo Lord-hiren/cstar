@@ -1,0 +1,20 @@
+3735928559 239 1.5
+1 67305985
+16 b"\x01\x02\x03\x04"
+<buffer of 5 bytes> 5 [0, 0, 0, 0, 0] b"\x00\x00\x00\x00\x00"
+<buffer of 0 bytes> 0 b"" [] True True ptr
+buffer True
+b"hello" b"Hello"
+b"Hello" b"Hell!" 111 33 72
+b"el" b"olleH" b"Hlo" b"" bytes
+b"He" b"Jello"
+502 502 [74, 101, 108, 108, 111] 111
+True True False True False
+74 101 108 108 111
+120 [121, 122]
+True False True
+False False True False
+<buffer of 5 bytes> <buffer of 5 bytes> [<buffer of 5 bytes>, <buffer of 0 bytes>]
+b"\x00\x00abcXY\x00" b"abc" b"" b""
+b"\x00\x00abcXY\x00"
+b"3456456789"

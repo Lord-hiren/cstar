@@ -494,6 +494,10 @@ _Static_assert(sizeof(cs_gcblk) == 32, "cs_gcblk header must stay 32 bytes");
 #define CS_GC_BYTES 101u
 #define CS_GC_CELL 102u
 
+/* SPEC §15.5: a buffer's storage size — at least 1 byte, so even an empty
+ * buffer has a non-NULL address (b.ptr() is never None). */
+static inline size_t cs_buffer_alloc_size(size_t n) { return n ? n : 1u; }
+
 static cs_gcblk* cs_gc_head = NULL;
 static cs_gcblk* cs_gc_tail = NULL;
 size_t cs_gc_bytes = 0;        /* registered bytes live */
@@ -992,6 +996,7 @@ const char* cs_type_name(cs_value v) {
     case CS_FVEC: return "fvec";         /* SIMD float64 vector */
     case CS_IVEC: return "ivec";         /* SIMD int64 vector */
     case CS_PTR: return "ptr";           /* SPEC §15.2 */
+    case CS_BUFFER: return "buffer";     /* SPEC §15.5 */
     case CS_MISSING: return "unset"; /* internal sentinel; never observable */
   }
   return "unset";
@@ -1096,6 +1101,7 @@ static void cs_gc_mark_value(cs_value v) {
     case CS_FVEC:   /* SIMD vectors: heap object, leaf payload (data is
                      * freed by the sweep, never traced) */
     case CS_IVEC:
+    case CS_BUFFER: /* SPEC §15.5: leaf payload, storage freed by the sweep */
     case CS_ITERATOR: /* SPEC §5.11.5: boxed iteration state — the sweep
                        * frees its source iterator, so a live one that is
                        * never marked dies at the first collection */
@@ -1244,6 +1250,15 @@ static void cs_gc_sweep(void) {
           size_t vsz = (((vo->as.vec.len + 7u) / 8u) * 8u) * 8u;
           cs_gc_bytes -= vsz; /* balance cs_vec_alloc's accounting */
           cs_vec_buf_free(vo->as.vec.data, vsz);
+        }
+      } else if (kind == CS_BUFFER) {
+        /* SPEC §15.5/§15.7: the storage dies with its buffer (never pooled:
+         * a C caller may still hold an address it was told not to keep) */
+        cs_obj* bo = (cs_obj*)payload;
+        if (bo->as.vec.data != NULL) {
+          cs_gc_bytes -= cs_buffer_alloc_size(bo->as.vec.len);
+          free(bo->as.vec.data);
+          bo->as.vec.data = NULL;
         }
       } else if (kind == CS_FILE) {
         /* SPEC §5.11.5: a swept open file still closes its handle and
@@ -1613,6 +1628,10 @@ static int cs_value_eq(cs_value a, cs_value b) {
         if (ad[i] != bd[i]) return 0;
       return 1;
     }
+    case CS_BUFFER: /* SPEC §15.5: contents, buffer with buffer only */
+      return a.as.o->as.vec.len == b.as.o->as.vec.len &&
+             memcmp(a.as.o->as.vec.data, b.as.o->as.vec.data,
+                    a.as.o->as.vec.len) == 0;
     case CS_SET: {
       const cs_table* ta;
       const cs_table* tb;
@@ -2351,6 +2370,12 @@ static void cs_display_buf(cs_buf* b, cs_value v, int line) {
       cs_buf_addc(b, ']', line);
       break;
     }
+    case CS_BUFFER: { /* SPEC §15.5: `<buffer of N bytes>` */
+      char tmp[64];
+      int k = snprintf(tmp, sizeof tmp, "<buffer of %zu bytes>", v.as.o->as.vec.len);
+      cs_buf_addn(b, tmp, (size_t)k, line);
+      break;
+    }
     case CS_IVEC: {
       size_t k, n = v.as.o->as.vec.len;
       const int64_t* d = (const int64_t*)v.as.o->as.vec.data;
@@ -2766,6 +2791,26 @@ bool cs_contains(cs_value item, cs_value container, int line) {
     case CS_BYTES: /* bytes: subbytes */
       if (item.tag != CS_BYTES) cs_bad_binary(line, "->", item, container);
       return cs_str_contains(container, item);
+    case CS_BUFFER: { /* SPEC §15.5: a bytes or buffer sub-sequence */
+      const uint8_t* hay = (const uint8_t*)container.as.o->as.vec.data;
+      size_t hn = container.as.o->as.vec.len, nn, i;
+      const uint8_t* nd;
+      if (item.tag == CS_BYTES) {
+        nd = (const uint8_t*)item.as.s.p;
+        nn = item.as.s.len;
+      } else if (item.tag == CS_BUFFER) {
+        nd = (const uint8_t*)item.as.o->as.vec.data;
+        nn = item.as.o->as.vec.len;
+      } else {
+        cs_bad_binary(line, "->", item, container);
+        return false; /* not reached */
+      }
+      if (nn == 0u) return true;
+      if (nn > hn) return false;
+      for (i = 0; i + nn <= hn; i++)
+        if (hay[i] == nd[0] && memcmp(hay + i, nd, nn) == 0) return true;
+      return false;
+    }
     case CS_LIST:
     case CS_TUPLE: { /* element `==` */
       size_t i, n = container.as.o->as.seq.len;
@@ -2834,6 +2879,11 @@ cs_iter cs_iter_open(cs_value v, int line) {
     case CS_IVEC:
       it.kind = (v.tag == CS_FVEC) ? CS_ITER_FVEC : CS_ITER_IVEC;
       it.src = v; /* holds a reference (no copy) */
+      it.idx = 0;
+      break;
+    case CS_BUFFER: /* SPEC §15.5: bytes as ints; the length is fixed */
+      it.kind = CS_ITER_BUFFER;
+      it.src = v;
       it.idx = 0;
       break;
     case CS_ITERATOR:
@@ -2905,6 +2955,13 @@ bool cs_iter_next(cs_iter* it, cs_value* out) {
       const struct cs_obj* o = it->src.as.o;
       if (it->idx >= o->as.vec.len) return false;
       *out = cs_int(((const int64_t*)o->as.vec.data)[it->idx]);
+      it->idx += 1;
+      return true;
+    }
+    case CS_ITER_BUFFER: {
+      const struct cs_obj* o = it->src.as.o;
+      if (it->idx >= o->as.vec.len) return false;
+      *out = cs_int(((const uint8_t*)o->as.vec.data)[it->idx]);
       it->idx += 1;
       return true;
     }
@@ -4398,7 +4455,8 @@ size_t cs_len(cs_value v, int line) {
     case CS_LIST:
     case CS_TUPLE: return v.as.o->as.seq.len;
     case CS_FVEC:
-    case CS_IVEC: return v.as.o->as.vec.len;
+    case CS_IVEC:
+    case CS_BUFFER: return v.as.o->as.vec.len;
     case CS_MAP:
     case CS_SET: return v.as.o->as.table.live;
     default:
@@ -4421,7 +4479,8 @@ static size_t cs_index_len(cs_value c) {
     case CS_STRING: return cs_text_count(c.as.s.p, c.as.s.len);
     case CS_BYTES: return c.as.s.len;
     case CS_FVEC:
-    case CS_IVEC: return c.as.o->as.vec.len;
+    case CS_IVEC:
+    case CS_BUFFER: return c.as.o->as.vec.len;
     default: return c.as.o->as.seq.len;
   }
 }
@@ -4443,7 +4502,8 @@ cs_value cs_index_get(cs_value container, cs_value idx, int line) {
     case CS_STRING:
     case CS_BYTES:
     case CS_FVEC:
-    case CS_IVEC: {
+    case CS_IVEC:
+    case CS_BUFFER: {
       const char* cname = cs_type_name(container);
       size_t i;
       if (idx.tag != CS_INT)
@@ -4458,6 +4518,8 @@ cs_value cs_index_get(cs_value container, cs_value idx, int line) {
           return cs_float(((const double*)container.as.o->as.vec.data)[i]);
         case CS_IVEC:
           return cs_int(((const int64_t*)container.as.o->as.vec.data)[i]);
+        case CS_BUFFER:
+          return cs_int(((const uint8_t*)container.as.o->as.vec.data)[i]);
         case CS_BYTES:
           return cs_int((unsigned char)container.as.s.p[i]);
         default: { /* text: 1-code-point Text (§5) */
@@ -4529,6 +4591,21 @@ void cs_index_set(cs_value container, cs_value idx, cs_value val, int line) {
                          cs_type_name(val));
       ((int64_t*)container.as.o->as.vec.data)[i] =
           val.tag == CS_BOOL ? (val.as.b ? 1 : 0) : val.as.i;
+      return;
+    }
+    case CS_BUFFER: { /* SPEC §15.5: Python's bytearray texts */
+      size_t i;
+      if (idx.tag != CS_INT)
+        cs_runtime_error_as("TypeError", line, "buffer indices must be integers, not %s",
+                            cs_type_name(idx));
+      i = cs_norm_index(idx.as.i, container.as.o->as.vec.len, "buffer", line);
+      if (val.tag != CS_INT)
+        cs_runtime_error_as("TypeError", line,
+                            "'%s' object cannot be interpreted as an integer",
+                            cs_type_name(val));
+      if (val.as.i < 0 || val.as.i > 255)
+        cs_runtime_error_as("ValueError", line, "byte must be in range(0, 256)");
+      ((uint8_t*)container.as.o->as.vec.data)[i] = (uint8_t)val.as.i;
       return;
     }
     case CS_STRING: /* §12: immutable kinds */
@@ -4632,6 +4709,7 @@ cs_value cs_slice(cs_value container, cs_value start, cs_value stop,
   switch (container.tag) {
     case CS_STRING:
     case CS_BYTES:
+    case CS_BUFFER: /* SPEC §15.5: a slice is a new bytes */
     case CS_LIST:
     case CS_TUPLE:
       break;
@@ -4667,14 +4745,18 @@ cs_value cs_slice(cs_value container, cs_value start, cs_value stop,
         return cs_obj_value(o, tag);
       }
     }
-    case CS_BYTES: {
+    case CS_BYTES:
+    case CS_BUFFER: {
       cs_value out;
       char* p = NULL;
       int64_t cur = first;
+      const char* src = container.tag == CS_BYTES
+                            ? container.as.s.p
+                            : (const char*)container.as.o->as.vec.data;
       if (count > 0u) {
         p = cs_gc_buf(CS_GC_BYTES, count, line);
         for (k = 0; k < count; k++) {
-          p[k] = container.as.s.p[(size_t)cur];
+          p[k] = src[(size_t)cur];
           if (k + 1u < count) cur += st;
         }
       }
@@ -4710,6 +4792,7 @@ void cs_slice_bounds(cs_value container, cs_value start, cs_value stop,
   switch (container.tag) {
     case CS_STRING:
     case CS_BYTES:
+    case CS_BUFFER: /* SPEC §15.5: a slice is a new bytes */
     case CS_LIST:
     case CS_TUPLE:
       break;
@@ -4759,6 +4842,7 @@ size_t cs_unpack_len(cs_value v, int line) {
     case CS_TUPLE: return v.as.o->as.seq.len;
     case CS_STRING: return cs_text_count(v.as.s.p, v.as.s.len);
     case CS_BYTES: return v.as.s.len;
+    case CS_BUFFER: return v.as.o->as.vec.len; /* SPEC §15.5: like bytes */
     case CS_MAP: return v.as.o->as.table.live; /* keys */
     case CS_SET: return v.as.o->as.table.live; /* elements (insertion order) */
     case CS_RANGE: {
@@ -4804,6 +4888,8 @@ cs_value cs_unpack_get(cs_value v, size_t i, int line) {
     }
     case CS_BYTES:
       return cs_int((unsigned char)v.as.s.p[i]);
+    case CS_BUFFER:
+      return cs_int(((const uint8_t*)v.as.o->as.vec.data)[i]);
     case CS_MAP: {
       const cs_table* t = &v.as.o->as.table;
       size_t j, seen = 0;
@@ -5905,6 +5991,278 @@ static cs_value cs_method_bytes(cs_value obj, const char* m,
   return cs_none(); /* not reached */
 }
 
+/* ---- SPEC §15.5: buffer --------------------------------------------- *
+ * A buffer is a CS_BUFFER object whose `as.vec` holds the length and a
+ * calloc'd storage block of cs_buffer_alloc_size(len) bytes (at least 1, so
+ * the address is never NULL). The storage never moves; the sweep frees it
+ * (§15.7 rule 5). Multi-byte access goes through memcpy with an explicit
+ * byte order, so offsets need no alignment. */
+
+static cs_value cs_buffer_new(size_t n, int line) {
+  cs_obj* o = cs_obj_new(CS_BUFFER, line);
+  size_t sz = cs_buffer_alloc_size(n);
+  void* d = calloc(sz, 1u);
+  if (d == NULL) cs_runtime_error(line, "out of memory");
+  cs_gc_bytes += sz; /* GC pressure, balanced by the sweep */
+  o->as.vec.len = n;
+  o->as.vec.data = d;
+  return cs_obj_value(o, CS_BUFFER);
+}
+
+cs_value cs_builtin_buffer(cs_value n, int line) {
+  cs_no_missing(n, line);
+  if (n.tag != CS_INT)
+    cs_runtime_error_as("TypeError", line, "buffer() argument 'n' must be int, got %s",
+                        cs_type_name(n));
+  if (n.as.i < 0)
+    cs_runtime_error_as("ValueError", line,
+                        "buffer() size must not be negative, got %" PRId64, n.as.i);
+  return cs_buffer_new((size_t)n.as.i, line);
+}
+
+cs_value cs_builtin_buffer_from(cs_value x, int line) {
+  const void* src;
+  size_t n;
+  cs_value r;
+  cs_no_missing(x, line);
+  if (x.tag == CS_BYTES) {
+    src = x.as.s.p;
+    n = x.as.s.len;
+  } else if (x.tag == CS_BUFFER) {
+    src = x.as.o->as.vec.data;
+    n = x.as.o->as.vec.len;
+  } else {
+    cs_runtime_error_as("TypeError", line,
+                        "buffer_from() argument must be bytes or buffer, got %s",
+                        cs_type_name(x));
+    return cs_none(); /* not reached */
+  }
+  /* x stays reachable from the caller's slot: cs_buffer_new may collect,
+   * but the source storage does not move */
+  r = cs_buffer_new(n, line);
+  if (n) memcpy(r.as.o->as.vec.data, src, n);
+  return r;
+}
+
+uint8_t* cs_carg_buffer(cs_value v, size_t* len, const char* fn, const char* arg,
+                        int line) {
+  if (v.tag != CS_BUFFER)
+    cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be buffer, got %s",
+                        fn, arg, cs_type_name(v));
+  *len = v.as.o->as.vec.len;
+  return (uint8_t*)v.as.o->as.vec.data;
+}
+
+/* The typed-access element types (SPEC §15.5). */
+typedef enum {
+  CS_BT_U8, CS_BT_I8, CS_BT_U16, CS_BT_I16, CS_BT_U32, CS_BT_I32,
+  CS_BT_U64, CS_BT_I64, CS_BT_F32, CS_BT_F64
+} cs_bt;
+
+static const struct {
+  const char* name;
+  size_t size;
+} cs_bt_info[] = {{"u8", 1}, {"i8", 1}, {"u16", 2}, {"i16", 2}, {"u32", 4},
+                  {"i32", 4}, {"u64", 8}, {"i64", 8}, {"f32", 4}, {"f64", 8}};
+
+/* Parses "u32", "u32_be", ...; returns false for anything else. */
+static bool cs_bt_parse(const char* t, cs_bt* out, bool* be) {
+  size_t i, k;
+  for (i = 0; i < sizeof cs_bt_info / sizeof cs_bt_info[0]; i++) {
+    k = strlen(cs_bt_info[i].name);
+    if (strncmp(t, cs_bt_info[i].name, k) != 0) continue;
+    if (t[k] == '\0') {
+      *out = (cs_bt)i;
+      *be = false;
+      return true;
+    }
+    if (strcmp(t + k, "_be") == 0 && cs_bt_info[i].size > 1u) {
+      *out = (cs_bt)i;
+      *be = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+static int64_t cs_bm_int(cs_value v, const char* m, const char* p, int line) {
+  if (v.tag != CS_INT) /* bool is not int (SPEC §5.1) */
+    cs_runtime_error_as("TypeError", line, "%s() argument '%s' must be int, got %s", m,
+                        p, cs_type_name(v));
+  return v.as.i;
+}
+
+/* The offset of an access of `size` bytes, checked to lie wholly inside. */
+static size_t cs_bm_off(cs_value v, size_t size, const cs_obj* o, const char* m,
+                        int line) {
+  int64_t off = cs_bm_int(v, m, "offset", line);
+  size_t n = o->as.vec.len;
+  if (off < 0 || (uint64_t)off > n || size > n - (size_t)off)
+    cs_runtime_error_as("IndexError", line,
+                        "%s() offset %" PRId64 " out of range for a buffer of length %zu",
+                        m, off, n);
+  return (size_t)off;
+}
+
+static uint64_t cs_bm_load(const uint8_t* p, size_t size, bool be) {
+  uint64_t r = 0;
+  size_t i;
+  for (i = 0; i < size; i++)
+    r |= (uint64_t)p[be ? size - 1u - i : i] << (8u * i);
+  return r;
+}
+
+static void cs_bm_store(uint8_t* p, size_t size, bool be, uint64_t v) {
+  size_t i;
+  for (i = 0; i < size; i++) p[be ? size - 1u - i : i] = (uint8_t)(v >> (8u * i));
+}
+
+static cs_value cs_bm_read(cs_obj* o, cs_bt t, bool be, cs_value off, const char* m,
+                           int line) {
+  size_t size = cs_bt_info[t].size;
+  size_t at = cs_bm_off(off, size, o, m, line);
+  uint64_t u = cs_bm_load((const uint8_t*)o->as.vec.data + at, size, be);
+  switch (t) {
+    case CS_BT_U8:
+    case CS_BT_U16:
+    case CS_BT_U32: return cs_int((int64_t)u);
+    case CS_BT_I8: return cs_int((int8_t)(uint8_t)u);
+    case CS_BT_I16: return cs_int((int16_t)(uint16_t)u);
+    case CS_BT_I32: return cs_int((int32_t)(uint32_t)u);
+    case CS_BT_I64: return cs_int((int64_t)u);
+    case CS_BT_U64:
+      if (u > (uint64_t)INT64_MAX)
+        cs_runtime_error_as("ValueError", line, "%s() value %" PRIu64 " does not fit in int",
+                            m, u);
+      return cs_int((int64_t)u);
+    case CS_BT_F32: {
+      uint32_t w = (uint32_t)u;
+      float f;
+      memcpy(&f, &w, 4u);
+      return cs_float((double)f);
+    }
+    case CS_BT_F64: {
+      double d;
+      memcpy(&d, &u, 8u);
+      return cs_float(d);
+    }
+  }
+  return cs_none(); /* not reached */
+}
+
+static void cs_bm_write(cs_obj* o, cs_bt t, bool be, cs_value off, cs_value val,
+                        const char* m, int line) {
+  size_t size = cs_bt_info[t].size;
+  uint64_t u = 0;
+  size_t at;
+  /* the value is checked first, then the offset (arguments left to right
+   * by type, then ranges — the same order as a C call) */
+  if (off.tag != CS_INT) (void)cs_bm_int(off, m, "offset", line);
+  if (t == CS_BT_F32 || t == CS_BT_F64) {
+    double d;
+    if (val.tag == CS_FLOAT) d = val.as.d;
+    else if (val.tag == CS_INT) d = (double)val.as.i;
+    else {
+      cs_runtime_error_as("TypeError", line, "%s() argument 'value' must be float, got %s",
+                          m, cs_type_name(val));
+      return; /* not reached */
+    }
+    if (t == CS_BT_F64) {
+      memcpy(&u, &d, 8u);
+    } else {
+      /* SPEC §15.2 f32: nearest float, past FLT_MAX an infinity */
+      float f;
+      uint32_t w;
+      if (d >= 0x1.ffffffp+127) f = INFINITY;
+      else if (d <= -0x1.ffffffp+127) f = -INFINITY;
+      else f = (float)d;
+      memcpy(&w, &f, 4u);
+      u = w;
+    }
+  } else {
+    int64_t x = cs_bm_int(val, m, "value", line);
+    int64_t lo = 0, hi = INT64_MAX;
+    switch (t) {
+      case CS_BT_U8: hi = UINT8_MAX; break;
+      case CS_BT_I8: lo = INT8_MIN; hi = INT8_MAX; break;
+      case CS_BT_U16: hi = UINT16_MAX; break;
+      case CS_BT_I16: lo = INT16_MIN; hi = INT16_MAX; break;
+      case CS_BT_U32: hi = UINT32_MAX; break;
+      case CS_BT_I32: lo = INT32_MIN; hi = INT32_MAX; break;
+      case CS_BT_U64: break;
+      case CS_BT_I64: lo = INT64_MIN; break;
+      default: break;
+    }
+    if (x < lo || x > hi)
+      cs_runtime_error_as("ValueError", line, "%s() value %" PRId64 " out of range for %s",
+                          m, x, cs_bt_info[t].name);
+    u = (uint64_t)x;
+  }
+  at = cs_bm_off(off, size, o, m, line);
+  cs_bm_store((uint8_t*)o->as.vec.data + at, size, be, u);
+}
+
+static cs_value cs_method_buffer(cs_value obj, const char* m, const cs_value* args,
+                                 size_t n, int line) {
+  static const char* T = "buffer";
+  cs_obj* o = obj.as.o;
+  cs_bt t;
+  bool be;
+  if (strcmp(m, "ptr") == 0) {
+    cs_arity_fixed(T, m, 0u, n, line);
+    return cs_ptr(o->as.vec.data); /* never NULL: at least 1 byte */
+  }
+  if (strcmp(m, "read") == 0) {
+    int64_t cnt;
+    size_t at;
+    char* p = NULL;
+    cs_arity_fixed(T, m, 2u, n, line);
+    if (args[0].tag != CS_INT) (void)cs_bm_int(args[0], m, "offset", line);
+    cnt = cs_bm_int(args[1], m, "n", line);
+    if (cnt < 0)
+      cs_runtime_error_as("ValueError", line, "read() size must not be negative, got %" PRId64,
+                          cnt);
+    at = cs_bm_off(args[0], (size_t)cnt, o, m, line);
+    if (cnt > 0) {
+      p = cs_gc_buf(CS_GC_BYTES, (size_t)cnt, line);
+      memcpy(p, (const char*)o->as.vec.data + at, (size_t)cnt);
+    }
+    return cs_bytes_of(p, (size_t)cnt);
+  }
+  if (strcmp(m, "write") == 0) {
+    const void* src;
+    size_t len, at;
+    cs_arity_fixed(T, m, 2u, n, line);
+    if (args[0].tag != CS_INT) (void)cs_bm_int(args[0], m, "offset", line);
+    if (args[1].tag == CS_BYTES) {
+      src = args[1].as.s.p;
+      len = args[1].as.s.len;
+    } else if (args[1].tag == CS_BUFFER) {
+      src = args[1].as.o->as.vec.data;
+      len = args[1].as.o->as.vec.len;
+    } else {
+      cs_runtime_error_as("TypeError", line,
+                          "write() argument 'data' must be bytes or buffer, got %s",
+                          cs_type_name(args[1]));
+      return cs_none(); /* not reached */
+    }
+    at = cs_bm_off(args[0], len, o, m, line);
+    if (len) memmove((char*)o->as.vec.data + at, src, len); /* may overlap */
+    return cs_none();
+  }
+  if (strncmp(m, "read_", 5u) == 0 && cs_bt_parse(m + 5, &t, &be)) {
+    cs_arity_fixed(T, m, 1u, n, line);
+    return cs_bm_read(o, t, be, args[0], m, line);
+  }
+  if (strncmp(m, "write_", 6u) == 0 && cs_bt_parse(m + 6, &t, &be)) {
+    cs_arity_fixed(T, m, 2u, n, line);
+    cs_bm_write(o, t, be, args[0], args[1], m, line);
+    return cs_none();
+  }
+  cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
+  return cs_none(); /* not reached */
+}
+
 /* ---- dispatch (§13/§15) ---- */
 
 cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
@@ -5991,6 +6349,7 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
     case CS_STRING: return cs_method_text(obj, name, args, nargs, line);
     case CS_BYTES: return cs_method_bytes(obj, name, args, nargs, line);
     case CS_FILE: return cs_method_file(obj, name, args, nargs, line);
+    case CS_BUFFER: return cs_method_buffer(obj, name, args, nargs, line);
     default:
       cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'",
                        cs_type_name(obj), name);
@@ -6298,6 +6657,7 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
       cs_buf_addn(b, "'>", 2u, line);
       break;
     case CS_PTR: /* SPEC §15.2: repr == display (`<ptr 0x…>`) */
+    case CS_BUFFER: /* SPEC §15.5: repr == display (`<buffer of N bytes>`) */
       cs_display_buf(b, v, line);
       break;
     default: /* CS_UNSET / CS_MISSING are unreachable behind cs_no_missing */
@@ -8659,6 +9019,15 @@ cs_value cs_builtin_bytes(cs_value source, cs_value encoding, cs_value errors,
                         "encoding without a string argument");
   if (errors.tag != CS_MISSING && errors.tag != CS_NONE)
     cs_runtime_error_as("TypeError", line, "errors without a string argument");
+  if (source.tag == CS_BUFFER) { /* SPEC §15.5: a copy of the whole buffer */
+    char* p = NULL;
+    size_t z = source.as.o->as.vec.len;
+    if (z > 0u) {
+      p = cs_gc_buf(CS_GC_BYTES, z, line);
+      memcpy(p, source.as.o->as.vec.data, z);
+    }
+    return cs_bytes_of(p, z);
+  }
   if (source.tag == CS_BYTES) { /* immutable → copy to match Python's new object */
     char* p = NULL;
     if (source.as.s.len > 0u) {

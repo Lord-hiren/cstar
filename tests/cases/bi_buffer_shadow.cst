@@ -1,0 +1,43 @@
+// buffer/buffer_from are shadowable like args/env: a parameter, local, loop variable, nested function, global or later top-level function of the name wins; an imported module's call with no binding there reaches the builtin (SPEC §3.5, §15.5)
+from lib.buflib import make, copy, viaparam
+
+size(buffer):
+    return buffer * 2
+
+local():
+    buffer = [1, 2, 3]
+    return len(buffer)
+
+loop():
+    out = []
+    for buffer_from in ["a", "b"]:
+        out.append(buffer_from)
+    return out
+
+nested():
+    buffer(n):
+        return "nested " + str(n)
+    return buffer(4)
+
+uses_later():
+    return buffer_from("x")
+
+read_global():
+    return buffer + 1
+
+pair(n):
+    return [n, n]
+
+print(size(21))
+print(local())
+print(loop())
+print(nested())
+print(viaparam(pair))
+m = make(3)
+print(m, type(m), bytes(copy(b"hi")))
+print(buffer_from("g"), uses_later())
+buffer = 10
+print(read_global())
+
+buffer_from(x):
+    return "mine " + x

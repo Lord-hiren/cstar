@@ -1,0 +1,91 @@
+// buffer typed access: read_T/write_T for every element type, little- and big-endian, at unaligned offsets, with the edge values of each type; output cross-checked against Python's struct module (SPEC §15.5)
+hexs(b):
+    out = ""
+    for v in bytes(b):
+        out = out + format(v, "02x")
+    return out
+
+kinds = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64"]
+edges = {}
+edges["u8"] = [0, 1, 127, 128, 255]
+edges["i8"] = [-128, -1, 0, 1, 127]
+edges["u16"] = [0, 1, 255, 256, 65535]
+edges["i16"] = [-32768, -1, 0, 258, 32767]
+edges["u32"] = [0, 1, 16909060, 2147483648, 4294967295]
+edges["i32"] = [-2147483648, -1, 0, 16909060, 2147483647]
+edges["u64"] = [0, 1, 72623859790382856, 9223372036854775807]
+edges["i64"] = [-9223372036854775807 - 1, -1, 0, 72623859790382856, 9223372036854775807]
+
+// little-endian, written at offset 3 (unaligned), read back raw and typed
+for k in kinds:
+    for v in edges[k]:
+        b = buffer(12)
+        if k == "u8": b.write_u8(3, v)
+        elif k == "i8": b.write_i8(3, v)
+        elif k == "u16": b.write_u16(3, v)
+        elif k == "i16": b.write_i16(3, v)
+        elif k == "u32": b.write_u32(3, v)
+        elif k == "i32": b.write_i32(3, v)
+        elif k == "u64": b.write_u64(3, v)
+        else: b.write_i64(3, v)
+        if k == "u8": r = b.read_u8(3)
+        elif k == "i8": r = b.read_i8(3)
+        elif k == "u16": r = b.read_u16(3)
+        elif k == "i16": r = b.read_i16(3)
+        elif k == "u32": r = b.read_u32(3)
+        elif k == "i32": r = b.read_i32(3)
+        elif k == "u64": r = b.read_u64(3)
+        else: r = b.read_i64(3)
+        print(k, v, hexs(b), r)
+
+// big-endian, written at offset 1
+for k in ["u16", "i16", "u32", "i32", "u64", "i64"]:
+    for v in edges[k]:
+        b = buffer(10)
+        if k == "u16": b.write_u16_be(1, v)
+        elif k == "i16": b.write_i16_be(1, v)
+        elif k == "u32": b.write_u32_be(1, v)
+        elif k == "i32": b.write_i32_be(1, v)
+        elif k == "u64": b.write_u64_be(1, v)
+        else: b.write_i64_be(1, v)
+        if k == "u16": r = b.read_u16_be(1)
+        elif k == "i16": r = b.read_i16_be(1)
+        elif k == "u32": r = b.read_u32_be(1)
+        elif k == "i32": r = b.read_i32_be(1)
+        elif k == "u64": r = b.read_u64_be(1)
+        else: r = b.read_i64_be(1)
+        print(k + "_be", v, hexs(b), r)
+
+// the same bytes read as each type, both orders
+raw = buffer_from(b"\x80\x01\xfe\x7f\xff\x00\x10\xf0")
+print(raw.read_u8(0), raw.read_i8(0), raw.read_u16(0), raw.read_i16(0), raw.read_u16_be(0), raw.read_i16_be(0))
+print(raw.read_u32(0), raw.read_i32(0), raw.read_u32_be(4), raw.read_i32_be(4), raw.read_i32(4))
+print(raw.read_i64(0), raw.read_i64_be(0))
+
+// floats: f64 exact, f32 rounded to nearest; ints accepted
+fvals = [0.0, -0.0, 1.5, -2.25, 0.1, float("1e300"), float("-1e-300"), float("3.4028234663852886e+38"), float("1e39"), float("-1e39"), 5]
+for v in fvals:
+    b = buffer(9)
+    b.write_f64(1, v)
+    c = buffer(9)
+    c.write_f64_be(1, v)
+    print("f64", v, hexs(b), b.read_f64(1), hexs(c), c.read_f64_be(1))
+for v in fvals:
+    b = buffer(5)
+    b.write_f32(1, v)
+    c = buffer(5)
+    c.write_f32_be(1, v)
+    print("f32", v, hexs(b), b.read_f32(1), hexs(c), c.read_f32_be(1))
+nanbuf = buffer(8)
+nanbuf.write_f64(0, float("nan"))
+x = nanbuf.read_f64(0)
+print(x != x, hexs(nanbuf))
+nanbuf.write_f32(0, float("inf"))
+print(nanbuf.read_f32(0), nanbuf.read_f32_be(0) == 0.0)
+
+// the last bytes of the buffer are reachable; overlapping writes keep the last one
+e = buffer(8)
+e.write_u64(0, 1)
+e.write_u16(6, 65535)
+e.write_u8(7, 1)
+print(hexs(e), e.read_u64(0), e.read_u8(7))

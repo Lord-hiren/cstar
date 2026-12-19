@@ -112,8 +112,9 @@ inline bool py_builtin_unavailable(const std::string& n) {
 // binding visible reaches the builtin. `args` is the conventional `*args`
 // parameter name, so reserving it would break ordinary programs. They are
 // hand-checked in semantic (like http_get), not part of the table above.
+// SPEC §15 adds `buffer` and `buffer_from` (0.5; `proc_open` with 14-02).
 inline bool is_shadowable_builtin_name(const std::string& n) {
-  return n == "args" || n == "env";
+  return n == "args" || n == "env" || n == "buffer" || n == "buffer_from";
 }
 
 // The linker (modules.cpp) renames an imported module's builtin call

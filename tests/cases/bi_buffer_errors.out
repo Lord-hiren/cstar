@@ -1,0 +1,70 @@
+1 ValueError buffer() size must not be negative, got -1
+2 TypeError buffer() argument 'n' must be int, got float
+3 TypeError buffer() argument 'n' must be int, got bool
+4 TypeError buffer() argument 'n' must be int, got bytes
+5 TypeError buffer_from() argument must be bytes or buffer, got text
+6 TypeError buffer_from() argument must be bytes or buffer, got list
+7 TypeError buffer_from() argument must be bytes or buffer, got None
+8 IndexError buffer index out of range
+9 IndexError buffer index out of range
+10 IndexError buffer index out of range
+11 TypeError buffer indices must be integers, not text
+12 TypeError buffer indices must be integers, not text
+13 ValueError byte must be in range(0, 256)
+14 ValueError byte must be in range(0, 256)
+15 TypeError 'float' object cannot be interpreted as an integer
+16 TypeError 'bytes' object cannot be interpreted as an integer
+17 TypeError 'bool' object cannot be interpreted as an integer
+18 IndexError read_u8() offset 4 out of range for a buffer of length 4
+19 IndexError read_u32() offset 1 out of range for a buffer of length 4
+20 IndexError read_u64() offset 0 out of range for a buffer of length 4
+21 IndexError read_u16_be() offset -1 out of range for a buffer of length 4
+22 IndexError write_u16() offset 3 out of range for a buffer of length 4
+23 IndexError write_f32() offset 1 out of range for a buffer of length 4
+24 IndexError read() offset 3 out of range for a buffer of length 4
+25 IndexError read() offset 5 out of range for a buffer of length 4
+26 IndexError read() offset -1 out of range for a buffer of length 4
+27 ValueError read() size must not be negative, got -1
+28 IndexError write() offset 2 out of range for a buffer of length 4
+29 IndexError write() offset 5 out of range for a buffer of length 4
+30 IndexError read_u8() offset 0 out of range for a buffer of length 0
+31 TypeError read_u8() argument 'offset' must be int, got text
+32 TypeError read_u8() argument 'offset' must be int, got float
+33 TypeError read() argument 'n' must be int, got text
+34 TypeError write() argument 'data' must be bytes or buffer, got text
+35 TypeError write() argument 'data' must be bytes or buffer, got list
+36 TypeError write() argument 'offset' must be int, got text
+37 TypeError write_u8() argument 'value' must be int, got float
+38 TypeError write_u8() argument 'value' must be int, got bool
+39 TypeError write_f64() argument 'value' must be float, got text
+40 TypeError write_u8() argument 'offset' must be int, got None
+41 ValueError write_u8() value 256 out of range for u8
+42 ValueError write_u8() value -1 out of range for u8
+43 ValueError write_i8() value 128 out of range for i8
+44 ValueError write_i8() value -129 out of range for i8
+45 ValueError write_u16() value 65536 out of range for u16
+46 ValueError write_i16_be() value -32769 out of range for i16
+47 ValueError write_u32() value 4294967296 out of range for u32
+48 ValueError write_i32() value 2147483648 out of range for i32
+49 ValueError write_u64() value -1 out of range for u64
+50 ValueError write_u64_be() value -1 out of range for u64
+51 ValueError read_u64() value 9223372036854775936 does not fit in int
+52 ValueError read_u64_be() value 9223372036854775936 does not fit in int
+53 TypeError 'buffer.read_u8() takes 1 argument(s), got 0
+54 TypeError 'buffer.read_u8() takes 1 argument(s), got 2
+55 TypeError 'buffer.write_u8() takes 2 argument(s), got 1
+56 TypeError 'buffer.ptr() takes 0 argument(s), got 1
+57 TypeError 'buffer' object has no method 'read_u24'
+58 TypeError 'buffer' object has no method 'read_u8_be'
+59 TypeError 'buffer' object has no method 'write_i8_be'
+60 TypeError 'buffer' object has no method 'decode'
+61 TypeError 'buffer' object has no method 'append'
+62 TypeError unhashable type: 'buffer'
+63 TypeError unhashable type: 'buffer'
+64 TypeError unhashable type: 'buffer'
+65 TypeError unsupported operand types for ->: int and buffer
+66 TypeError unsupported operand types for ->: text and buffer
+67 TypeError unsupported operand types for +: buffer and buffer
+68 TypeError unsupported operand types for <: buffer and buffer
+69 AttributeError 'buffer' object has no attribute 'x'
+b"\x00\x00\x00\x00" b"\x80\x00\x00\x00\x00\x00\x00\x80"

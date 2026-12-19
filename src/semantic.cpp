@@ -1695,6 +1695,10 @@ class Checker {
       if (argc < 1 || argc > 2)
         error(e.loc, "'env' expects 1 to 2 argument(s), got " +
                          std::to_string(argc));
+    } else if (n == "buffer" || n == "buffer_from") {
+      if (argc != 1)
+        error(e.loc, "'" + n + "' expects 1 argument(s), got " +
+                         std::to_string(argc));
     } else if (n == "url_encode") {
       if (argc != 1)
         error(e.loc, "'url_encode' expects 1 argument(s), got " +

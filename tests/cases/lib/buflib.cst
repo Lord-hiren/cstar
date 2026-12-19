@@ -1,0 +1,9 @@
+# fixture for bi_buffer_shadow: a module that calls the buffer()/buffer_from() builtins while the entry binds both names, plus one function whose parameter named buffer wins.
+make(n):
+    return buffer(n)
+
+copy(x):
+    return buffer_from(x)
+
+viaparam(buffer):
+    return buffer(2)

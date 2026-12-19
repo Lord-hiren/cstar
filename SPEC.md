@@ -3228,10 +3228,10 @@ print(cos(0.0), strlen("héllo"), c_abs(-7))   # 1.0 6 7
 
 ```python
 b = buffer(16)                  # 16 zero bytes
-b.write_u32(0, 0xDEADBEEF)
+b.write_u32(0, 3735928559)      # 0xDEADBEEF (§3: decimal literals only)
 b.write_f64(8, 1.5)
 print(b.read_u32(0), b[0], b.read_f64(8))   # 3735928559 239 1.5
-b.write_u32_be(0, 0x01020304)
+b.write_u32_be(0, 16909060)     # 0x01020304
 print(b[0], b.read_u32(0))                  # 1 67305985
 print(len(b), b[0:4])                       # 16 b"\x01\x02\x03\x04"
 ```
@@ -3243,9 +3243,15 @@ A `buffer` is mutable raw memory of a fixed length. Its type name is `buffer`.
 - **Length and bytes:**
   - `len(b)` is the length;
   - `b[i]` reads a byte as an `int` 0–255, and `b[i] = v` writes one, with `v` an `int` 0–255.
-    Indexing follows the `bytes` rules, including negative indexes (§5.9);
-  - a slice `b[i:j]` is a new **`bytes`** (a copy);
+    Indexing follows the `bytes` rules, including negative indexes (§5.9); an index out of range
+    is `IndexError` `buffer index out of range`. A `v` outside 0–255 is `ValueError` `byte must be
+    in range(0, 256)`, and a `v` that is not an `int` is `TypeError` `'<t>' object cannot be
+    interpreted as an integer` (Python's `bytearray` texts);
+  - a slice `b[i:j]` (any step) is a new **`bytes`** (a copy). A buffer has no slice assignment:
+    `b[i:j] = x` is the compile error `cannot assign to slice`, as for every type;
   - `bytes(b)` copies the whole buffer;
+  - `for v in b` yields each byte as an `int`, and `x in b` searches for `x` as a sub-sequence when
+    `x` is a `bytes` or a `buffer`; any other `x` is the same `TypeError` as for `bytes`;
   - `b.read(offset, n)` returns `n` bytes as `bytes`, and `b.write(offset, data)` copies a `bytes`
     or `buffer` in.
 - **Typed access.** `b.read_T(offset)` and `b.write_T(offset, value)` exist for these types `T`:
@@ -3254,7 +3260,13 @@ A `buffer` is mutable raw memory of a fixed length. Its type name is `buffer`.
 
   The rules:
   - the default byte order is **little-endian** on every OS;
-  - offsets are byte offsets ≥ 0, with no alignment requirement;
+  - offsets are byte offsets ≥ 0, with no alignment requirement. The whole access,
+    `[offset, offset + size)`, must lie inside the buffer, or the call raises the `IndexError`
+    of §15.8 naming the offset; `read(offset, n)` with `n < 0` raises `ValueError`
+    `read() size must not be negative, got <n>`;
+  - an argument of the wrong type is `TypeError` `<method>() argument '<p>' must be <type>, got
+    <t>`, with `<p>` one of `offset`, `n`, `value` or `data`; `write_f32`/`write_f64` take an
+    `int` or a `float`;
   - values follow §15.2: an integer write must fit the type, and `read_u64` raises above 2⁶³−1
     (use `read_i64` for the raw bit pattern).
 - **Passing it to C.** As a parameter of type `buffer`, C gets a pointer to the storage, plus
@@ -3265,9 +3277,12 @@ A `buffer` is mutable raw memory of a fixed length. Its type name is `buffer`.
   If C keeps the address past the call, the program must keep a reference to `b` for as long as
   C uses it.
 - **Other operations:**
-  - `==` compares contents with another buffer; a buffer is not hashable (like `list`);
-  - it displays as `<buffer of N bytes>`;
-  - it is always truthy, like any object.
+  - `==` compares contents with another buffer; a buffer never equals a `bytes` (different types,
+    like `[1] == (1,)`); a buffer is not hashable (like `list`): `TypeError` `unhashable type:
+    'buffer'`;
+  - it displays as `<buffer of N bytes>`, `N` written as a number whatever its value;
+  - it is always truthy, like any object, even when its length is 0;
+  - even a buffer of length 0 has a storage address, so `buffer(0).ptr()` is a `ptr`, not `None`.
 
 ### 15.6 Other-process memory (normative)
 
@@ -3349,6 +3364,10 @@ The full reasoning is in [docs/internals/runtime.md](docs/internals/runtime.md#n
 | `OSError` | `cannot load library '<lib>' (tried <names>)` / `cannot load library '<lib>' (no file name for this OS)` |
 | `OSError` | `function '<name>' not found in library '<lib>'` |
 | `ValueError` | `buffer() size must not be negative, got <n>` |
+| `TypeError` | `buffer() argument 'n' must be int, got <t>` / `buffer_from() argument must be bytes or buffer, got <t>` |
+| `IndexError` | `buffer index out of range` |
+| `ValueError` / `TypeError` | `byte must be in range(0, 256)` / `'<t>' object cannot be interpreted as an integer` (`b[i] = v`) |
+| `TypeError` | `<method>() argument '<p>' must be <type>, got <t>` (buffer methods) |
 | `IndexError` | `<method>() offset <o> out of range for a buffer of length <n>` |
 | `ValueError` | `<method>() value <v> out of range for <T>` |
 | `ValueError` | `read_u64() value <v> does not fit in int` |
@@ -3356,7 +3375,7 @@ The full reasoning is in [docs/internals/runtime.md](docs/internals/runtime.md#n
 | `OSError` | `permission denied for process <pid>` |
 | `OSError` | `cannot read <n> bytes at 0x<addr> in process <pid>` / `cannot write <n> bytes at 0x<addr> in process <pid>` |
 | `OSError` | `<method>() on a closed process` |
-| `ValueError` | `<method>() address must not be negative, got <a>` / `read() size must not be negative, got <n>` |
+| `ValueError` | `<method>() address must not be negative, got <a>` / `read() size must not be negative, got <n>` (also `buffer.read`) |
 | any | the class and message given to `cstar_raise` |
 
 `<f>` is the cstar name (the alias, for `extern … as`), and `<t>` is the cstar type name (§5.1).
