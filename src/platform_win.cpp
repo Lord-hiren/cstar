@@ -637,11 +637,45 @@ bool find_program(const std::string& name, std::string& found) {
   return false;
 }
 
+// Copies everything the child writes into `from` to the driver's stderr,
+// turning each "\r\n" into "\n" (SPEC §10: messages are identical to Linux;
+// clang and lld on Windows end their diagnostic lines with "\r\n"). A "\r"
+// that ends one read is held until the next byte shows what follows it.
+void relay_stderr(HANDLE from) {
+  HANDLE to = GetStdHandle(STD_ERROR_HANDLE);
+  const bool can_write = to != nullptr && to != INVALID_HANDLE_VALUE;
+  char in[4096];
+  char out[sizeof in + 1];
+  bool held_cr = false;
+  for (;;) {
+    DWORD got = 0;
+    if (!ReadFile(from, in, sizeof in, &got, nullptr) || got == 0) break;
+    DWORD n = 0;
+    for (DWORD i = 0; i < got; ++i) {
+      if (held_cr) {
+        held_cr = false;
+        if (in[i] != '\n') out[n++] = '\r';
+      }
+      if (in[i] == '\r') {
+        held_cr = true;
+      } else {
+        out[n++] = in[i];
+      }
+    }
+    DWORD put = 0;
+    if (can_write && n > 0) WriteFile(to, out, n, &put, nullptr);
+  }
+  DWORD put = 0;
+  if (can_write && held_cr) WriteFile(to, "\r", 1, &put, nullptr);
+}
+
 // Starts `app` with `cmd` as its command line and the driver's stdout and
 // stderr, then waits for it. stdin is the driver's too, or the NUL device
-// with `null_stdin`. False (errno set) when it could not be started.
+// with `null_stdin`. With `relay_err` the child's stderr is a pipe that
+// relay_stderr copies to the driver's stderr. False (errno set) when it
+// could not be started.
 bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code,
-                    bool null_stdin) {
+                    bool null_stdin, bool relay_err) {
   STARTUPINFOW si;
   std::memset(&si, 0, sizeof si);
   si.cb = sizeof si;
@@ -649,6 +683,7 @@ bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code,
   // Inheritable duplicates of the std handles, so redirected pipes and
   // files reach the child as well as a console does.
   HANDLE dup[3] = {nullptr, nullptr, nullptr};
+  HANDLE err_read = nullptr;
   const DWORD ids[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
   for (int k = 0; k < 3; ++k) {
     if (k == 0 && null_stdin) {
@@ -661,6 +696,18 @@ bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code,
                                OPEN_EXISTING, 0, nullptr);
       dup[0] = (nul == INVALID_HANDLE_VALUE) ? nullptr : nul;
       continue;
+    }
+    if (k == 2 && relay_err) {
+      // The child gets an inheritable write end; the read end stays here.
+      SECURITY_ATTRIBUTES sa;
+      std::memset(&sa, 0, sizeof sa);
+      sa.nLength = sizeof sa;
+      sa.bInheritHandle = TRUE;
+      if (CreatePipe(&err_read, &dup[2], &sa, 0)) {
+        SetHandleInformation(err_read, HANDLE_FLAG_INHERIT, 0);
+        continue;
+      }
+      err_read = nullptr;  // no pipe: fall back to the inherited stderr
     }
     HANDLE h = GetStdHandle(ids[k]);
     if (h != nullptr && h != INVALID_HANDLE_VALUE &&
@@ -684,10 +731,17 @@ bool spawn_and_wait(const std::string& app, std::wstring cmd, DWORD* exit_code,
     if (h != nullptr) CloseHandle(h);
   }
   if (!ok) {
+    if (err_read != nullptr) CloseHandle(err_read);
     errno = errno_from_win32(create_err);
     return false;
   }
   CloseHandle(pi.hThread);
+  if (err_read != nullptr) {
+    // The driver's copy of the write end is closed above, so the read ends
+    // when the child (and anything it started) has closed its stderr.
+    relay_stderr(err_read);
+    CloseHandle(err_read);
+  }
   WaitForSingleObject(pi.hProcess, INFINITE);
   DWORD code = 0;
   if (!GetExitCodeProcess(pi.hProcess, &code)) code = 1;
@@ -742,7 +796,7 @@ CommandResult run_command(const std::vector<std::string>& args) {
   // owns the driver's stdin, and a compiler wrapper that relays or reads
   // stdin (wsl.exe does) must not consume what the program is meant to read.
   DWORD code = 0;
-  if (!spawn_and_wait(app, command_line(args), &code, true)) {
+  if (!spawn_and_wait(app, command_line(args), &code, true, true)) {
     r.err = errno;
     return r;
   }
@@ -765,7 +819,7 @@ bool run_program(const std::string& bin, const std::vector<std::string>& args,
 
   SetConsoleCtrlHandler(ignore_interrupt, TRUE);
   DWORD code = 0;
-  bool ok = spawn_and_wait(bin, command_line(argv), &code, false);
+  bool ok = spawn_and_wait(bin, command_line(argv), &code, false, false);
   int e = errno;
   SetConsoleCtrlHandler(ignore_interrupt, FALSE);
 

@@ -96,7 +96,9 @@ struct CommandResult {
 
 // Run argv[0] (searched on PATH) with stdout/stderr inherited and wait for
 // it. POSIX: stdin inherited too. Windows: stdin is NUL, so a compiler (or
-// a wrapper around it) cannot consume input meant for the program.
+// a wrapper around it) cannot consume input meant for the program, and
+// stderr goes through a pipe that the driver copies to its own stderr with
+// every "\r\n" turned into "\n", so clang's diagnostics read as on Linux.
 CommandResult run_command(const std::vector<std::string>& argv);
 
 // Arguments that end the clang command linking a program: the libraries

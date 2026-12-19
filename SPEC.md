@@ -2463,7 +2463,9 @@ cstar --version | -v                    # prints: cstar 0.4.0
   - `$CSTAR_PATH` entries are separated by `;` (as in
     `%PATH%`), because `:` belongs to drive letters;
   - output is written byte for byte: no `\n` → `\r\n` translation, so every
-    message is identical to Linux;
+    message is identical to Linux; the compiler's diagnostics (a `cfunc`'s
+    C errors and warnings, §15.8) pass through `cstar.exe`, which turns
+    their `\r\n` line endings into `\n`;
   - the compiled program runs as a child process and its exit code becomes
     `cstar.exe`'s; a cache-less program is deleted with its scratch
     directory when it exits;
