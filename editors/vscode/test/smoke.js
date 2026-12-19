@@ -2367,6 +2367,23 @@ section('the editor on Windows: Run per shell, CLI discovery, CSTAR_PATH separat
   check('Windows: a non-default name is only looked up on PATH',
     JSON.stringify(wother) === JSON.stringify(['mycstar']));
 
+  // The registry is read through `reg export` (UTF-16), not `reg query`,
+  // whose OEM code page output turns a non-ASCII folder into U+FFFD.
+  const pie = C && C.parseInstallDirExport ? C.parseInstallDirExport : () => undefined;
+  const regFile = (body) => '\uFEFFWindows Registry Editor Version 5.00\r\n\r\n' +
+    '[HKEY_CURRENT_USER\\Software\\cstar]\r\n' + body + '\r\n\r\n';
+  check('registry export: a non-ASCII install folder is read exactly',
+    pie(regFile('"InstallDir"="C:\\\\Users\\\\Jos\u00e9\\\\cstar test \u00e9"')) ===
+      'C:\\Users\\Jos\u00e9\\cstar test \u00e9');
+  check('registry export: escaped quotes and other values are handled',
+    pie(regFile('"Version"="0.4.0"\r\n"InstallDir"="D:\\\\a \\"b\\""')) === 'D:\\a "b"');
+  check('registry export: a value under another key is not taken',
+    pie('[HKEY_CURRENT_USER\\Software\\cstar\\sub]\r\n"InstallDir"="X:\\\\no"\r\n') === null);
+  check('registry export: no value, or an empty file, is null',
+    pie(regFile('"Version"="0.4.0"')) === null && pie('') === null);
+  check('the extension does not read the registry with `reg query`',
+    fs.readFileSync(path.join(__dirname, '..', 'src', 'cli.js'), 'utf8').indexOf("'query'") === -1);
+
   // The extension uses them.
   check('extension builds Run for vscode.env.shell with shellKind/runCommand',
     extSrc.indexOf('vscode.env.shell') !== -1 && extSrc.indexOf('runCommandFor(runShell()') !== -1 &&

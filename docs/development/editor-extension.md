@@ -96,7 +96,8 @@ in order:
 - the bare name on `PATH`;
 - on Windows, for the default name `cstar`: `<InstallDir>\bin\cstar.exe`, where
   `InstallDir` is what the setup wrote to `HKCU\Software\cstar` (read once with
-  `reg query`; a failure just skips it), then the setup's default folder
+  `reg export` into a UTF-16 temp file, because `reg query` prints in the OEM
+  code page and loses a non-ASCII folder name; a failure just skips it), then the setup's default folder
   `%LOCALAPPDATA%\Programs\cstar\bin\cstar.exe`. A VS Code started before the
   install has the old `PATH`, so these find it anyway;
 - on Linux: `~/.local/bin/<name>` and a **hard-coded**

@@ -86,6 +86,14 @@ the Unreleased section use the names of their time. For the narrative see
   length.** A body that never read a `bytes` parameter's `<name>_len` drew the
   warning on `gen.c` under `-Wextra`; the generator now marks every hidden
   length as used.
+- **Compiler diagnostics on Windows ended their lines with `\r\n`.** A
+  `cfunc`'s C errors and warnings came from clang straight onto the inherited
+  stderr. `cstar.exe` now relays the compiler's stderr and writes `\n`, so
+  the messages match Linux byte for byte (SPEC §10).
+- **The editor missed a setup install in a folder with non-ASCII letters.**
+  The VS Code extension read `HKCU\Software\cstar` with `reg query`, whose
+  output is in the console's OEM code page, so `C:\Users\José\…` came back
+  with replacement characters. It now reads a `reg export` file (UTF-16).
 
 ## [0.4.0] — 2026-12-15
 

@@ -16,22 +16,49 @@ function isExplicitPath(exe) {
   return path.isAbsolute(s) || path.win32.isAbsolute(s) || /[\\/]/.test(s);
 }
 
+// The InstallDir value of the [HKEY_CURRENT_USER\Software\cstar] section in
+// the text of a `reg export` file, or null. A string value is written as
+// "InstallDir"="C:\\Users\\..." with `\` and `"` escaped by a backslash.
+function parseInstallDirExport(text) {
+  let inKey = false;
+  for (const raw of String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('[')) {
+      inKey = line.toLowerCase() === '[hkey_current_user\\software\\cstar]';
+      continue;
+    }
+    if (!inKey) continue;
+    const m = /^"InstallDir"="((?:[^"\\]|\\.)*)"$/i.exec(line);
+    if (m) return m[1].replace(/\\(.)/g, '$1') || null;
+  }
+  return null;
+}
+
 // The folder the Windows setup recorded (HKCU\Software\cstar, InstallDir), or
 // null. Read once per session; any failure counts as "not recorded".
+// `reg query` is not used: it prints in the console's OEM code page, which
+// turns a non-ASCII folder name (C:\Users\José\...) into replacement
+// characters; `reg export` writes a UTF-16 file.
 let installDirCache;
 function readInstallDirFromRegistry() {
   if (installDirCache !== undefined) return installDirCache;
   installDirCache = null;
+  const fs = require('fs');
+  const file = path.join(os.tmpdir(), `cstar-reg-${process.pid}-${Date.now()}.reg`);
   try {
-    const out = execFileSync(
+    execFileSync(
       'reg',
-      ['query', 'HKCU\\Software\\cstar', '/v', 'InstallDir'],
-      { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+      ['export', 'HKCU\\Software\\cstar', file, '/y'],
+      { timeout: 2000, windowsHide: true, stdio: 'ignore' }
     );
-    const m = /InstallDir\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/m.exec(out);
-    if (m) installDirCache = m[1];
+    installDirCache = parseInstallDirExport(fs.readFileSync(file, 'utf16le'));
   } catch (e) {
     installDirCache = null;
+  }
+  try {
+    fs.unlinkSync(file);
+  } catch (e) {
+    // nothing was written
   }
   return installDirCache;
 }
@@ -78,4 +105,4 @@ function cliLocations(name, opts) {
   });
 }
 
-module.exports = { isExplicitPath, cliLocations, readInstallDirFromRegistry };
+module.exports = { isExplicitPath, cliLocations, readInstallDirFromRegistry, parseInstallDirExport };
