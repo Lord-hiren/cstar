@@ -232,7 +232,8 @@ forms():
   keywords — but share this reserved-name treatment (§8).
 - **Shadowable builtin names** (0.4.0): `args` and `env` (§5.11.10) are
   builtins but **not reserved**. They bring the count of builtins to
-  **eighty**. `args` is the conventional name of a `*args` parameter, so
+  **eighty**; `buffer` and `buffer_from` (0.5, §15.5) are shadowable the same
+  way and bring it to **eighty-two**. `args` is the conventional name of a `*args` parameter, so
   reserving it would break ordinary programs. Any user binding of the name
   that is visible at a call wins over the builtin: a parameter (including
   `*args`/`**kwargs`), a local or global variable, a loop variable, a
@@ -942,13 +943,15 @@ present); a non-`text` argument where `text` is required →
 
 #### 5.11.1 Scope, call-only rule and arity checks
 
-There are **eighty** builtins (§3.5): the fifteen original
+There are **eighty-two** builtins (§3.5): the fifteen original
 builtins (§5.11.2), forty-three Python-parity builtins (§5.11.3), nine
 always-failing stubs (§5.11.6), the compile-time-rejected
 `eval`/`exec`/`compile` trio (§5.11.6), three network builtins (§5.11.8),
-five vector builtins (§5.11.9) and the two shadowable builtins `args` and
-`env` (§5.11.10). Seventy-eight of them are reserved names; `args` and `env`
-give way to any user binding of the same name (§3.5). Every one is
+five vector builtins (§5.11.9), the two shadowable builtins `args` and
+`env` (§5.11.10) and the two shadowable buffer builtins `buffer` and
+`buffer_from` (0.5, §15.5). Seventy-eight of them are reserved names; `args`,
+`env`, `buffer` and `buffer_from` give way to any user binding of the same
+name (§3.5). Every one is
 **call-target-only**:
 it cannot be read as a value, assigned, used as a parameter or loop
 variable, or redeclared — so `callable(print)`, `type(abs)` or
@@ -3377,7 +3380,8 @@ The full reasoning is in [docs/internals/runtime.md](docs/internals/runtime.md#n
 | any | the class and message given to `cstar_raise` |
 
 `<f>` is the cstar name (the alias, for `extern … as`), and `<t>` is the cstar type name (§5.1).
-Buffer index errors are those of `bytes` (§5.9).
+Buffer index errors follow the `bytes` rules (§5.9) with the type name `buffer`: `buffer index out
+of range`, `buffer indices must be integers, not <t>`.
 
 ### 15.9 Not in 0.5
 

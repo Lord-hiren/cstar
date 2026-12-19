@@ -193,9 +193,9 @@ collection; the trade is that one extra iteration of garbage stays pinned.
 
 ## Native code and the GC
 
-> **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12) and `extern` with `ptr`
-> (Phase 13, Linux and Windows) are implemented on the development branch; `buffer` and `process` (Phase 14)
-> are still design. The
+> **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12), `extern` with `ptr`
+> (Phase 13, Linux and Windows) and `buffer` (14-01) are implemented on the development branch;
+> `process` (14-02) is still design. The
 > prototypes in `tests/spikes/interop/` check each rule against the collector.
 
 The interop design rests on three properties the collector already has:
@@ -213,7 +213,7 @@ The generated shape of a native call, and the rule each step keeps:
 
 | Step | What happens | Why it is safe |
 |---|---|---|
-| 1. arguments | The `cs_value` arguments are in the caller's registered temporaries, as for any call. They stay there until the statement ends. | A `bytes` or `buffer` pointer handed to C points into a marked block for the whole call. |
+| 1. arguments | The `cs_value` arguments are in the caller's registered temporaries, as for any call. They stay there until the statement ends. | A `bytes` pointer handed to C points into a marked block, and a `buffer` pointer into storage its marked object owns, for the whole call. |
 | 2. checks | Every argument's type, range and NUL bytes are checked, left to right, **before** any copy. | A raise leaves nothing allocated; the error names the leftmost bad argument. |
 | 3. copies | Each `text` becomes a NUL-terminated copy (`cs_carg_text_copy`): in the wrapper's 64-byte stack buffer when it fits, else in a fresh `CS_GC_TEXT` block. Either way one protect-stack entry is pushed (the block, or `None`), and the wrapper pops them all after step 5. | C never sees text storage: a text slice has no terminator. A collection can run only while later copies are allocated, and the earlier copies are protected by then. |
 | 4. call | The C body or the typed function pointer runs. | No safe point can run: no allocation through the collector and no callback. |
@@ -223,7 +223,10 @@ Further rules:
 - **The value kinds that cross.** `bytes` storage is passed without a copy and is read-only to C.
   It is either a static literal or a `CS_GC_BYTES` block that the argument marks, because slices
   copy and the value's pointer is always the block base. `buffer` storage is a separate
-  allocation (Phase 14): the buffer object owns it, the sweep frees it, and it never moves.
+  `calloc` of at least one byte, so even an empty buffer has an address: the `CS_BUFFER` object
+  (a leaf, its `as.vec` holding length and storage) owns it, its size counts toward the
+  collection threshold, the sweep frees it, and it never moves. It is passed without a copy, and
+  C may write it.
   `buffer.ptr()` and any `ptr` result are plain addresses: they are not traced and keep nothing
   alive.
 - **C must not store cstar values or pointers.** Text and bytes pointers are valid for the call

@@ -1187,6 +1187,10 @@ const EXPECTED_METHODS = [
   'add', 'discard',
   'upper', 'lower', 'split', 'join', 'find', 'replace', 'strip', 'starts_with', 'ends_with',
   'decode',
+  // buffer (0.5, SPEC §15.5)
+  'read', 'write', 'ptr',
+  ...['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'f32', 'f64'].flatMap((t) =>
+    (t.endsWith('8') ? [''] : ['', '_be']).flatMap((be) => ['read_' + t + be, 'write_' + t + be])),
 ];
 {
   const items = completions('xs.', 3);
@@ -2530,8 +2534,54 @@ section('0.5: extern blocks and ptr (SPEC §15.2, §15.4)');
     !/Coming in 0\.5: `ptr`/.test(extSrc));
   const cfDoc = hoverText(hover('cfunc f(p: ptr) -> ptr:\n    return p;\n', 1));
   check('hover cfunc: ptr is an available C type', /`ptr`/.test(cfDoc) &&
-    /Coming in 0\.5: `buffer`/.test(cfDoc));
+    /`buffer` \(pointer plus a hidden `<name>_len`/.test(cfDoc));
   check('getattr doc names ptr .address', /`ptr` `\.address`/.test(extSrc));
+}
+
+// ===========================================================================
+section('0.5: buffer (shadowable builtins and methods, SPEC §15.5)');
+{
+  check('extension source no longer says anything is coming in 0.5',
+    !/Coming in 0\.5/.test(extSrc));
+  for (const name of ['buffer', 'buffer_from']) {
+    const t = tokenize(`b = ${name}(x)`);
+    const tok = t.find((k) => k.t === name);
+    check(`grammar: ${name}(...) scoped as builtin`, !!tok
+      && hasScope(tok, 'support.function.cstar'));
+    check(`grammar: bare ${name} not builtin`, !ruleMatches('builtin', name));
+  }
+  const items = completions('x = 1', 5);
+  for (const name of ['buffer', 'buffer_from']) {
+    const it = findItem(items, name);
+    check(`completion: ${name} offered as builtin Function`, !!it
+      && it.kind === fakeVscode.CompletionItemKind.Function);
+    check(`completion: ${name} marked shadowable, not reserved`, !!it
+      && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+    check(`completion: ${name} doc cites SPEC §15.5`, !!it && /§15\.5/.test(docText(it)));
+  }
+  check('extension source keeps buffer/buffer_from out of RESERVED',
+    !/RESERVED = new Set\(\[[^\]]*'(buffer|buffer_from)'/.test(extSrc));
+  const src = 'size(buffer):\n    return buffer\nbuffer_from = 1\n';
+  const own = completions(src, src.length);
+  for (const w of ['buffer', 'buffer_from'])
+    check(`completion: user binding ${w} offered as a variable`, !!own.find((i) =>
+      labelOf(i) === w && i.kind === fakeVscode.CompletionItemKind.Variable));
+  const t = hoverText(hover('b = buffer(16)\n', 5));
+  check('hover buffer(...): builtin contract', /zero bytes/.test(t) && /§15\.5/.test(t));
+  check('hover buffer parameter: not the builtin',
+    !/§15\.5/.test(hoverText(hover('size(buffer):\n', 7))));
+  const m = completions('b.', 2);
+  const rd = m.find((i) => labelOf(i) === 'read_u32_be');
+  check('method read_u32_be: a buffer method, big-endian', !!rd
+    && /buffer/.test(rd.detail) && /big-endian/.test(docText(rd)));
+  const wr = m.find((i) => labelOf(i) === 'write_u64');
+  check('method write_u64: names the range error', !!wr
+    && /out of range for u64/.test(docText(wr)));
+  check('no _be variants for one-byte types',
+    !m.find((i) => labelOf(i) === 'read_u8_be' || labelOf(i) === 'write_i8_be'));
+  const xDoc = hoverText(hover('extern "c":\n    f(p: buffer, n: usize)\n', 1));
+  check('hover extern: bytes and buffer are single pointers',
+    /`bytes` and `buffer`\s+are a single pointer/.test(xDoc));
 }
 
 // ===========================================================================

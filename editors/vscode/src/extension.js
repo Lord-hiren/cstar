@@ -90,7 +90,8 @@ const RESERVED = new Set([
 
 // 0.4.0 — the shadowable builtins (SPEC §3.5, §5.11.10): documented in
 // BUILTIN_DOCS, never reserved; hover shows the builtin only in call position.
-const SHADOWABLE_BUILTINS = new Set(['args', 'env']);
+// 0.5 adds `buffer` and `buffer_from` (SPEC §15.5), shadowable the same way.
+const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -191,8 +192,9 @@ const NATIVE_DOCS = {
     'C types now: `int`/`i64`, `i32`, `i16`, `i8`, `u64`/`usize`, `u32`, `u16`, ' +
     '`u8`, `float`/`f64`, `f32`, `bool`, `text` (a NUL-terminated copy, valid for ' +
     'the call; also a result), `bytes` (pointer plus a hidden `<name>_len`, not ' +
-    'copied, read-only), `ptr` (an opaque C pointer; `NULL` is `None`), and `None` ' +
-    'as a result. Coming in 0.5: `buffer`.\n\n' +
+    'copied, read-only), `buffer` (pointer plus a hidden `<name>_len`, not copied; ' +
+    'C writes it in place; not a result), `ptr` (an opaque C pointer; `NULL` is ' +
+    '`None`), and `None` as a result.\n\n' +
     'The body can raise with `cstar_raise("ValueError", "message")` (unknown class: ' +
     '`RuntimeError`), at the line of the cstar call.\n\n' +
     '```cstar\ncinclude "<math.h>"\n\ncfunc hyp(a: float, b: float) -> float:\n' +
@@ -208,8 +210,8 @@ const NATIVE_DOCS = {
   'extern': '`extern "lib", …:` (0.5) — **functions in a shared library**, at the top ' +
     'level. Each indented line declares one: `NAME(param: ctype, …) -> ctype as ALIAS` ' +
     '(`-> ctype` and `as ALIAS` optional). The cstar name is the alias, else `NAME`; ' +
-    'the C symbol is `NAME`. The C types are those of `cfunc`, but `bytes` is a single ' +
-    'pointer (pass the length yourself) and a pointer is `ptr`.\n\n' +
+    'the C symbol is `NAME`. The C types are those of `cfunc`, but `bytes` and `buffer` ' +
+    'are a single pointer each (pass the length yourself) and a pointer is `ptr`.\n\n' +
     'Library names: `"c"`/`"m"` are the C and math libraries; a `.so` string is tried ' +
     'only on Linux, a `.dll` only on Windows; a relative path with a folder part is ' +
     'resolved from the `.cst` file\'s folder; a bare `x` tries `libx.so`, `x.so` ' +
@@ -301,6 +303,14 @@ const BUILTIN_DOCS = {
   'env': {
     sig: 'env(${1:name})',
     doc: '`env(name)` / `env(name, default)` (0.4.0) — the environment variable `name` as **text**, or `default` (`None` when omitted) if it is not set; a variable set to the empty text returns `""`. An empty name or one containing `=` returns the default. Read-only. Non-text name → `TypeError: env() expects text name, got <t>`. Names are case-insensitive on Windows (`env("path")` finds `PATH`). **Shadowable, not reserved**: a binding named `env` wins; only a call with no such binding is the builtin (SPEC §3.5, §5.11.10).',
+  },
+  'buffer': {
+    sig: 'buffer(${1:n})',
+    doc: '`buffer(n)` (0.5) — a new **buffer** of `n` zero bytes: fixed-length, mutable raw memory for C and binary formats. `len(b)`, `b[i]` (an `int` 0–255), `b[i] = v`, `b[i:j]` (a new `bytes`), `bytes(b)`, `for v in b`, `x in b`; methods `read`/`write`, `read_T`/`write_T` for `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64` (little-endian; `_be` for big-endian), and `ptr()`. The storage never moves; a `ptr` from `b.ptr()` does not keep it alive. Negative `n` → `ValueError: buffer() size must not be negative, got <n>`. Passed to a `cfunc`/`extern` `buffer` parameter without a copy. **Shadowable, not reserved**: a binding named `buffer` wins (SPEC §3.5, §15.5).',
+  },
+  'buffer_from': {
+    sig: 'buffer_from(${1:data})',
+    doc: '`buffer_from(x)` (0.5) — a new **buffer** holding a copy of `x`, a `bytes` or another buffer; anything else → `TypeError: buffer_from() argument must be bytes or buffer, got <t>`. **Shadowable, not reserved** (SPEC §3.5, §15.5).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -643,7 +653,41 @@ const METHOD_DOCS = {
     types: 'bytes',
     doc: '`bytes.decode()` — no arguments; validating UTF-8 decode to text (same as the `decode()` builtin).',
   },
+  // buffer (0.5, SPEC §15.5); read_T/write_T are added below
+  'read': {
+    types: 'buffer',
+    doc: '`buffer.read(offset, n)` — a new `bytes` of the `n` bytes at `offset`. The range must lie inside the buffer, else `IndexError: read() offset <o> out of range for a buffer of length <n>`; negative `n` → `ValueError`.',
+  },
+  'write': {
+    types: 'buffer',
+    doc: '`buffer.write(offset, data)` — copy a `bytes` or buffer into the buffer at `offset` (the whole of it must fit, else `IndexError`); returns None.',
+  },
+  'ptr': {
+    types: 'buffer',
+    doc: '`buffer.ptr()` — the storage address as a `ptr` (never `None`, even for length 0). The storage never moves, but the `ptr` does not keep the buffer alive: keep a reference to the buffer while C uses the address.',
+  },
 };
+// buffer typed access (SPEC §15.5): little-endian, `_be` for big-endian; any
+// offset (no alignment), the whole value inside the buffer.
+for (const t of ['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'f32', 'f64']) {
+  for (const be of t.endsWith('8') ? [''] : ['', '_be']) {
+    const order = be ? 'big-endian' : 'little-endian';
+    const kind = t[0] === 'f' ? 'float' : 'int';
+    METHOD_DOCS['read_' + t + be] = {
+      types: 'buffer',
+      doc: '`buffer.read_' + t + be + '(offset)` — the ' + order + ' `' + t + '` at `offset`, as ' +
+        (kind === 'float' ? 'a `float`' : 'an `int`') +
+        (t === 'u64' ? ' (above 2⁶³−1 → `ValueError`; `read_i64' + be + '` gives the bit pattern)' : '') + '.',
+    };
+    METHOD_DOCS['write_' + t + be] = {
+      types: 'buffer',
+      doc: '`buffer.write_' + t + be + '(offset, value)` — store `value` as a ' + order + ' `' + t + '` at `offset`' +
+        (kind === 'float' ? ' (an `int` or a `float`' + (t === 'f32' ? ', rounded to the nearest f32' : '') + ')'
+                          : ' (out of range → `ValueError: write_' + t + be + '() value <v> out of range for ' + t + '`)') +
+        '; returns None.',
+    };
+  }
+}
 
 // True when the cursor sits on a method access `value.<word>` — the value may
 // be a name, a call result `(f()).` or an index `xs[0].`; a digit before the

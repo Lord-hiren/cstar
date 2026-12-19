@@ -46,6 +46,20 @@ the Unreleased section use the names of their time. For the narrative see
   `extern` parameters and results. It displays as `<ptr 0x…>`, compares and
   hashes by address, is always truthy, and `p.address` reads the address as a
   signed `int` (`(void*)-1` is `-1`). `NULL` converts to and from `None`.
+- **The `buffer` type** (SPEC §15.5): `buffer(n)` makes `n` zero bytes of
+  fixed-length mutable memory and `buffer_from(x)` copies a `bytes` or buffer;
+  both are shadowable like `args`/`env` (cstar now has 82 builtins). A buffer
+  indexes, slices (to a new `bytes`), iterates and searches like `bytes`;
+  `b[i] = v` writes a byte. `read(offset, n)`/`write(offset, data)` move bytes,
+  and `read_T`/`write_T` read and write `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64`
+  at any offset, little-endian, with `_be` versions for big-endian (results
+  identical to Python's `struct`). Every access must lie inside the buffer and
+  every value fit its type, with exact `IndexError`/`ValueError`/`TypeError`
+  messages (SPEC §15.8). As a `cfunc` parameter a buffer is `uint8_t* <p>`
+  plus `<p>_len`, and as an `extern` one a `void*`: no copy, C writes it in
+  place. `b.ptr()` is its address as a `ptr`. The storage never moves and is
+  freed when the buffer is unreachable; a `ptr` does not keep it alive.
+  The editor documents both builtins and every method.
 
 ### Fixed
 
@@ -54,6 +68,10 @@ the Unreleased section use the names of their time. For the narrative see
   runtime errors named `t.cst`. The cache key now covers the entry path as
   given, and the resolved relative `extern` library paths (SPEC §14.7). Every
   cached program is rebuilt once.
+- **`-Wunused-parameter` on generated C for a `cfunc` that ignores a hidden
+  length.** A body that never read a `bytes` parameter's `<name>_len` drew the
+  warning on `gen.c` under `-Wextra`; the generator now marks every hidden
+  length as used.
 
 ## [0.4.0] — 2026-12-15
 

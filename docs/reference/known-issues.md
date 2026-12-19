@@ -27,7 +27,14 @@ them, each with a regression test:
 | 9 | text built with `s += x` inside a function was quadratic | case `txt_build_amortized`, harness check `text_build_grow` |
 | 10 | `fvec % x` returned wrong values instead of a `TypeError` | case `rt_fvec_mod` |
 
-**No issue is currently open.** New entries keep counting from 11.
+Open issues, found during 14-01 (both predate it):
+
+| # | Repro | Observed | Expected | Workaround |
+|---|---|---|---|---|
+| 11 | `print("[" + repr(ivec([2])) + "]")` | `[]`: `repr()` and `ascii()` of an `fvec`/`ivec` give empty text (`cs_repr_buf` has no vector case), although a vector inside a list displays as `[2]` | the display form, `[2]`, as for every other value without a separate repr | `str(v)` |
+| 12 | a global int that a loop updates only on a branch never taken (`n = 0`, `for i in range(3):` `if i > 5: n += 1`) | gen.c draws `unused variable 'cs_ng_ok_n'` under `-Wall`: the native-int lane emits a definite-assignment flag it never reads | no warning located in gen.c (CLAUDE.md: any such warning is a generator bug); the driver passes no `-W` flags, so nothing shows in normal use | none needed |
+
+New entries keep counting from 13.
 
 ---
 

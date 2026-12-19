@@ -810,12 +810,12 @@ monotonic seconds, for measuring how long something takes.
 
 ## 16. All builtins
 
-**cstar has 80 builtins; 78 of the names are reserved.** All of them are
+**cstar has 82 builtins; 78 of the names are reserved.** All of them are
 *call-only*: you can call them, but you can't pass them as values. You can't
 assign a reserved name or use it for your own variables, functions or
-parameters. The two exceptions are `args` and `env`: a name of yours called
-`args` (such as a `*args` parameter) or `env` wins, and the builtin is used only
-where no such name exists. Argument counts are checked at compile time.
+parameters. The four exceptions are `args`, `env`, `buffer` and `buffer_from`:
+a name of yours called `args` (such as a `*args` parameter), `env`, `buffer` or
+`buffer_from` wins, and the builtin is used only where no such name exists. Argument counts are checked at compile time.
 
 ### Core (12)
 
@@ -843,6 +843,13 @@ where no such name exists. Argument counts are checked at compile time.
 
 `fvec`, `ivec`, `fvec_fill`, `ivec_fill`, `dot`, described in
 [section 18](#18-simd-vectors).
+
+### Raw memory (2, since 0.5)
+
+`buffer(n)` (`n` zero bytes) and `buffer_from(x)` (a copy of a `bytes` or
+buffer): fixed-length mutable memory with typed `read_T`/`write_T` methods,
+passed to C without a copy. Shadowable, like `args` and `env`. See the
+[builtins guide](builtins.md#raw-memory-buffer-buffer_from-05).
 
 ### Python-style builtins (43)
 

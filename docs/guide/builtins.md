@@ -1,7 +1,8 @@
 # Builtins guide
 
-cstar has **eighty** builtins. Seventy-eight of the names are reserved; the
-other two, `args` and `env`, give way to your own names (below). This page is a
+cstar has **eighty-two** builtins. Seventy-eight of the names are reserved; the
+other four, `args`, `env`, `buffer` and `buffer_from`, give way to your own
+names (below). This page is a
 working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
 from Python. The normative text is SPEC §5.11 (per-builtin error wording is
@@ -24,12 +25,13 @@ there too); the method tables are SPEC §5.10.
    ([performance](../performance/optimization.md) §11).
 4. **The original fifteen take no named arguments** at all
    (`builtin 'print' does not take named arguments`), and neither do the
-   network, vector, `args` and `env` builtins. The Python-parity ones use
+   network, vector, `args`, `env`, `buffer` and `buffer_from` builtins. The Python-parity ones use
    their documented slot names (`round(number=2.5, ndigits=0)`).
-5. **`args` and `env` are shadowable** (0.4.0, SPEC §3.5). They are the only
-   builtins whose names you may use yourself: a parameter (`*args`), variable,
-   function or import called `args` or `env` simply wins in its scope, and
-   only a call with no such binding reaches the builtin.
+5. **`args`, `env`, `buffer` and `buffer_from` are shadowable** (0.4.0 and
+   0.5, SPEC §3.5). They are the only builtins whose names you may use
+   yourself: a parameter (`*args`), variable, function or import with one of
+   these names simply wins in its scope, and only a call with no such binding
+   reaches the builtin.
 
 ## Quick reference
 
@@ -94,6 +96,35 @@ ordinary bindings, and inside their scope `args`/`env` mean your value, not the
 builtin (SPEC §3.5). On Windows the arguments and values are read as UTF-8
 whatever the console code page, and variable names are case-insensitive
 (`env("path")` finds `PATH`).
+
+### Raw memory: `buffer`, `buffer_from` (0.5)
+
+`buffer(n)` makes `n` zero bytes of fixed-length, mutable memory, and
+`buffer_from(x)` copies a `bytes` or another buffer into a new one. A buffer
+indexes, slices and iterates like `bytes`, but `b[i] = v` writes a byte, and
+its methods read and write whole numbers in binary form: `read_u32(offset)`,
+`write_i16_be(offset, v)` and so on for `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64`
+(little-endian; `_be` for big-endian), plus `read(offset, n)`,
+`write(offset, data)` and `ptr()`:
+
+```python
+hdr = buffer(8)
+hdr.write_u16_be(0, 443)            # a port, in network byte order
+hdr.write_u32(4, 3232235777)        # 192.168.1.1 as a little-endian u32
+print(hdr[0], hdr[1], hdr.read_u16_be(0), hdr.read_u32(4))
+print(bytes(hdr[4:8]), len(hdr), hdr)
+```
+
+```text
+1 187 443 3232235777
+b"\x01\x01\xa8\xc0" 8 <buffer of 8 bytes>
+```
+
+Every access must fit inside the buffer (`IndexError` otherwise), and a value
+must fit its type (`ValueError`). A buffer passed to a `cfunc` or `extern`
+parameter of type `buffer` is not copied: C writes it in place. The
+[native interop guide](native-interop.md#buffers) has the details, and SPEC
+§15.5 the full rules.
 
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 
@@ -281,6 +312,7 @@ are the complete sets (SPEC §5.10):
 | `set` | `add(v)`, `remove(v)`, `discard(v)`, `pop()`, `clear()` |
 | `text` | `upper()`, `lower()` (ASCII letters only), `split(sep)`, `join(iterable)`, `find(needle)`, `replace(old, new)`, `strip()`, `starts_with(p)`, `ends_with(p)` |
 | `bytes` | `decode()` |
+| `buffer` | `read(offset, n)`, `write(offset, data)`, `read_T(offset)`, `write_T(offset, v)` for `T` in `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64`, the same with `_be` for the multi-byte types, `ptr()` (SPEC §15.5) |
 | `file` | the table above |
 
 `keys()`, `values()` and `items()` return fresh **lists** (snapshots, not

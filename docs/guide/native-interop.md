@@ -1,12 +1,11 @@
 # Native interop: C functions and extern libraries
 
 > **Status: in development for 0.5.** This page describes what works on the
-> development branch today: C functions (`cfunc`), raising from C with
-> `cstar_raise`, `cinclude` for system and local headers, `extern` blocks that
-> call functions in shared libraries, and `ptr` values. `extern` runs on Linux;
-> Windows support follows in the next step. `buffer` and other-process memory
-> are still being built: until they land, a `buffer` type gives
-> `C type 'buffer' is not supported yet`. The normative rules are in
+> development branch today, on Linux and Windows: C functions (`cfunc`),
+> raising from C with `cstar_raise`, `cinclude` for system and local headers,
+> `extern` blocks that call functions in shared libraries, `ptr` values and
+> `buffer` memory. Reading and writing another process's memory is still being
+> built. The normative rules are in
 > [SPEC §15](../../SPEC.md#15-native-interop-v05).
 
 A C function is a function whose body is written in C. You give each parameter
@@ -65,10 +64,12 @@ line. It ends at the first line that is not, so a C line written at column 0
 | `bool` | `bool` | `bool` only | `bool` |
 | `text` | `const char*` | `text` without NUL bytes | `text`; `NULL` gives `None` |
 | `bytes` | `const uint8_t*` plus `<name>_len` | `bytes` | not allowed as a result |
+| `buffer` | `uint8_t*` plus `<name>_len` | `buffer` ([below](#buffers)) | not allowed as a result |
 | `ptr` | `void*` | `ptr`, or `None` for `NULL` | `ptr`; `NULL` gives `None` |
 | `None` | `void` | — | `None` |
 
-In an `extern` declaration a `bytes` parameter is a single `const void*`: see
+In an `extern` declaration a `bytes` parameter is a single `const void*` and a
+`buffer` parameter a single `void*`: see
 [Matching the C declaration](#matching-the-c-declaration).
 
 ## Text and bytes
@@ -345,11 +346,12 @@ an error. Translate C types like this:
 | `double` / `float` | `float` / `f32` |
 | `const char*` (NUL-terminated text) | `text` |
 | `const void*` / `const uint8_t*` with a length | `bytes`, plus the length as a `usize` parameter |
+| `void*` / `uint8_t*` memory that C fills, with a length | `buffer`, plus the length as a `usize` parameter |
 | any other pointer (`FILE*`, `void*`, a handle) | `ptr` |
 | `void` result | no `->` |
 
-A `bytes` parameter is passed as a single pointer, without a copy and without
-its length: the C function's own signature says where the length goes, and
+A `bytes` or `buffer` parameter is passed as a single pointer, without a copy
+and without its length: the C function's own signature says where the length goes, and
 you pass it as a separate argument, usually `len(data)`.
 
 **Variadic functions** such as `printf`, `snprintf` and `ioctl` cannot be
@@ -403,6 +405,62 @@ if p.address == -1:
 else:
     print("mapped", munmap(p, 4096))
 ```
+
+## Buffers
+
+A `buffer` is fixed-length, mutable memory: `buffer(n)` makes `n` zero bytes
+and `buffer_from(x)` copies a `bytes` or another buffer. It is the type to use
+when C fills memory for you, or when you build or parse a binary format. A
+buffer indexes, slices and iterates like `bytes` (a slice is a new `bytes`),
+`b[i] = v` writes one byte, and typed methods read and write whole numbers:
+`read_T(offset)` and `write_T(offset, value)` for `u8 i8 u16 i16 u32 i32 u64
+i64 f32 f64`, little-endian, with `_be` versions for big-endian. Offsets need no
+alignment, but every access must lie inside the buffer.
+
+Passed to a parameter of type `buffer`, C gets a pointer to the storage itself,
+with no copy, so what C writes is there after the call. In a `cfunc` the
+length comes as `<name>_len`; an `extern` gets only the pointer:
+
+```python
+extern "c":
+    memset(p: buffer, c: i32, n: usize) -> ptr
+
+cfunc checksum(b: buffer) -> u32:
+    uint32_t s = 0;
+    for (size_t i = 0; i < b_len; i++) s = s * 31 + b[i];
+    return s;
+
+cfunc swap16(b: buffer) -> None:
+    for (size_t i = 0; i + 1 < b_len; i += 2) {
+        uint8_t t = b[i]; b[i] = b[i + 1]; b[i + 1] = t;
+    }
+
+b = buffer(6)
+memset(b, 65, len(b))
+print(bytes(b), checksum(b))
+b.write_u16(0, 258)
+b.write_f32_be(2, 1.5)
+swap16(b)
+print(list(b), b.read_u16_be(0))
+```
+
+Output:
+
+```text
+b"AAAAAA" 1922924640
+[1, 2, 192, 63, 0, 0] 258
+```
+
+- `b.ptr()` is the storage address as a `ptr`, for a C function that takes a
+  plain pointer. Even an empty buffer has an address.
+- The storage never moves while the buffer is alive, and the collector frees
+  it when the buffer is no longer reachable. A `ptr` from `b.ptr()` does
+  **not** keep the buffer alive: if C keeps the address after the call, keep a
+  reference to `b` for as long as C uses it.
+- `read_u64` raises `ValueError` for a value above 2⁶³−1; `read_i64` gives the
+  same 64 bits as a signed number. A write raises `ValueError` when the value
+  does not fit the type; `write_f32` rounds to the nearest `f32`.
+- A buffer is never equal to a `bytes` and cannot be a map key or set member.
 
 ## extern on Windows
 
