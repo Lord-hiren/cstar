@@ -90,8 +90,9 @@ const RESERVED = new Set([
 
 // 0.4.0 — the shadowable builtins (SPEC §3.5, §5.11.10): documented in
 // BUILTIN_DOCS, never reserved; hover shows the builtin only in call position.
-// 0.5 adds `buffer` and `buffer_from` (SPEC §15.5), shadowable the same way.
-const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from']);
+// 0.5 adds `buffer`, `buffer_from` (SPEC §15.5) and `proc_open` (SPEC §15.6),
+// shadowable the same way.
+const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -311,6 +312,10 @@ const BUILTIN_DOCS = {
   'buffer_from': {
     sig: 'buffer_from(${1:data})',
     doc: '`buffer_from(x)` (0.5) — a new **buffer** holding a copy of `x`, a `bytes` or another buffer; anything else → `TypeError: buffer_from() argument must be bytes or buffer, got <t>`. **Shadowable, not reserved** (SPEC §3.5, §15.5).',
+  },
+  'proc_open': {
+    sig: 'proc_open(${1:pid})',
+    doc: '`proc_open(pid)` (0.5) — open **another process\'s memory** (or this program\'s own): a `process` with `read(address, n)` → `bytes`, `write(address, data)` (a `bytes` or buffer), `close()`, `pid` and `closed`. Every read or write is all-or-nothing. The OS decides who may open whom (Linux: the ptrace access check, Yama\'s `ptrace_scope`; Windows: `OpenProcess`). Errors: `OSError: no process with id <pid>`, `permission denied for process <pid>`, `cannot read <n> bytes at 0x<addr> in process <pid>`, `<method>() on a closed process`. **Shadowable, not reserved** (SPEC §3.5, §15.6).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -653,14 +658,21 @@ const METHOD_DOCS = {
     types: 'bytes',
     doc: '`bytes.decode()` — no arguments; validating UTF-8 decode to text (same as the `decode()` builtin).',
   },
-  // buffer (0.5, SPEC §15.5); read_T/write_T are added below
+  // buffer (0.5, SPEC §15.5; read_T/write_T are added below) and process
+  // (0.5, SPEC §15.6)
   'read': {
-    types: 'buffer',
-    doc: '`buffer.read(offset, n)` — a new `bytes` of the `n` bytes at `offset`. The range must lie inside the buffer, else `IndexError: read() offset <o> out of range for a buffer of length <n>`; negative `n` → `ValueError`.',
+    types: 'buffer, process',
+    doc: '`buffer.read(offset, n)` — a new `bytes` of the `n` bytes at `offset`. The range must lie inside the buffer, else `IndexError: read() offset <o> out of range for a buffer of length <n>`; negative `n` → `ValueError`.\n\n' +
+      '`process.read(address, n)` — a new `bytes` of the `n` bytes at `address` in the process, all or nothing: `OSError: cannot read <n> bytes at 0x<addr> in process <pid>`; a negative address or `n` → `ValueError`.',
   },
   'write': {
-    types: 'buffer',
-    doc: '`buffer.write(offset, data)` — copy a `bytes` or buffer into the buffer at `offset` (the whole of it must fit, else `IndexError`); returns None.',
+    types: 'buffer, process',
+    doc: '`buffer.write(offset, data)` — copy a `bytes` or buffer into the buffer at `offset` (the whole of it must fit, else `IndexError`); returns None.\n\n' +
+      '`process.write(address, data)` — write a `bytes` or buffer at `address` in the process, all or nothing (`OSError: cannot write <n> bytes at 0x<addr> in process <pid>`; on Linux a read-only page is never written); returns None.',
+  },
+  'close': {
+    types: 'process',
+    doc: '`process.close()` — release the process handle; calling it again does nothing. A read or write afterwards → `OSError: <method>() on a closed process`. The collector closes the handle of a process that is no longer reachable.',
   },
   'ptr': {
     types: 'buffer',

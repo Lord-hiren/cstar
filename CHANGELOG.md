@@ -60,6 +60,20 @@ the Unreleased section use the names of their time. For the narrative see
   place. `b.ptr()` is its address as a `ptr`. The storage never moves and is
   freed when the buffer is unreachable; a `ptr` does not keep it alive.
   The editor documents both builtins and every method.
+- **Other processes' memory** (SPEC §15.6; Linux and Windows): `proc_open(pid)`
+  returns a `process` with `read(address, n)` (a new `bytes`),
+  `write(address, data)` (a `bytes` or buffer), `close()`, `pid` and `closed`.
+  Every read or write is all-or-nothing: a write that stops part-way is
+  undone. The OS decides who may open whom (Linux: the ptrace access check
+  and Yama's `ptrace_scope`, through `/proc/<pid>/mem` and
+  `process_vm_readv`/`process_vm_writev`; Windows: `OpenProcess` and
+  `ReadProcessMemory`/`WriteProcessMemory`); refusals and failures are exact
+  `OSError`s (`permission denied for process <pid>`, `no process with id <pid>`,
+  `cannot read <n> bytes at 0x<addr> in process <pid>`). The collector closes
+  the handle of an unreachable process. `proc_open` is shadowable (cstar now has
+  83 builtins). The test suite reads and writes a second process, and checks a
+  refused permission and a process that has exited, on Linux and Windows. This
+  completes SPEC §15.
 
 ### Fixed
 

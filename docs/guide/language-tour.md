@@ -947,10 +947,10 @@ Rules worth knowing (SPEC §6.10):
 
 ## 14. Builtins
 
-cstar has eighty-two builtins. All of them are **call-only**: they can be called but
+cstar has eighty-three builtins. All of them are **call-only**: they can be called but
 never read as values. Seventy-eight of the names are reserved, so they can't be
-assigned, redeclared, or used as parameter or loop names. The other four, `args`,
-`env`, `buffer` and `buffer_from`, are shadowable: a name of your own with one
+assigned, redeclared, or used as parameter or loop names. The other five, `args`,
+`env`, `buffer`, `buffer_from` and `proc_open`, are shadowable: a name of your own with one
 of those names (such as the usual `*args` parameter) wins in its scope. Arity and named arguments are checked at
 compile time.
 

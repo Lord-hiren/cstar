@@ -84,6 +84,8 @@ depends on the kind:
 | bound method | `{ receiver, function }` |
 | iterator | pointer to malloc'd iteration state (only programs that call `iter()` allocate one) |
 | file | `{ FILE*, binary, writable, path, next_open }` |
+| buffer | `{ len, data }` in `as.vec` — `data` is a `calloc` of at least one byte that never moves; a leaf payload whose storage the sweep frees (SPEC §15.5) |
+| process | `{ pid, open, h }` — `h` is the Windows process `HANDLE` (unused on Linux, where `proc_open` only runs the access check); a leaf payload; `close()` and the sweep close an open handle (SPEC §15.6) |
 | fvec, ivec | `{ len, data }` — `data` is a 64-byte-aligned lane buffer (`double*`/`int64_t*`, capacity rounded up to a multiple of 8, **not** zero-filled — every producer fills `[0, len)` and nothing reads past `len`). A **leaf** payload: the GC marks the object but never traces into `data`; the sweep parks the buffer in the lane-buffer reuse pool (below) rather than freeing it |
 
 Equality is total (`cs_equal` never raises); hashing follows it, so `1` and
@@ -194,8 +196,8 @@ collection; the trade is that one extra iteration of garbage stays pinned.
 ## Native code and the GC
 
 > **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12), `extern` with `ptr`
-> (Phase 13, Linux and Windows) and `buffer` (14-01) are implemented on the development branch;
-> `process` (14-02) is still design. The
+> (Phase 13, Linux and Windows), `buffer` (14-01) and `process` (14-02) are implemented on the
+> development branch. The
 > prototypes in `tests/spikes/interop/` check each rule against the collector.
 
 The interop design rests on three properties the collector already has:
@@ -241,9 +243,19 @@ Further rules:
   that resident memory stays flat.) `cstar_raise` is a static wrapper over `cs_native_raise`,
   which maps a `NULL` class to `RuntimeError`, a `NULL` message to empty text and invalid UTF-8
   bytes to U+FFFD, then raises at `cs_native_line`, the line of the cstar call.
-- **OS handles.** A `process` object's handle is closed by the sweep, like an open file
-  (`CS_FILE`). The new kinds must be in the mark switch, the lesson of
-  `tests/cases/gc_roots.cst`. Library handles are process-wide and never closed.
+- **OS handles.** A `process` object's handle (`CS_PROCESS`, Windows only) is closed by the
+  sweep, like an open file (`CS_FILE`); `gc_proc_handles` opens 20,000 processes without closing
+  them and checks the handle count stays bounded. `CS_BUFFER` and `CS_PROCESS` are in the mark
+  switch, the lesson of `tests/cases/gc_roots.cst`. Library handles are process-wide and never
+  closed.
+- **Process memory.** `cs_os_proc_open` / `cs_os_proc_read` / `cs_os_proc_write` are
+  `/proc/<pid>/mem` (opened and closed at once, only for the access check) and
+  `process_vm_readv`/`process_vm_writev` in `cstar_rt.c`, declared there because the runtime is
+  compiled with `_POSIX_C_SOURCE`; `OpenProcess` and `ReadProcessMemory`/`WriteProcessMemory`
+  in `cstar_rt_win.c`. A short transfer is a failure. A read goes into a `malloc` scratch first,
+  so a failed read allocates nothing through the collector. Both OSes stop a write at the first
+  bad page and keep what they wrote, so a write reads the range first and, if the write fails,
+  writes the original bytes back.
 - **Loading libraries.** Each `extern` library is a static `cs_extlib` in the generated program
   (its first string for messages, the file names to try on this OS, and a handle that starts
   `NULL`). `cs_extern_sym(lib, c_name, line)` opens the library on its first use, trying each

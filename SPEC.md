@@ -3022,9 +3022,9 @@ time, so it is part of the key too.
 > [docs/design/interop-notes.md](docs/design/interop-notes.md); prototypes of each mechanism are
 > in `tests/spikes/interop/`.
 >
-> **During 0.5 development** the section is implemented in steps. C functions and `cinclude`
-> (§15.3) are complete. `extern` declarations (§15.4), the `ptr` type and `buffer` (§15.5) run on
-> Linux and Windows. Process memory (§15.6) is the remaining step.
+> **Implementation status (0.5 development).** The whole section is implemented on Linux and
+> Windows: C functions and `cinclude` (§15.3), `extern` declarations (§15.4), the `ptr` type and
+> `buffer` (§15.5), and process memory (§15.6).
 
 Native interop lets a cstar program do four things:
 - **C functions** (§15.3): run C code written in a function body, with typed parameters;

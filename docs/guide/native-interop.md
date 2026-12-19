@@ -3,9 +3,9 @@
 > **Status: in development for 0.5.** This page describes what works on the
 > development branch today, on Linux and Windows: C functions (`cfunc`),
 > raising from C with `cstar_raise`, `cinclude` for system and local headers,
-> `extern` blocks that call functions in shared libraries, `ptr` values and
-> `buffer` memory. Reading and writing another process's memory is still being
-> built. The normative rules are in
+> `extern` blocks that call functions in shared libraries, `ptr` values,
+> `buffer` memory and reading and writing another process's memory. That is
+> all of SPEC §15. The normative rules are in
 > [SPEC §15](../../SPEC.md#15-native-interop-v05).
 
 A C function is a function whose body is written in C. You give each parameter
@@ -461,6 +461,50 @@ b"AAAAAA" 1922924640
   same 64 bits as a signed number. A write raises `ValueError` when the value
   does not fit the type; `write_f32` rounds to the nearest `f32`.
 - A buffer is never equal to a `bytes` and cannot be a map key or set member.
+
+## Other processes
+
+`proc_open(pid)` opens the memory of another process, or of the program
+itself, for reading and writing. Addresses are plain `int`s: a debugger, a
+symbol table or the other program tells you where to look (cstar 0.5 has no
+memory maps or scanning).
+
+<!-- no-run -->
+```python
+a = args()
+p = proc_open(int(a[0]))
+address = int(a[1])
+before = p.read(address, 8)          # a new bytes of exactly 8 bytes
+b = buffer_from(before)
+b.write_i64(0, b.read_i64(0) + 1)    # change it with the buffer methods
+p.write(address, b)                  # a bytes or a buffer
+print(list(before), list(p.read(address, 8)))
+p.close()
+```
+
+- **Who may open whom is the OS's decision.** On Linux it is the ptrace
+  access check: the same user, and with Yama's common `ptrace_scope = 1` only
+  your own descendants, unless the other program allows it
+  (`prctl(PR_SET_PTRACER, …)`) or you have `CAP_SYS_PTRACE`. On Windows,
+  `OpenProcess` usually opens a process of the same user, and refuses
+  elevated and protected ones. A refusal is
+  `OSError: permission denied for process <pid>`; an id that is no process is
+  `no process with id <pid>`. A program may always open itself.
+- **All or nothing.** A read returns exactly `n` bytes or raises
+  `OSError: cannot read <n> bytes at 0x<addr> in process <pid>`; a write
+  either writes every byte or changes nothing (`cannot write …`): a write
+  first reads the range, and puts it back if the write stops part-way.
+- **Read-only pages.** On Linux a read-only page is never written. On
+  Windows, `WriteProcessMemory` may write some read-only pages.
+- **A process that exits** after `proc_open`: on Linux the next read or write
+  raises `no process with id <pid>`; on Windows the handle stays valid and the
+  read or write raises `cannot read …`/`cannot write …`.
+- **Closing.** `p.close()` releases the handle (closing twice is allowed);
+  using the process afterwards raises `OSError: read() on a closed process`.
+  The collector closes the handle of a process that is no longer reachable.
+  On Linux no handle is held at all: `proc_open` only runs the access check.
+- A `process` displays as `<process <pid>>`, compares by identity and cannot
+  be a map key or set member.
 
 ## extern on Windows
 

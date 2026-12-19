@@ -810,12 +810,12 @@ monotonic seconds, for measuring how long something takes.
 
 ## 16. All builtins
 
-**cstar has 82 builtins; 78 of the names are reserved.** All of them are
+**cstar has 83 builtins; 78 of the names are reserved.** All of them are
 *call-only*: you can call them, but you can't pass them as values. You can't
 assign a reserved name or use it for your own variables, functions or
-parameters. The four exceptions are `args`, `env`, `buffer` and `buffer_from`:
-a name of yours called `args` (such as a `*args` parameter), `env`, `buffer` or
-`buffer_from` wins, and the builtin is used only where no such name exists. Argument counts are checked at compile time.
+parameters. The five exceptions are `args`, `env`, `buffer`, `buffer_from` and
+`proc_open`: a name of yours called `args` (such as a `*args` parameter), `env`,
+`buffer`, `buffer_from` or `proc_open` wins, and the builtin is used only where no such name exists. Argument counts are checked at compile time.
 
 ### Core (12)
 
@@ -850,6 +850,14 @@ a name of yours called `args` (such as a `*args` parameter), `env`, `buffer` or
 buffer): fixed-length mutable memory with typed `read_T`/`write_T` methods,
 passed to C without a copy. Shadowable, like `args` and `env`. See the
 [builtins guide](builtins.md#raw-memory-buffer-buffer_from-05).
+
+### Other processes (1, since 0.5)
+
+`proc_open(pid)` opens another process's memory (or the program's own):
+`p.read(address, n)` → `bytes`, `p.write(address, data)`, `p.close()`, `p.pid`,
+`p.closed`. Every access is all-or-nothing, and the OS decides who may open
+whom. Shadowable. See the
+[native interop guide](native-interop.md#other-processes).
 
 ### Python-style builtins (43)
 
@@ -963,12 +971,14 @@ so don't write programs that depend on *when* collection happens.
 * **Language:** inheritance, generators, lambdas, decorators, operator
   overloading, type annotations, multi-line strings, f-strings, floor division
   and text repetition (`"a" * 3`).
-* **Library:** a standard library beyond the builtins, reading command-line
-  arguments, processes and environment variables.
-* **Platforms:** Linux x86_64 is the only target today.
-* **Native interop (0.5):** C functions (`cfunc`, `cinclude`) are in
-  development; see [Native interop](native-interop.md). `extern` libraries,
-  `buffer` and other-process memory come later in 0.5.
+* **Library:** a standard library beyond the builtins, and starting other
+  processes (`args()` and `env()` read the program's arguments and
+  environment).
+* **Platforms:** Linux x86_64 and Windows x64 only.
+* **Native interop (0.5, in development):** C functions, `extern` libraries,
+  `ptr`, `buffer` and other-process memory all work on the development branch
+  (see [Native interop](native-interop.md)); callbacks into cstar, C structs,
+  variadic C functions and finding addresses in another process do not.
 
 Planned work is on the project roadmap. Known bugs are in
 [known issues](../reference/known-issues.md).

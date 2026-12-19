@@ -1,8 +1,8 @@
 # Builtins guide
 
-cstar has **eighty-two** builtins. Seventy-eight of the names are reserved; the
-other four, `args`, `env`, `buffer` and `buffer_from`, give way to your own
-names (below). This page is a
+cstar has **eighty-three** builtins. Seventy-eight of the names are reserved; the
+other five, `args`, `env`, `buffer`, `buffer_from` and `proc_open`, give way to
+your own names (below). This page is a
 working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
 from Python. The normative text is SPEC §5.11 (per-builtin error wording is
@@ -125,6 +125,18 @@ must fit its type (`ValueError`). A buffer passed to a `cfunc` or `extern`
 parameter of type `buffer` is not copied: C writes it in place. The
 [native interop guide](native-interop.md#buffers) has the details, and SPEC
 §15.5 the full rules.
+
+### Other processes: `proc_open` (0.5)
+
+`proc_open(pid)` opens the memory of another process, or of the program
+itself, and returns a `process`: `p.read(address, n)` returns a new `bytes`,
+`p.write(address, data)` writes a `bytes` or buffer, and `p.close()` releases
+the handle (`p.pid`, `p.closed`). Each read or write is all-or-nothing. Whether
+a process may be opened is the OS's decision; the refusals are
+`OSError: permission denied for process <pid>` and
+`no process with id <pid>`. Shadowable, like `buffer`. The
+[native interop guide](native-interop.md#other-processes) has an example and
+the differences between Linux and Windows, and SPEC §15.6 the full rules.
 
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 

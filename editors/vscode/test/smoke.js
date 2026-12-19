@@ -1187,8 +1187,8 @@ const EXPECTED_METHODS = [
   'add', 'discard',
   'upper', 'lower', 'split', 'join', 'find', 'replace', 'strip', 'starts_with', 'ends_with',
   'decode',
-  // buffer (0.5, SPEC §15.5)
-  'read', 'write', 'ptr',
+  // buffer (0.5, SPEC §15.5) and process (0.5, SPEC §15.6)
+  'read', 'write', 'ptr', 'close',
   ...['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'f32', 'f64'].flatMap((t) =>
     (t.endsWith('8') ? [''] : ['', '_be']).flatMap((be) => ['read_' + t + be, 'write_' + t + be])),
 ];
@@ -2582,6 +2582,43 @@ section('0.5: buffer (shadowable builtins and methods, SPEC §15.5)');
   const xDoc = hoverText(hover('extern "c":\n    f(p: buffer, n: usize)\n', 1));
   check('hover extern: bytes and buffer are single pointers',
     /`bytes` and `buffer`\s+are a single pointer/.test(xDoc));
+}
+
+// ===========================================================================
+section('0.5: proc_open (another process\'s memory, SPEC §15.6)');
+{
+  const tok = tokenize('p = proc_open(pid)').find((k) => k.t === 'proc_open');
+  check('grammar: proc_open(...) scoped as builtin', !!tok
+    && hasScope(tok, 'support.function.cstar'));
+  check('grammar: bare proc_open not builtin', !ruleMatches('builtin', 'proc_open'));
+  const it = findItem(completions('x = 1', 5), 'proc_open');
+  check('completion: proc_open offered as builtin Function', !!it
+    && it.kind === fakeVscode.CompletionItemKind.Function);
+  check('completion: proc_open marked shadowable, not reserved', !!it
+    && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+  check('completion: proc_open doc cites SPEC §15.6 and its errors', !!it
+    && /§15\.6/.test(docText(it)) && /permission denied for process/.test(docText(it)));
+  check('extension source keeps proc_open out of RESERVED',
+    !/RESERVED = new Set\(\[[^\]]*'proc_open'/.test(extSrc));
+  const src = 'f(proc_open):\n    return proc_open\n';
+  check('completion: user binding proc_open offered as a variable',
+    !!completions(src, src.length).find((i) =>
+      labelOf(i) === 'proc_open' && i.kind === fakeVscode.CompletionItemKind.Variable));
+  const t = hoverText(hover('p = proc_open(4)\n', 5));
+  check('hover proc_open(...): builtin contract', /all-or-nothing/.test(t) && /§15\.6/.test(t));
+  check('hover proc_open parameter: not the builtin',
+    !/§15\.6/.test(hoverText(hover('f(proc_open):\n', 3))));
+  const m = completions('p.', 2);
+  const rd = m.find((i) => labelOf(i) === 'read');
+  check('method read: documented for buffer and process', !!rd
+    && /buffer/.test(rd.detail) && /process/.test(rd.detail)
+    && /in process <pid>/.test(docText(rd)));
+  const wr = m.find((i) => labelOf(i) === 'write');
+  check('method write: the process form is all or nothing', !!wr
+    && /cannot write <n> bytes/.test(docText(wr)));
+  const cl = m.find((i) => labelOf(i) === 'close');
+  check('method close: a process method, closing twice allowed', !!cl
+    && /process/.test(cl.detail) && /again does nothing/.test(docText(cl)));
 }
 
 // ===========================================================================
