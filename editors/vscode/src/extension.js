@@ -416,7 +416,7 @@ const BUILTIN_DOCS = {
   },
   'getattr': {
     sig: 'getattr(${1:obj}, ${2:name})',
-    doc: '`getattr(obj, name)` / `getattr(obj, name, default)` — exactly what `obj.name` reads (instance field/method, exception `.type`/`.message`, file `.closed`/`.name`, `ptr` `.address`); with `default`, a miss returns it instead of raising `AttributeError`. `name` must be text.',
+    doc: '`getattr(obj, name)` / `getattr(obj, name, default)` — exactly what `obj.name` reads (instance field/method, exception `.type`/`.message`, file `.closed`/`.name`, `ptr` `.address`, process `.pid`/`.closed`); with `default`, a miss returns it instead of raising `AttributeError`. `name` must be text.',
   },
   'globals': {
     sig: 'globals()',
@@ -663,7 +663,7 @@ const METHOD_DOCS = {
   'read': {
     types: 'buffer, process',
     doc: '`buffer.read(offset, n)` — a new `bytes` of the `n` bytes at `offset`. The range must lie inside the buffer, else `IndexError: read() offset <o> out of range for a buffer of length <n>`; negative `n` → `ValueError`.\n\n' +
-      '`process.read(address, n)` — a new `bytes` of the `n` bytes at `address` in the process, all or nothing: `OSError: cannot read <n> bytes at 0x<addr> in process <pid>`; a negative address or `n` → `ValueError`.',
+      '`process.read(address, n)` — a new `bytes` of the `n` bytes at `address` in the process, all or nothing: `OSError: cannot read <n> bytes at 0x<addr> in process <pid>`; a closed process → `OSError: read() on a closed process`; a negative address or `n` → `ValueError`.',
   },
   'write': {
     types: 'buffer, process',
@@ -1601,10 +1601,11 @@ function provideHover(document, position) {
   if (!word) return undefined;
   const lineText = document.lineAt(position.line).text;
 
-  // Builtins (all eighty: legacy + parity + stubs + the rejected trio +
-  // args/env) — signature (placeholders stripped) + the full contract doc.
-  // A shadowable builtin (args/env) is shown only in call position: `*args`
-  // or `env = …` is the user's own binding (SPEC §3.5).
+  // Builtins (all eighty-three: legacy + parity + stubs + the rejected trio +
+  // the shadowable args/env/buffer/buffer_from/proc_open) — signature
+  // (placeholders stripped) + the full contract doc. A shadowable builtin is
+  // shown only in call position: `*args` or `env = …` is the user's own
+  // binding (SPEC §3.5).
   const b = BUILTIN_DOCS[word] || LEGACY_HOVER_DOCS[word];
   const isCall = /^\s*\(/.test(lineText.slice(range.end.character));
   if (b && (!SHADOWABLE_BUILTINS.has(word) || isCall)) {

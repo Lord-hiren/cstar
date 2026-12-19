@@ -48,7 +48,7 @@ the Unreleased section use the names of their time. For the narrative see
   signed `int` (`(void*)-1` is `-1`). `NULL` converts to and from `None`.
 - **The `buffer` type** (SPEC §15.5): `buffer(n)` makes `n` zero bytes of
   fixed-length mutable memory and `buffer_from(x)` copies a `bytes` or buffer;
-  both are shadowable like `args`/`env` (cstar now has 82 builtins). A buffer
+  both are shadowable like `args`/`env`. A buffer
   indexes, slices (to a new `bytes`), iterates and searches like `bytes`;
   `b[i] = v` writes a byte. `read(offset, n)`/`write(offset, data)` move bytes,
   and `read_T`/`write_T` read and write `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64`

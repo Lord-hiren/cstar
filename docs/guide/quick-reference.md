@@ -923,6 +923,8 @@ Methods that change the value return `None`.
 | `set` | `add(v)`, `remove(v)`, `discard(v)`, `pop()`, `clear()` |
 | `text` | `upper()`, `lower()`, `split(sep)`, `join(items)`, `find(needle)`, `replace(old, new)`, `strip()`, `starts_with(p)`, `ends_with(p)` |
 | `bytes` | `decode()` |
+| `buffer` | `read(offset, n)`, `write(offset, data)`, `read_T(offset)`/`write_T(offset, v)` for `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64` (`_be` for big-endian), `ptr()` |
+| `process` | `read(address, n)`, `write(address, data)`, `close()` |
 | `file` | see [Files](#files) |
 
 `keys()`, `values()` and `items()` return new lists (snapshots).

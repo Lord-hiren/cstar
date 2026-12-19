@@ -960,6 +960,7 @@ compile time.
 | Environment | `input time clock`, and the shadowable `args env` (since 0.4.0) |
 | Network (since 0.3.0) | `http_get http_post url_encode` |
 | SIMD vectors (since 0.3.0) | `fvec ivec fvec_fill ivec_fill dot` |
+| Native memory (since 0.5) | the shadowable `buffer buffer_from proc_open` |
 | Python-parity (43) | `abs all any ascii bin bytes callable chr delattr dict dir divmod enumerate filter format getattr globals hasattr hash hex id isinstance iter list locals map max min next oct open ord pow repr reversed round setattr slice sorted sum tuple vars zip` |
 | Always-failing stubs (9) | `super property classmethod staticmethod issubclass breakpoint help memoryview object` |
 | Rejected at compile time (3) | `eval exec compile` |
