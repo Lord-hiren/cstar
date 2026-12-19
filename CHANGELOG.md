@@ -9,9 +9,40 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
-### Added
+## [0.4.0] — 2026-12-19
 
-- **C functions** (SPEC §15.3, first step of 0.5 native interop): `cfunc
+cstar runs natively on Windows as well as Linux, and installs from ready-made
+packages. This is the first published 0.4 release: it includes everything in
+[0.4.0-preview.1](#040-preview1--2026-11-26) below (never published on its
+own), plus the changes in this section. Highlights since 0.3.0:
+
+- **Windows x64, natively:** `cstar.exe` with its own bundled C compiler
+  (llvm-mingw's clang), a per-user setup program (no administrator rights;
+  adds cstar to PATH and removes it again cleanly) and a portable zip. Programs
+  behave byte for byte as on Linux; HTTP uses WinHTTP, so nothing extra is
+  installed.
+- **Linux packages:** a `.deb` for Ubuntu 22.04+ and Debian 12+, and a
+  `.tar.gz` with an install script for any x86-64 Linux with glibc 2.34+.
+- **Installing and upgrading:** [INSTALL.md](INSTALL.md); upgrades over an
+  older version are tested on both systems; winget manifests (`cstar.cstar`).
+- **Language:** `args()` and `env()`; UTF-8 sources with a byte-order mark
+  are accepted, and UTF-16/UTF-32 sources get a clear error.
+- **Editor:** the VS Code extension finds the installed cstar by itself on
+  Windows, and its ▶ Run button works in PowerShell, Command Prompt and Git
+  Bash.
+- **Native interop (SPEC §15):** `cfunc` functions with C bodies, `extern`
+  blocks that call shared libraries, the `ptr` and `buffer` types, and
+  reading and writing other processes' memory with `proc_open`, on Linux and
+  Windows.
+- **Removed:** the legacy Pentest names (`pentest`, `.pen`/`.pent`,
+  `$PENTEST_PATH`, the editor's `pentest.*` settings).
+- **Built and tested by CI:** every push runs the suite on Linux and Windows
+  and install-tests the packages on clean systems; a release tag publishes
+  exactly those files. The Windows files of 0.4.0 are not signed yet
+  (SmartScreen warns); signing through SignPath Foundation is prepared.
+
+### Added
+- **C functions** (SPEC §15.3): `cfunc
   name(param: ctype, …) -> ctype:` with a body written in C, and
   `cinclude "<header>"`. A C function is an ordinary function value; its
   arguments are checked and converted at the call (exact `TypeError`/
@@ -74,56 +105,6 @@ the Unreleased section use the names of their time. For the narrative see
   83 builtins). The test suite reads and writes a second process, and checks a
   refused permission and a process that has exited, on Linux and Windows. This
   completes SPEC §15.
-
-### Fixed
-
-- **The run cache served a program compiled under another path.** Running the
-  same text as `t.cst` and then as `a/t.cst` reused the first compile, so
-  runtime errors named `t.cst`. The cache key now covers the entry path as
-  given, and the resolved relative `extern` library paths (SPEC §14.7). Every
-  cached program is rebuilt once.
-- **`-Wunused-parameter` on generated C for a `cfunc` that ignores a hidden
-  length.** A body that never read a `bytes` parameter's `<name>_len` drew the
-  warning on `gen.c` under `-Wextra`; the generator now marks every hidden
-  length as used.
-- **Compiler diagnostics on Windows ended their lines with `\r\n`.** A
-  `cfunc`'s C errors and warnings came from clang straight onto the inherited
-  stderr. `cstar.exe` now relays the compiler's stderr and writes `\n`, so
-  the messages match Linux byte for byte (SPEC §10).
-- **The editor missed a setup install in a folder with non-ASCII letters.**
-  The VS Code extension read `HKCU\Software\cstar` with `reg query`, whose
-  output is in the console's OEM code page, so `C:\Users\José\…` came back
-  with replacement characters. It now reads a `reg export` file (UTF-16).
-
-## [0.4.0] — 2026-12-15
-
-cstar runs natively on Windows as well as Linux, and installs from ready-made
-packages. This is the first published 0.4 release: it includes everything in
-[0.4.0-preview.1](#040-preview1--2026-11-26) below (never published on its
-own), plus the changes in this section. Highlights since 0.3.0:
-
-- **Windows x64, natively:** `cstar.exe` with its own bundled C compiler
-  (llvm-mingw's clang), a per-user setup program (no administrator rights;
-  adds cstar to PATH and removes it again cleanly) and a portable zip. Programs
-  behave byte for byte as on Linux; HTTP uses WinHTTP, so nothing extra is
-  installed.
-- **Linux packages:** a `.deb` for Ubuntu 22.04+ and Debian 12+, and a
-  `.tar.gz` with an install script for any x86-64 Linux with glibc 2.34+.
-- **Installing and upgrading:** [INSTALL.md](INSTALL.md); upgrades over an
-  older version are tested on both systems; winget manifests (`cstar.cstar`).
-- **Language:** `args()` and `env()`; UTF-8 sources with a byte-order mark
-  are accepted, and UTF-16/UTF-32 sources get a clear error.
-- **Editor:** the VS Code extension finds the installed cstar by itself on
-  Windows, and its ▶ Run button works in PowerShell, Command Prompt and Git
-  Bash.
-- **Removed:** the legacy Pentest names (`pentest`, `.pen`/`.pent`,
-  `$PENTEST_PATH`, the editor's `pentest.*` settings).
-- **Built and tested by CI:** every push runs the suite on Linux and Windows
-  and install-tests the packages on clean systems; a release tag publishes
-  exactly those files. The Windows files of 0.4.0 are not signed yet
-  (SmartScreen warns); signing through SignPath Foundation is prepared.
-
-### Added
 - **`args()` and `env(name[, default])`: programs can read their command-line
   arguments and environment variables** (SPEC §5.11.10).
   - `args()` returns a new list of text: the arguments after the program.
@@ -174,6 +155,23 @@ own), plus the changes in this section. Highlights since 0.3.0:
   `.tar.gz`, upgrading and uninstalling.
 
 ### Fixed
+- **The run cache served a program compiled under another path.** Running the
+  same text as `t.cst` and then as `a/t.cst` reused the first compile, so
+  runtime errors named `t.cst`. The cache key now covers the entry path as
+  given, and the resolved relative `extern` library paths (SPEC §14.7). Every
+  cached program is rebuilt once.
+- **`-Wunused-parameter` on generated C for a `cfunc` that ignores a hidden
+  length.** A body that never read a `bytes` parameter's `<name>_len` drew the
+  warning on `gen.c` under `-Wextra`; the generator now marks every hidden
+  length as used.
+- **Compiler diagnostics on Windows ended their lines with `\r\n`.** A
+  `cfunc`'s C errors and warnings came from clang straight onto the inherited
+  stderr. `cstar.exe` now relays the compiler's stderr and writes `\n`, so
+  the messages match Linux byte for byte (SPEC §10).
+- **The editor missed a setup install in a folder with non-ASCII letters.**
+  The VS Code extension read `HKCU\Software\cstar` with `reg query`, whose
+  output is in the console's OEM code page, so `C:\Users\José\…` came back
+  with replacement characters. It now reads a `reg export` file (UTF-16).
 - **The VS Code extension works on Windows without settings.**
   - ▶ Run failed in a PowerShell terminal, the Windows default: it typed
     `"cstar" run "…"`, which PowerShell rejects, and doubled every backslash.
