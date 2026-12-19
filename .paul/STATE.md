@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-19 — after Phase 13)
 ## Current Position
 
 Milestone: v0.5 Native Interop (started 2026-12-15; v0.4 code-complete, its milestone close waits on publishing 0.4.0)
-Phase: 14 of 14 — 4th of 4 in v0.5 (Memory: `buffer`, process memory) — Not started
-Plan: Not started (Phase 13 complete: 13-01 + 13-02)
-Status: Ready to plan
-Last activity: 2026-12-19 — 13-02 unified (push checkpoint answered "next" → later), Phase 13 complete, transitioned to Phase 14
+Phase: 14 of 14 — 4th of 4 in v0.5 (Memory: `buffer`, process memory) — Planning
+Plan: 14-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-19 — Created .paul/phases/14-memory/14-01-PLAN.md (the `buffer` type: heap kind, builtins, methods, C type, GC checks; 3 tasks, autonomous). Before: Phase 13 complete
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — Phase 13 done, ready to plan Phase 14]
+  ✓        ○        ○     [Plan 14-01 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-19 (14-01 planning, your answers): a buffer iterates and supports `in` like bytes; `b[i] = v` errors use Python's bytearray texts (`byte must be in range(0, 256)`, `'<t>' object cannot be interpreted as an integer`). Settled in the plan (SPEC first): buffer == bytes is False; unhashable; a zero-length buffer has a non-NULL address; accesses must fit wholly (IndexError names the offset); display `<buffer of N bytes>` as written. Phase 14 branch: phase-14-memory (from phase-13-ffi-extern b0f52ca) | Phase 14 | 14-01 executable; builtins 80 → 82 |
 | 2026-12-19 (13-02 unify): Phase 13 complete. Push checkpoint answered "next" → later (Windows CI deferred, as 10-02/10-05). On Windows every `/` of a resolved relative library path becomes `\` (SPEC §15.4 first; joined as written, so `./r.dll` → `<dir>\.\r.dll`); SPEC: the program's folder = build output folder / the run cache for `run`; ext_errors finds its OS and compares exact per-OS texts (one .out); `tests/ffi/build.sh --dll`; the Windows harness builds cstest.dll with the SDK clang and runs extern_dll_search, extern_retry_win, extern_cache_win (fixtures tests/winext/); the spikes item moves to Phase 14 | Phase 13 | First Windows CI run of 11–13 may need a fix round |
 | Rename to cstar; milestone order by priority (see ROADMAP.md) | Init | Sets all future work |
 | Build the Windows checkout from WSL (`wsl -d Ubuntu-24.04 -- …`); long scratch work goes under `/root` (WSL clears `/tmp` when it idles out) | Phase 1–2 | Every build/test command goes through WSL |
@@ -134,7 +135,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-13-ffi-extern (from phase-12-c-functions 0a60ef3; local only); Phase 13 complete there — ready to push (carries Phases 11–12). Phase 14 starts a phase-14 branch from it
+Branch: phase-14-memory (from phase-13-ffi-extern b0f52ca; local only)
+phase-13-ffi-extern: Phase 13 complete at b0f52ca (local only) — ready to push (carries Phases 11–12)
 phase-12-c-functions: Phase 12 complete at 0a60ef3 (12-01 + 12-02; local only)
 phase-11-interop-design: Phase 11 complete at db1afb9 (local only)
 phase-10-v04-release: Phase 10 complete at 22319e2; tag v0.4.0 → 2c5a001 (both local only)
@@ -151,9 +153,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: Phase 13 complete, ready to plan Phase 14
-Next action: /paul:plan for Phase 14 (14-01 the `buffer` type); separately, push phase-13-ffi-extern for the Windows CI run, and publish v0.4.0 then /paul:complete-milestone for v0.4
-Resume file: .paul/ROADMAP.md
+Stopped at: Plan 14-01 created
+Next action: Review and approve plan, then /paul:apply .paul/phases/14-memory/14-01-PLAN.md; separately, push phase-13-ffi-extern for the Windows CI run, and publish v0.4.0 then /paul:complete-milestone for v0.4
+Resume file: .paul/phases/14-memory/14-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
