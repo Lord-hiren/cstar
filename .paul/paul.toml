@@ -18,18 +18,16 @@ phases = 4
 number = 14
 name = "Memory: buffer and process memory"
 status = "in_progress"
-plans_completed = 0
+plans_completed = 1
 
 [loop]
-position = "PLAN"
-plan = "14-01"
-plan_path = "phases/14-memory/14-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 31
+total_plans = 32
 total_phases = 37
 phases_completed = 13
-last_activity = "2026-12-19T05:30:00Z"
+last_activity = "2026-12-19T09:00:00Z"
