@@ -19,6 +19,12 @@ static inline long long proctest_handles(void) {
 #else
 #include <dirent.h>
 #include <sys/mman.h>
+/* Programs compile with -std=c11, and glibc before 2.39 hides MAP_ANONYMOUS
+ * outside _DEFAULT_SOURCE (found on Ubuntu 22.04 and Debian 12). The value
+ * is the Linux one on every architecture cstar supports. */
+#ifndef MAP_ANONYMOUS
+#define MAP_ANONYMOUS 0x20
+#endif
 static inline void* proctest_two_pages(void) {
   char* p = (char*)mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (p == MAP_FAILED) return NULL;
