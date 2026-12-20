@@ -16,24 +16,24 @@ See: .paul/PROJECT.md (updated 2026-12-19 — after Phase 14)
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 15 of 19 — 1st of 5 in v0.6 (JSON parse and stringify) — Planning
-Plan: 15-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-20 — Created .paul/phases/15-json/15-01-PLAN.md
+Phase: 15 of 19 — 1st of 5 in v0.6 (JSON parse and stringify) — Applying
+Plan: 15-01 applied (3 of 3 tasks), awaiting UNIFY
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-20 — Applied 15-01 (864e3a6, 89f19c5, 0c771ef): SPEC §5.11.11, json_text, editor/docs; make test 496/0, smoke 1639/0, check_docs 65 samples + 373 links, differential 0/480 000, A/B 463 cases 0 diffs
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed in linux Build on a compiler warning — log not yet seen)
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [░░░░░░░░░░] 0%
-- Phase 15: [░░░░░░░░░░] 0%
+- Phase 15: [█████░░░░░] 50% (15-01 applied)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 15-01 created, awaiting approval]
+  ✓        ✓        ○     [15-01 applied, awaiting UNIFY]
 ```
 
 ## Accumulated Context
@@ -159,8 +159,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: Plan 15-01 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/15-json/15-01-PLAN.md
+Stopped at: 15-01 applied
+Next action: /paul:unify .paul/phases/15-json/15-01-PLAN.md
 Resume file: .paul/phases/15-json/15-01-PLAN.md
 
 ---
