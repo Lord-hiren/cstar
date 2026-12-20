@@ -219,6 +219,12 @@ runs end-to-end checks of the Windows run path:
   socket module (`tests/tcp/peer.py`): `tests/tcp/client.cst` against a
   Python echo server, then a Python client against `tests/tcp/server.cst`.
   Every side gives up after 20 seconds. Without Python the check is skipped.
+- `tcp_localhost_win`: a `tcp_connect("::1", …)` to a listener on `127.0.0.1`
+  only must be refused, and `tcp_connect("localhost", …)` must try `::1` first
+  and then connect to `127.0.0.1`. Linux refuses at once; Windows first retries
+  the SYN. The program times both calls itself with `clock()`, and the
+  end-to-end summary line ends with the two times, so CI's public notice shows
+  them.
 - `args()` and `env()`, through `cstar.exe run` and a built `.exe` (the
   `argenv_utf8` check). The output must equal `tests/argenv/expected.out`, as
   on Linux. `tests/argenv/run_windows.ps1` sets the variables inside Windows,

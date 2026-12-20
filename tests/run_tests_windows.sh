@@ -20,7 +20,9 @@
 # directly, an uncaught error's exit code, a %TEMP% path with non-ASCII
 # characters, the HTTP builtins (WinHTTP) against the local echo server of
 # run_tests.sh's http_local check, TCP (Winsock) against Python's socket
-# module (tcp_winsock, run_tests.sh's tcp_python), args()/env() with non-ASCII arguments and
+# module (tcp_winsock, run_tests.sh's tcp_python), the time of a refused ::1
+# connect and of the `localhost` fallback to 127.0.0.1 (tcp_localhost_win,
+# printed in the end-to-end summary line), args()/env() with non-ASCII arguments and
 # variables (the argenv check), the missing-compiler message, and extern on
 # Windows (tests/winext/: extern_dll_search — the program's folder and
 # System32 only, never the current folder or PATH; extern_retry_win;
@@ -219,6 +221,7 @@ echo "cases: $pass passed, $fail failed ($((SECONDS - start)) s, -j $jobs)"
 e2e_pass=0
 e2e_fail=0
 e2e_skip=0
+e2e_info=""  # measured times, appended to the end-to-end summary line
 e2e() {  # e2e NAME DETAIL
   if [ -z "$2" ]; then
     e2e_pass=$((e2e_pass + 1))
@@ -428,6 +431,40 @@ else
   e2e tcp_winsock "$d"
 fi
 
+# tcp_connect on loopback, timed (SPEC §5.11.12): ::1 is refused by a
+# listener on 127.0.0.1 only, and `localhost` tries ::1 first, then connects
+# to 127.0.0.1. Linux refuses at once; Windows first retries the SYN, for
+# about 2 s. The program times both calls itself (clock(): no compile time in
+# it), and the times go into the end-to-end summary line, which CI turns into
+# a public notice.
+cat >"$w/tcpl.cst" <<'EOF'
+l = tcp_listen("127.0.0.1", 0)
+t0 = clock()
+try:
+    tcp_connect("::1", l.port, 10)
+    r = "connected"
+except OSError as e:
+    r = "refused" if "connection refused" in str(e) else str(e)
+t1 = clock()
+c = tcp_connect("localhost", l.port, 10)
+t2 = clock()
+s = l.accept()
+print(r, int((t1 - t0) * 1000.0), c.peer_host, int((t2 - t1) * 1000.0))
+EOF
+d=""
+win_cstar "$run_root/cache" "$run_root/tmp" run "$rw/tcpl.cst" >"$w/tcpl.out" 2>"$w/tcpl.err"
+rc=$?
+[ "$rc" -eq 0 ] || d+="  exit $rc"$'\n'
+[ -s "$w/tcpl.err" ] && d+="  stderr: $(head -n 3 "$w/tcpl.err")"$'\n'
+read -r tl_r tl_ms6 tl_host tl_ms tl_rest <<<"$(tr -d '\r' <"$w/tcpl.out")"
+if [ "$tl_r" = refused ] && [ "$tl_host" = 127.0.0.1 ] && [ -z "$tl_rest" ] &&
+  [[ "$tl_ms6" =~ ^[0-9]+$ ]] && [[ "$tl_ms" =~ ^[0-9]+$ ]]; then
+  e2e_info="tcp: ::1 refused in $tl_ms6 ms, localhost -> 127.0.0.1 in $tl_ms ms"
+else
+  d+="  printed: $(head -n 3 "$w/tcpl.out")"$'\n'
+fi
+e2e tcp_localhost_win "$d"
+
 # args()/env() (SPEC §5.11.10, §10): the argenv check of run_tests.sh through
 # cstar.exe run and a built .exe — the arguments come from the wide command
 # line and the values from the wide environment, as UTF-8, so the output is
@@ -606,7 +643,7 @@ if [ -z "$d" ]; then
 fi
 e2e procmem_gone_win "$d"
 
-echo "end-to-end: $e2e_pass passed, $e2e_fail failed, $e2e_skip skipped"
+echo "end-to-end: $e2e_pass passed, $e2e_fail failed, $e2e_skip skipped${e2e_info:+; $e2e_info}"
 
 # ---- throw/catch timing (information) --------------------------------------
 # Timed inside the program (clock()), so process start and the virus scan of
