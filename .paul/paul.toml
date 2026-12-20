@@ -21,7 +21,7 @@ status = "in_progress"
 plans_completed = 1
 
 [loop]
-position = "PLAN"
+position = "APPLY"
 plan = "16-02"
 plan_path = "phases/16-tcp-sockets/16-02-PLAN.md"
 

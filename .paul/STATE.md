@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
 Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — In progress
-Plan: 16-02 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-20 — Created .paul/phases/16-tcp-sockets/16-02-PLAN.md
+Plan: 16-02 applying — Tasks 1–2 done (98b4b25), waiting at the push checkpoint
+Status: APPLY paused at checkpoint:human-action (push for CI)
+Last activity: 2026-12-20 — tcp_winsock added to the Windows harness; local gates green (509/0, smoke 1688/0, docs 374/67, make windows sdk 0 warnings)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -34,7 +34,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 16-02 created, awaiting approval]
+  ✓        ◐        ○     [APPLY at the push checkpoint]
 ```
 
 ## Accumulated Context
@@ -167,8 +167,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: Plan 16-02 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/16-tcp-sockets/16-02-PLAN.md
+Stopped at: 16-02 push checkpoint (Tasks 1–2 committed)
+Next action: you push `git push origin phase-15-json phase-16-tcp-sockets`; then report the CI result → Task 3 (fix round or close), then /paul:unify
 Resume file: .paul/phases/16-tcp-sockets/16-02-PLAN.md
 
 ---
