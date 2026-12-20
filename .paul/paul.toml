@@ -21,7 +21,7 @@ status = "in_progress"
 plans_completed = 1
 
 [loop]
-position = "PLAN"
+position = "APPLY"
 plan = "15-02"
 plan_path = "phases/15-json/15-02-PLAN.md"
 
@@ -32,4 +32,4 @@ groom = true
 total_plans = 34
 total_phases = 37
 phases_completed = 14
-last_activity = "2026-12-20T11:40:00Z"
+last_activity = "2026-12-20T14:30:00Z"
