@@ -81,6 +81,8 @@ language:
   through `zip`, the nine always-failing stubs (`super`, `object`, …) and
   the compile-time-rejected `eval`/`exec`/`compile` (§5.11.3–§5.11.6),
   and `args`/`env` for the program's arguments and environment (§5.11.10);
+- JSON: `json_text` writes and `json_parse` reads JSON text, with Python's
+  `json` output and errors (0.6, §5.11.11);
 - cross-scope variable access — `variable.global <name>`,
   `variable.parent <name>` and `variable.<function> <name>` read and
   write bindings in other scopes (§4.1, §8);
@@ -233,7 +235,9 @@ forms():
 - **Shadowable builtin names** (0.4.0): `args` and `env` (§5.11.10) are
   builtins but **not reserved**. They bring the count of builtins to
   **eighty**; `buffer`, `buffer_from` (0.5, §15.5) and `proc_open` (0.5, §15.6)
-  are shadowable the same way and bring it to **eighty-three**. `args` is the conventional name of a `*args` parameter, so
+  are shadowable the same way and bring it to **eighty-three**; `json_parse`
+  and `json_text` (0.6, §5.11.11) are shadowable too and bring it to
+  **eighty-five**. `args` is the conventional name of a `*args` parameter, so
   reserving it would break ordinary programs. Any user binding of the name
   that is visible at a call wins over the builtin: a parameter (including
   `*args`/`**kwargs`), a local or global variable, a loop variable, a
@@ -943,15 +947,17 @@ present); a non-`text` argument where `text` is required →
 
 #### 5.11.1 Scope, call-only rule and arity checks
 
-There are **eighty-three** builtins (§3.5): the fifteen original
+There are **eighty-five** builtins (§3.5): the fifteen original
 builtins (§5.11.2), forty-three Python-parity builtins (§5.11.3), nine
 always-failing stubs (§5.11.6), the compile-time-rejected
 `eval`/`exec`/`compile` trio (§5.11.6), three network builtins (§5.11.8),
 five vector builtins (§5.11.9), the two shadowable builtins `args` and
 `env` (§5.11.10), the two shadowable buffer builtins `buffer` and
-`buffer_from` (0.5, §15.5) and the shadowable `proc_open` (0.5, §15.6).
-Seventy-eight of them are reserved names; `args`, `env`, `buffer`,
-`buffer_from` and `proc_open` give way to any user binding of the same name
+`buffer_from` (0.5, §15.5), the shadowable `proc_open` (0.5, §15.6) and
+the two shadowable JSON builtins `json_parse` and `json_text` (0.6,
+§5.11.11). Seventy-eight of them are reserved names; `args`, `env`,
+`buffer`, `buffer_from`, `proc_open`, `json_parse` and `json_text` give way
+to any user binding of the same name
 (§3.5). Every one is
 **call-target-only**:
 it cannot be read as a value, assigned, used as a parameter or loop
@@ -976,8 +982,8 @@ variable, or redeclared — so `callable(print)`, `type(abs)` or
   <n>` — the count **excludes** the named arguments);
 - the original fifteen take **no** named arguments at all
   (`builtin '<n>' does not take named arguments`), and neither do the
-  network (§5.11.8), vector (§5.11.9) and argument/environment (§5.11.10)
-  builtins.
+  network (§5.11.8), vector (§5.11.9), argument/environment (§5.11.10)
+  and JSON (§5.11.11) builtins.
 
 Unfilled optional slots arrive at the runtime as `cs_missing()` and are
 defaulted there, exactly like Python's `None`-sentinel conventions.
@@ -1481,6 +1487,125 @@ by a call where no such binding is visible.
 **Compile-time arity errors** (wording is exact, §9.2):
 `'args' expects 0 argument(s), got <n>`,
 `'env' expects 1 to 2 argument(s), got <n>`.
+
+#### 5.11.11 JSON: `json_parse`, `json_text` (0.6.0)
+
+> **Status (0.6 development):** `json_text` is implemented. `json_parse`
+> is specified here and arrives with plan 15-02; until then a call to it is
+> `undefined variable 'json_parse'`, as for any unbound name.
+
+Two builtins convert between cstar values and JSON text (RFC 8259). Their
+output and their error texts are those of Python 3's `json.dumps` and
+`json.loads` with default options, except where this section states a
+deviation. Like `args`/`env` (§5.11.10) they are **shadowable** (§3.5),
+call-target-only, take **no** named arguments
+(`builtin '<n>' does not take named arguments`; write `json_text(v, 2)`,
+not `indent=2`) and have their arity checked at compile time. They behave
+the same on Linux and Windows.
+
+**`json_text(value[, indent])`** — **1 to 2 arguments** → a new `text`.
+
+| cstar value | JSON written |
+|---|---|
+| `None`, `True`, `False` | `null`, `true`, `false` |
+| `int` | its decimal digits (`-9223372036854775808` … `9223372036854775807`) |
+| `float` | Python's `repr` of the float (below); `nan` → `NaN`, `inf` → `Infinity`, `-inf` → `-Infinity` (a NaN with its sign bit set is also `NaN`) |
+| `text` | a JSON string (below) |
+| `list`, `tuple` | an array, items in order |
+| `map` | an object, entries in insertion order |
+
+- **Floats** are written as Python's `repr`, which is **not** cstar's
+  display form (§5.6): the shortest digit string that reads back as the
+  same double, in fixed notation when the decimal exponent is from −4 to
+  15, otherwise as `<d>[.<ddd>]e<sign><at least two digits>`; fixed
+  notation always has a `.` (`100.0`). Examples: `0.1`, `1e+16`,
+  `1000000000000000.0`, `1e-05`, `0.0001`, `-0.0`, `5e-324`,
+  `1.7976931348623157e+308`.
+- **Strings** are written ASCII-only, as Python's default
+  `ensure_ascii=True`: `"` → `\"`, `\` → `\\`, the controls U+0008, U+0009,
+  U+000A, U+000C, U+000D → `\b`, `\t`, `\n`, `\f`, `\r`; every other code
+  point below U+0020 and every code point from U+007F up → `\u` and four
+  lowercase hex digits; a code point above U+FFFF → its UTF-16 surrogate
+  pair (`😀` → `\ud83d\ude00`). `/` is not escaped. A byte of a text that
+  is not valid UTF-8 is written as `\ufffd`.
+- **Map keys** must be `text`, `int`, `float`, `bool` or `None`. A
+  non-text key is written as the JSON string of its JSON form: `1` →
+  `"1"`, `1.5` → `"1.5"`, `True` → `"true"`, `None` → `"null"`,
+  `nan` → `"NaN"`. Two keys that give the same string are both written.
+- **Layout without `indent`** (omitted or `None`): one line, items
+  separated by `", "` and keys from values by `": "`:
+  `json_text([1, {"a": None}])` → `[1, {"a": null}]`.
+- **Layout with `indent`**: `indent` is an `int` (that many spaces per
+  level; 0 or less means none) or a `text` (used as given for each
+  level). Every item goes on its own line, indented one level more than
+  its container; items are separated by `","` at the end of the line and
+  keys from values by `": "`; the closing bracket goes on its own line at
+  the container's level. An empty list or map is still `[]` / `{}`.
+  `json_text([1, [2]], 2)` → `[\n  1,\n  [\n    2\n  ]\n]`; with indent
+  `0` → `[\n1,\n[\n2\n]\n]`.
+- **Nesting** deeper than **10 000** levels of lists, tuples and maps
+  raises ValueError (below). A container that contains itself, at any
+  depth, raises ValueError `Circular reference detected`; the same
+  container appearing twice side by side is not a cycle and is written
+  twice.
+
+Runtime errors of `json_text` (wording is exact):
+
+- TypeError `Object of type <t> is not JSON serializable` — any other value
+  (`bytes`, `set`, `buffer`, a function, class, instance, exception, file,
+  `range`, `fvec`, `ivec`, `ptr`, process, …); `<t>` is `type(v)`'s name.
+- TypeError `keys must be str, int, float, bool or None, not <t>` — a map
+  key of any other type (the wording names Python's `str`, as Python's
+  does).
+- TypeError `json_text() indent must be int, text or None, not <t>` — an
+  `indent` of any other type, `bool` included (bool is not int, §5.3).
+- ValueError `Circular reference detected`.
+- ValueError `JSON nesting is deeper than 10000 levels`.
+
+**`json_parse(source)`** — **1 argument**, a `text` or `bytes` (read as
+UTF-8) → the value the JSON describes: an object → a new `map` (keys in
+document order; for a repeated key the **last** value wins, at the
+position of the first), an array → a new `list`, a string → `text`, a
+number without fraction or exponent → `int`, any other number → `float`,
+`true`/`false` → `True`/`False`, `null` → `None`. Whitespace is space, tab,
+LF and CR. As in Python, the non-standard `NaN`, `Infinity` and
+`-Infinity` are accepted as floats, and a float too large for a double is
+`inf`.
+
+Errors are ValueError with Python's message followed by the position:
+`<message>: line <l> column <c> (char <n>)`, where `n` counts code points
+from 0 and `l`/`c` count from 1 (lines end at LF). The messages are:
+`Expecting value`, `Expecting ',' delimiter`, `Expecting ':' delimiter`,
+`Expecting property name enclosed in double quotes`,
+`Unterminated string starting at`, `Invalid control character at`,
+`Invalid \escape`, `Invalid \uXXXX escape`, `Extra data`, and
+`Unexpected UTF-8 BOM (decode using utf-8-sig)` for text starting with
+U+FEFF. TypeError `json_parse() expects text or bytes, got <t>` for any
+other argument.
+
+Deviations from Python (cstar's values are narrower):
+
+1. An integer outside the 64-bit range raises ValueError
+   `integer out of range: <digits>` (Python has unbounded integers).
+2. A `\uXXXX` escape of a lone surrogate (not part of a high+low pair)
+   becomes U+FFFD, since cstar text is UTF-8 (Python keeps the surrogate).
+3. Bytes input is UTF-8 only; a byte sequence that is not valid UTF-8
+   raises ValueError `invalid UTF-8 in JSON input at byte <n>` (Python
+   also detects UTF-16 and UTF-32).
+4. Nesting deeper than 10 000 levels raises ValueError
+   `JSON nesting is deeper than 10000 levels` (Python raises
+   RecursionError near the same depth; cstar has no RecursionError).
+5. Parse errors are plain ValueError (Python's `JSONDecodeError` is a
+   subclass of ValueError; cstar matches exception classes exactly, so
+   `except ValueError` catches them).
+
+Not supported (no named arguments exist): Python's `sort_keys`,
+`separators`, `ensure_ascii=False`, `allow_nan=False`, `default`,
+`object_hook` and the other hooks.
+
+**Compile-time arity errors** (wording is exact, §9.2):
+`'json_text' expects 1 to 2 argument(s), got <n>`,
+`'json_parse' expects 1 argument(s), got <n>`.
 
 ### 5.12 Classes, instances and attributes (2C)
 
@@ -2251,7 +2376,9 @@ The semantic pass **collects and reports every error**, then fails. Prefix:
 | `time()` / `clock()` called with 1+ arguments | `'time' expects 0 argument(s), got <n>` (message carries the actual builtin's name) |
 | `args()` called with 1+ arguments (no binding named `args` visible) | `'args' expects 0 argument(s), got <n>` (§5.11.10) |
 | `env()` called with 0 or 3+ arguments (no binding named `env` visible) | `'env' expects 1 to 2 argument(s), got <n>` (§5.11.10) |
-| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
+| `json_text()` called with 0 or 3+ arguments (no binding named `json_text` visible) | `'json_text' expects 1 to 2 argument(s), got <n>` (§5.11.11) |
+| `json_parse()` called with 0 or 2+ arguments (no binding named `json_parse` visible) | `'json_parse' expects 1 argument(s), got <n>` (§5.11.11) |
+| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10), or JSON (§5.11.11) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
 | Python-parity builtin called with too many positionals | `'round' expects at most 2 argument(s), got <n>` (§5.11.1) |
 | variadic Python-parity builtin (`map`/`zip`/`max`/`min`) with too few positionals | `'map' expects at least 2 argument(s), got <n>` (§5.11.1) |
 | fixed-slot Python-parity builtin missing a required slot | `slice() missing 1 required positional argument: 'start'` (comma-joined `'a', 'b'` above one; §5.11.1) |

@@ -9,6 +9,15 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+### Added
+
+- **JSON** (SPEC §5.11.11): `json_text(value[, indent])` turns `None`, bools,
+  numbers, text, lists, tuples and maps into JSON text, byte for byte as
+  Python's `json.dumps` writes it (`indent` as a number of spaces or a text),
+  with Python's errors for values that have no JSON form. `json_parse` is
+  specified and comes next. Both names are shadowable: a program's own
+  `json_text` or `json_parse` keeps working.
+
 ## [0.4.0] — 2026-12-19
 
 cstar runs natively on Windows as well as Linux, and installs from ready-made
