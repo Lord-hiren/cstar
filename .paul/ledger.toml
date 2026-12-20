@@ -699,3 +699,14 @@ action = "apply"
 phase = 15
 plan = "15-02"
 at = "2026-12-20T14:30:00Z"
+
+[[entry]]
+action = "unify"
+phase = 15
+plan = "15-02"
+at = "2026-12-20T14:45:00Z"
+
+[[entry]]
+action = "transition"
+phase = 15
+at = "2026-12-20T14:50:00Z"

@@ -24,7 +24,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
 | Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15; its Windows CI run waits on your push |
-| Last Updated | 2026-12-18 |
+| Last Updated | 2026-12-20 |
 
 ## Requirements
 
@@ -66,6 +66,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] C functions: `cfunc name(p: ctype, …) -> ctype:` with a C body and `cinclude` (system and local headers): every §15.2 number type, bool, None, text and bytes; `cstar_raise` from C; errors at the cstar call line; C diagnostics at `.cst` lines; local headers in the run-cache key — Phase 12 (Linux; Windows runs pending)
 - [x] `extern "lib", …:` blocks call shared-library functions through typed C pointers (no libffi): lazy load at the first call, retried after a failure; OS suffixes filter names and paths; relative paths resolved from the `.cst` folder and part of the run-cache key; Windows searches the program's folder and System32 only; the opaque `ptr` type — Phase 13 (Linux verified; the Windows harness checks are written, their CI run pending your push)
 - [x] Raw memory and other processes: `buffer(n)`/`buffer_from(x)` with typed little/big-endian access, passed to C with no copy; `proc_open(pid)` reads and writes another process's memory all or nothing (Linux ptrace access rules, Windows OpenProcess), handles closed by the collector; 83 builtins — SPEC §15 complete — Phase 14 (Linux verified; Windows checks written, CI run pending your push)
+- [x] JSON in and out: `json_text(value[, indent])` writes JSON byte for byte as Python's `json.dumps`, and `json_parse(source)` reads JSON text or UTF-8 bytes as Python's `json.loads`, with its error messages and positions; both shadowable; 85 builtins (SPEC §5.11.11) — Phase 15 (Linux verified, 0 differences against Python over 780 000 generated cases; Windows CI pending a push)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
@@ -76,7 +77,7 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ### Planned (Next)
 
-- [ ] v0.6 Built-in Server & JSON
+- [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); next TCP sockets (16), the event loop (17), the HTTP server API (18), speed vs Node.js/Flask (19)
 - [ ] v0.7 Package Manager
 - [ ] v0.8 Tensors & Auto-GPU
 - [ ] v0.9 AI Training
@@ -163,6 +164,8 @@ and Linux, with servers, packages and low-level memory access built in.
 | Process memory writes are all or nothing by reading the range first and writing it back if the OS stops part-way; Linux holds no handle (the `/proc/<pid>/mem` open is only the access check) | Both OSes keep partial writes; nothing to leak on Linux | 2026-12-19 | Active |
 | Externs call through typed slots bound at first call, arguments checked before the library loads; the run-cache key covers the source path and resolved library paths | No libffi; an argument error never depends on the library; no stale cached program after a move | 2026-12-18 | Active |
 | On Windows a resolved library path uses `\` only; one test expectation per case for both OSes (the case finds its OS and compares exact per-OS texts) | Byte-identical outputs without loosening tests | 2026-12-19 | Active |
+| JSON = two flat shadowable builtins, `json_text`/`json_parse`, matching Python 3.12's json.dumps/json.loads byte for byte (values, errors, positions) except SPEC §5.11.11's listed deviations; proven by a Python differential | Server code and clients see exactly what a Python service would produce | 2026-12-20 | Active |
+| JSON floats use their own Python-repr writer; cstar's print display is unchanged (deferred decision) | Python parity for JSON without changing existing output | 2026-12-20 | Active |
 
 ## Success Metrics
 
@@ -195,4 +198,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-19 after Phase 14 (Memory: buffer and process memory, SPEC §15.5–§15.6; v0.5 code-complete)*
+*Last updated: 2026-12-20 after Phase 15 (JSON: json_text and json_parse, SPEC §5.11.11)*

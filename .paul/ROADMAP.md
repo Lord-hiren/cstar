@@ -25,7 +25,7 @@ unlocks the next:
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
 | 3 | v0.5 | Native Interop | 11–14 | ✅ Code-complete (2026-12-19; all of SPEC §15; Windows CI of Phases 11–14 pending push) |
-| 4 | v0.6 | Built-in Server & JSON | 15–19 | 🚧 In progress (started 2026-12-20) |
+| 4 | v0.6 | Built-in Server & JSON | 15–19 | 🚧 In progress (started 2026-12-20; Phase 15 ✅) |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
 | 7 | v0.9 | AI Training | 29–32 | 📋 Planned |
@@ -33,7 +33,13 @@ unlocks the next:
 
 ## Current Milestone
 
-**v0.4 Cross-platform SDK** (v0.4.0)
+**v0.6 Built-in Server & JSON** (v0.6.0)
+Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 next
+Phases: 1 of 5 complete (details under Planned Milestones → v0.6)
+
+v0.4 and v0.5 are code-complete; their milestone closes wait on publishing 0.4.0 (below: the v0.4 record).
+
+### Previous milestone: v0.4 Cross-platform SDK (v0.4.0)
 Status: ✅ All phases complete — publishing v0.4.0 pending your push
 Phases: 6 of 6 complete
 
@@ -227,7 +233,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 15 | 🚧 In progress (1/2 plans) — JSON parse and stringify: 15-01 (✅ 2026-12-20) SPEC §5.11.11 + `json_text(value[, indent])`, byte-identical to Python `json.dumps` (0 diffs / 480 000 values); 15-02 `json_parse(text)` with Python's error texts | Unlikely |
+| 15 | ✅ Complete 2026-12-20 (2/2 plans; Windows CI pending push) — JSON parse and stringify: 15-01 SPEC §5.11.11 + `json_text(value[, indent])`, byte-identical to Python `json.dumps` (0 diffs / 480 000 values); 15-02 `json_parse(source)` with Python 3.12 `json.loads` values, messages and positions (0 diffs / 300 000 documents); 85 builtins | Done in 15-01/15-02 |
 | 16 | Cross-platform TCP sockets | Likely |
 | 17 | Event loop (epoll/IOCP vs libuv) | Likely |
 | 18 | HTTP server API: routes, request/response, static files | Unlikely |
@@ -291,4 +297,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-20 (v0.6 started; Phase 15 planning)*
+*Last updated: 2026-12-20 (Phase 15 complete; Phase 16 next)*
