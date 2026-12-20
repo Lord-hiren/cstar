@@ -21,6 +21,14 @@ the Unreleased section use the names of their time. For the narrative see
   (`Expecting ',' delimiter: line 3 column 7 (char 25)`). Both names are
   shadowable: a program's own
   `json_text` or `json_parse` keeps working.
+- **TCP sockets** (SPEC §5.11.12): `tcp_connect(host, port[, timeout])`
+  returns a `socket` with `send`, `recv`, `shutdown`, `set_timeout` and
+  `close`; `tcp_listen(host, port[, backlog])` returns a `listener` whose
+  `accept()` gives a socket for each incoming connection (port `0` picks a
+  free port, read back from `l.port`). IPv4 and IPv6, host names resolved
+  by the OS, blocking calls with optional timeouts, and every failure an
+  `OSError` with the same text on Linux and Windows (`cannot connect to
+  127.0.0.1:9: connection refused`). Both names are shadowable.
 
 ## [0.4.0] — 2026-12-19
 

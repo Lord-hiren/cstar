@@ -83,6 +83,9 @@ language:
   and `args`/`env` for the program's arguments and environment (§5.11.10);
 - JSON: `json_text` writes and `json_parse` reads JSON text, with Python's
   `json` output and errors (0.6, §5.11.11);
+- TCP: `tcp_connect` and `tcp_listen` open TCP connections and listening
+  sockets, IPv4 and IPv6, with blocking calls and optional timeouts (0.6,
+  §5.11.12);
 - cross-scope variable access — `variable.global <name>`,
   `variable.parent <name>` and `variable.<function> <name>` read and
   write bindings in other scopes (§4.1, §8);
@@ -237,7 +240,8 @@ forms():
   **eighty**; `buffer`, `buffer_from` (0.5, §15.5) and `proc_open` (0.5, §15.6)
   are shadowable the same way and bring it to **eighty-three**; `json_parse`
   and `json_text` (0.6, §5.11.11) are shadowable too and bring it to
-  **eighty-five**. `args` is the conventional name of a `*args` parameter, so
+  **eighty-five**; `tcp_connect` and `tcp_listen` (0.6, §5.11.12) bring it to
+  **eighty-seven**. `args` is the conventional name of a `*args` parameter, so
   reserving it would break ordinary programs. Any user binding of the name
   that is visible at a call wins over the builtin: a parameter (including
   `*args`/`**kwargs`), a local or global variable, a loop variable, a
@@ -947,7 +951,7 @@ present); a non-`text` argument where `text` is required →
 
 #### 5.11.1 Scope, call-only rule and arity checks
 
-There are **eighty-five** builtins (§3.5): the fifteen original
+There are **eighty-seven** builtins (§3.5): the fifteen original
 builtins (§5.11.2), forty-three Python-parity builtins (§5.11.3), nine
 always-failing stubs (§5.11.6), the compile-time-rejected
 `eval`/`exec`/`compile` trio (§5.11.6), three network builtins (§5.11.8),
@@ -955,8 +959,10 @@ five vector builtins (§5.11.9), the two shadowable builtins `args` and
 `env` (§5.11.10), the two shadowable buffer builtins `buffer` and
 `buffer_from` (0.5, §15.5), the shadowable `proc_open` (0.5, §15.6) and
 the two shadowable JSON builtins `json_parse` and `json_text` (0.6,
-§5.11.11). Seventy-eight of them are reserved names; `args`, `env`,
-`buffer`, `buffer_from`, `proc_open`, `json_parse` and `json_text` give way
+§5.11.11) and the two shadowable TCP builtins `tcp_connect` and
+`tcp_listen` (0.6, §5.11.12). Seventy-eight of them are reserved names;
+`args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_parse`,
+`json_text`, `tcp_connect` and `tcp_listen` give way
 to any user binding of the same name
 (§3.5). Every one is
 **call-target-only**:
@@ -1612,6 +1618,136 @@ Not supported (no named arguments exist): Python's `sort_keys`,
 `'json_text' expects 1 to 2 argument(s), got <n>`,
 `'json_parse' expects 1 argument(s), got <n>`.
 
+#### 5.11.12 TCP sockets: `tcp_connect`, `tcp_listen` (0.6.0)
+
+Two builtins open TCP connections; the values they return carry the
+methods that move bytes:
+
+```python
+srv = tcp_listen("127.0.0.1", 0)         # port 0: the OS picks a free port
+c = tcp_connect("127.0.0.1", srv.port)
+s = srv.accept()
+c.send("ping")
+print(s.recv(100))                       # b'ping'
+c.close()
+print(s.recv(100))                       # b'' — the other side has closed
+```
+
+Like `json_text` (§5.11.11) they are **shadowable** (§3.5),
+call-target-only, take **no** named arguments
+(`builtin '<n>' does not take named arguments`) and have their arity
+checked at compile time. Every call **blocks** until it is done, the
+other side answers, or the object's timeout passes. They behave the same on
+Linux and Windows (Windows uses Winsock, §10).
+
+**`tcp_connect(host, port[, timeout])`** — **2 to 3 arguments** → a new
+`socket` connected to `host` on `port`.
+
+- `host` is a `text`: a host name (`"localhost"`, `"example.com"`), an IPv4
+  address (`"127.0.0.1"`) or an IPv6 address without brackets (`"::1"`).
+  It is resolved with the OS resolver (`getaddrinfo`), and every address it
+  gives is tried in the order given until one connects, as Python's
+  `socket.create_connection` does. An empty host or one that contains a
+  NUL character is not resolved: it fails as an unresolvable host.
+- `port` is an `int` from 1 to 65535.
+- `timeout` is `None` (the default: wait as long as the OS does) or a
+  number of seconds (`int` or `float`, greater than 0 and finite). It
+  bounds each connection attempt and then becomes the socket's timeout.
+
+**`tcp_listen(host, port[, backlog])`** — **2 to 3 arguments** → a new
+`listener` bound to `host` and `port` and listening.
+
+- `host` is a `text` as for `tcp_connect`; the empty text `""` means every
+  IPv4 address (`0.0.0.0`) and `"::"` every IPv6 address. The first address
+  the resolver gives is used. An IPv6 listener accepts IPv6 connections only
+  (`IPV6_V6ONLY` is set on every OS).
+- `port` is an `int` from 0 to 65535; `0` lets the OS pick a free port,
+  which `l.port` then gives.
+- `backlog` is an `int` ≥ 0, the length of the queue of connections not yet
+  accepted (default 128; the OS may lower it).
+- On Linux the address is reusable at once after a previous program closed
+  it (`SO_REUSEADDR`); on Windows no other program may bind the same port
+  (`SO_EXCLUSIVEADDRUSE`). Either way, a second listener on a port that is
+  in use fails with `address already in use`.
+
+**The `socket` value.** Methods:
+
+| Method | Result |
+|---|---|
+| `s.send(data)` | `None`. Sends every byte of `data` — a `text` (its UTF-8 bytes), `bytes` or `buffer` (§15.5) — waiting while the OS buffers are full. An empty `data` sends nothing |
+| `s.recv(n)` | `bytes`: at least 1 and at most `n` bytes as soon as any have arrived, or `b''` when the other side has closed or shut down its sending side. `n` is an `int` ≥ 1 |
+| `s.shutdown()` | `None`. Ends this side's sending: the other side's `recv` then returns `b''`. Receiving still works. A second call does nothing |
+| `s.set_timeout(t)` | `None`. Sets the timeout of the following `send`/`recv` calls: `None` (wait forever) or a number of seconds as `tcp_connect`'s `timeout` |
+| `s.close()` | `None`. Closes the connection; closing twice is allowed |
+
+Attributes (read-only, also after `close()`): `closed` (`bool`),
+`timeout` (`None` or a `float`), `local_host`/`local_port` and
+`peer_host`/`peer_port` — the numeric address (`text`, IPv6 without
+brackets) and port (`int`) of each end, fixed when the socket is made. A
+socket that `accept()` returns starts with no timeout.
+
+**The `listener` value.** Methods: `l.accept()` → a new `socket` for the
+next incoming connection (waiting for one); `l.set_timeout(t)` as for a
+socket (it bounds `accept`); `l.close()` (twice allowed). Attributes:
+`closed`, `timeout`, `host` (the numeric address it is bound to, e.g.
+`"127.0.0.1"`, `"0.0.0.0"`, `"::1"`) and `port` (the actual port, also when
+`0` was asked).
+
+**Both values** are heap objects with identity: `==` and `is` compare
+identity, they are not hashable (`unhashable type: 'socket'` /
+`'listener'`), always truthy, and `type()` gives `socket` / `listener`. A
+socket displays as `<socket>`; a listener as `<listener <host>:<port>>`
+(an IPv6 host in brackets: `<listener [::1]:8080>`), also once closed;
+repr is the same. The collector closes the OS handle of an unreachable
+socket or listener; a program should still `close()` what it no longer
+needs, because the collector runs only when memory is allocated. Handles
+are not inherited by child processes. The program is never stopped by a
+signal when the other side has gone (no `SIGPIPE`), and a call interrupted
+by a signal is restarted.
+
+**Errors** (wording is exact). The checks run in this order: a closed
+object, then the argument types, then the values, then the OS.
+
+- TypeError `<f>() argument '<p>' must be <types>, got <t>`: `host` must be
+  `text`; `port` and `backlog` must be `int` (`bool` is not `int`, §5.3);
+  `timeout`/`t` must be `int, float or None`; `data` must be
+  `text, bytes or buffer`; `n` must be `int`. `<f>` is `tcp_connect`,
+  `tcp_listen` or the method name.
+- ValueError `<f>() port must be in range 1..65535, got <n>` (for
+  `tcp_listen`: `0..65535`), `tcp_listen() backlog must not be negative,
+  got <n>`, `<f>() timeout must be a positive number, got <v>` (0, a
+  negative number, `nan` or `inf`), `recv() size must be positive, got <n>`.
+- OSError `<method>() on a closed socket` / `<method>() on a closed
+  listener`; `send() after shutdown()`.
+- OSError `cannot resolve host '<host>'`.
+- OSError `cannot connect to <addr>: <reason>` — the reason of the last
+  address tried; `cannot listen on <addr>: <reason>`; `send() failed:
+  <reason>`, `recv() failed: <reason>`, `accept() failed: <reason>`.
+  `<addr>` is `<host>:<port>` as given, an IPv6 host in brackets
+  (`[::1]:80`).
+- OSError `<method>() timed out` (`send`, `recv`, `accept`), and the reason
+  `timed out` for a connection attempt that runs out of time. A `send`
+  that times out or fails may have sent part of `data`.
+
+`<reason>` is one of these texts, the same on every OS: `connection
+refused`, `connection reset by peer` (also for a connection the other side
+aborted, and for sending to one it has closed), `timed out`, `network is
+unreachable`, `host is unreachable`, `address already in use`, `address not
+available`, `permission denied`, `too many open files`; any other OS error
+is `error <code>` with the OS's own number (which differs between OSes).
+
+**Deviations from Python's `socket` module.** Every failure is an
+`OSError`: cstar matches exception classes exactly (§6.10), so Python's
+subclasses (`ConnectionRefusedError`, `TimeoutError`, `socket.gaierror`, …)
+would not be caught by `except OSError`. `send` takes `text` too (as
+UTF-8) and always sends everything (Python's `sendall`). A timeout of `0`
+(Python's non-blocking mode) is refused here; non-blocking use comes with
+the event loop. There are no options, no UDP and no TLS.
+
+**Compile-time arity errors** (wording is exact, §9.2):
+`'tcp_connect' expects 2 to 3 argument(s), got <n>`,
+`'tcp_listen' expects 2 to 3 argument(s), got <n>`.
+
 ### 5.12 Classes, instances and attributes (2C)
 
 **Declaration.** `class Name:` is a block-form compound statement whose
@@ -1897,7 +2033,7 @@ message strings of §9.3 are byte-identical to 2B. The mapping (the
 | `AttributeError` | `'<t>' object has no attribute '<n>'` (§5.12), `getattr`/`delattr` misses |
 | `StopIteration` | `next()` exhausted with no default (empty message — §5.11.3) |
 | `FileNotFoundError` | `open()` on a missing path: `[Errno 2] No such file or directory: '<path>'` (§5.11.3) |
-| `OSError` | file operation failures: `file not open for writing`, `seek failed`, `tell failed`, `flush failed` (§5.11.3) |
+| `OSError` | file operation failures: `file not open for writing`, `seek failed`, `tell failed`, `flush failed` (§5.11.3); every TCP failure (§5.11.12) |
 | `RuntimeError` | internal fallbacks (out of memory inside error reporting, unknown-class default) and the nine always-failing stubs (§5.11.6) |
 | `Exception` | the generic class for a user `raise Exception("…")`; never raised by the runtime itself. Matching is exact (see **Matching**), so `except Exception:` catches **only** exceptions whose class is exactly `Exception` — use a bare `except:` to catch everything |
 
@@ -2383,7 +2519,8 @@ The semantic pass **collects and reports every error**, then fails. Prefix:
 | `env()` called with 0 or 3+ arguments (no binding named `env` visible) | `'env' expects 1 to 2 argument(s), got <n>` (§5.11.10) |
 | `json_text()` called with 0 or 3+ arguments (no binding named `json_text` visible) | `'json_text' expects 1 to 2 argument(s), got <n>` (§5.11.11) |
 | `json_parse()` called with 0 or 2+ arguments (no binding named `json_parse` visible) | `'json_parse' expects 1 argument(s), got <n>` (§5.11.11) |
-| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10), or JSON (§5.11.11) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
+| `tcp_connect()` / `tcp_listen()` called with 0, 1 or 4+ arguments (no binding of the name visible) | `'tcp_connect' expects 2 to 3 argument(s), got <n>` (message carries the actual builtin's name; §5.11.12) |
+| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10), JSON (§5.11.11) or TCP (§5.11.12) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
 | Python-parity builtin called with too many positionals | `'round' expects at most 2 argument(s), got <n>` (§5.11.1) |
 | variadic Python-parity builtin (`map`/`zip`/`max`/`min`) with too few positionals | `'map' expects at least 2 argument(s), got <n>` (§5.11.1) |
 | fixed-slot Python-parity builtin missing a required slot | `slice() missing 1 required positional argument: 'start'` (comma-joined `'a', 'b'` above one; §5.11.1) |
@@ -2628,6 +2765,10 @@ cstar --version | -v                    # prints: cstar 0.4.0
     - the 30-second limit applies to each step (name lookup, connect, send,
       receive) rather than to the whole request;
     - the error text of a failed connection is WinHTTP's.
+  - the TCP builtins (§5.11.12) use Winsock (`ws2_32`, part of Windows),
+    started once at the first call. Its error codes map to the same reason
+    texts as on Linux; `error <code>` carries a Winsock code. Listeners use
+    `SO_EXCLUSIVEADDRUSE` instead of Linux's `SO_REUSEADDR`;
 
 ## 11. Implementation and architecture
 
@@ -2939,7 +3080,8 @@ Still open beyond those stages:
   finalizers — all deliberately out of 2C scope (§12).
 - **Types:** a static typing layer with inference — docs/history/design.md §10 Q1 is
   still open beyond the dynamic decision.
-- **Standard library modules** from docs/history/design.md §8: `net`, `web`, `bytes`,
+- **Standard library modules** from docs/history/design.md §8 (raw TCP
+  ships as builtins in 0.6, §5.11.12): `net`, `web`, `bytes`,
   `parallel`, `proc`, `parse`, plus file/command-line/environment utilities.
 - **Multiline strings** (`'''`, or triple quotes dual-purposed) if the
   comment-only rule proves limiting.
