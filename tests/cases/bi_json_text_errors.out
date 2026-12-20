@@ -1,0 +1,29 @@
+-- values
+TypeError: Object of type bytes is not JSON serializable
+TypeError: Object of type set is not JSON serializable
+TypeError: Object of type range is not JSON serializable
+TypeError: Object of type Point is not JSON serializable
+TypeError: Object of type class is not JSON serializable
+TypeError: Object of type function is not JSON serializable
+TypeError: Object of type ValueError is not JSON serializable
+TypeError: Object of type buffer is not JSON serializable
+TypeError: Object of type fvec is not JSON serializable
+TypeError: Object of type ivec is not JSON serializable
+TypeError: Object of type bytes is not JSON serializable
+-- keys
+TypeError: keys must be str, int, float, bool or None, not tuple
+TypeError: keys must be str, int, float, bool or None, not bytes
+-- indent
+TypeError: json_text() indent must be int, text or None, not float
+TypeError: json_text() indent must be int, text or None, not bool
+TypeError: json_text() indent must be int, text or None, not list
+-- cycles
+ValueError: Circular reference detected
+ValueError: Circular reference detected
+ok: [[1], [1], [[1]]]
+-- depth
+20000
+ValueError: JSON nesting is deeper than 10000 levels
+3 levels: ok
+-- caught errors leave the program running
+{"after": true}

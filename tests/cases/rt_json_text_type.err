@@ -1,0 +1,1 @@
+rt_json_text_type.cst:4: runtime error: Object of type set is not JSON serializable

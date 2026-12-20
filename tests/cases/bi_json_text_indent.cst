@@ -1,0 +1,11 @@
+// json_text with indent: spaces for an int (0 or less: no indent), the text itself for a text, "," line ends, empty containers stay [] and {} (SPEC §5.11.11)
+v = {"name": "cstar", "tags": ["fast", "native"], "empty": [], "none": {}, "nested": [[1, 2], {"k": (3,)}]}
+print(json_text(v, 2))
+print(json_text(v, 4))
+print(json_text([1, [2, []]], 0))
+print(json_text([1, [2]], -3))
+print(json_text({"a": [1]}, "\t"))
+print(json_text({"a": [1]}, ""))
+print(json_text({"a": [1]}, "->"))
+print(json_text([], 2), json_text({}, 2), json_text(5, 2), json_text("x", 2))
+print(json_text([1, 2], None))

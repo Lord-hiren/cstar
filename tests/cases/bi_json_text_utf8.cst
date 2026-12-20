@@ -1,0 +1,4 @@
+// json_text writes each byte of a text that is not valid UTF-8 (input() does not validate) as \ufffd, and valid code points around it as usual (SPEC §5.11.11)
+line = input()
+print(json_text(line))
+print(json_text({line: [line]}))

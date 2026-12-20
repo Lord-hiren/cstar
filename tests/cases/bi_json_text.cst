@@ -1,0 +1,24 @@
+// json_text writes every JSON-shaped value exactly as Python's json.dumps: scalars, text escapes, lists, tuples, maps in insertion order, key conversion, int64 limits (SPEC §5.11.11)
+print(json_text(None), json_text(True), json_text(False))
+print(json_text(0), json_text(-42), json_text(9223372036854775807), json_text(-9223372036854775807 - 1))
+print(json_text(1.5), json_text(-0.0), json_text(100.0), json_text(0.1 + 0.2))
+print(json_text(""))
+print(json_text("plain text / slash"))
+print(json_text("quote \" backslash \\ tab \t newline \n return \r nul \0"))
+print(json_text(decode(b"\x01\x08\x0c\x1f\x7f")))
+print(json_text("é € " + decode(b"\xe2\x80\xa8")))
+print(json_text("😀 astral"))
+print(json_text([]), json_text({}), json_text(()), json_text([[], {}, ()]))
+print(json_text([1, "two", 3.0, None, True, [False]]))
+print(json_text((1,)), json_text((1, (2, 3))))
+print(json_text({"b": 1, "a": 2, "c": {"z": [1, 2], "y": {}}}))
+m = {}
+m["late"] = 1
+m["early"] = 2
+m["late"] = 3
+print(json_text(m))
+print(json_text({1: "int", 2.5: "float", True: "bool", False: "no", None: "none", "s": "text"}))
+print(json_text({float("nan"): 1, float("inf"): 2, -float("inf"): 3, -9223372036854775807 - 1: 4}))
+print(json_text({1: "int one", "1": "text one"}))
+shared = [1, 2]
+print(json_text([shared, shared, {"a": shared, "b": shared}]))

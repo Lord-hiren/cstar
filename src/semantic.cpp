@@ -1686,9 +1686,9 @@ class Checker {
       if (argc != 0)
         error(e.loc, "'args' expects 0 argument(s), got " +
                          std::to_string(argc));
-    } else if (n == "env") {
+    } else if (n == "env" || n == "json_text") {
       if (argc < 1 || argc > 2)
-        error(e.loc, "'env' expects 1 to 2 argument(s), got " +
+        error(e.loc, "'" + n + "' expects 1 to 2 argument(s), got " +
                          std::to_string(argc));
     } else if (n == "buffer" || n == "buffer_from" || n == "proc_open") {
       if (argc != 1)

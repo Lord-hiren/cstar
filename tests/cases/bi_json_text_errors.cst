@@ -1,0 +1,67 @@
+// json_text raises Python's errors: TypeError for values and map keys with no JSON form and for a wrong indent, ValueError for a cycle and for nesting deeper than 10000 levels; the same container twice is not a cycle (SPEC §5.11.11)
+class Point:
+    __init__(self, x):
+        self.x = x
+
+helper():
+    return 1
+
+try_text(v):
+    try:
+        print("ok:", json_text(v))
+    except TypeError as e:
+        print(e)
+    except ValueError as e:
+        print(e)
+
+try_indent(i):
+    try:
+        print("ok:", json_text([1], i))
+    except TypeError as e:
+        print(e)
+
+print("-- values")
+try_text(b"bytes")
+try_text({1, 2})
+try_text(range(3))
+try_text(Point(1))
+try_text(Point)
+try_text(helper)
+try_text(ValueError("boom"))
+try_text(buffer(4))
+try_text(fvec([1.0]))
+try_text(ivec([1]))
+try_text([1, 2, {"deep": [b"x"]}])
+print("-- keys")
+try_text({(1, 2): 1})
+try_text({"ok": 1, b"k": 2})
+print("-- indent")
+try_indent(1.5)
+try_indent(True)
+try_indent([2])
+print("-- cycles")
+a = [1]
+a.append(a)
+try_text(a)
+m = {"k": []}
+m["k"].append(m)
+try_text([m])
+s = [1]
+try_text([s, s, [s]])
+print("-- depth")
+d = []
+for i in range(9999):
+    d = [d]
+print(len(json_text(d)))
+d = [d]
+try:
+    json_text(d)
+except ValueError as e:
+    print(e)
+try:
+    json_text([[[]]], 2)
+    print("3 levels: ok")
+except ValueError as e:
+    print(e)
+print("-- caught errors leave the program running")
+print(json_text({"after": True}))

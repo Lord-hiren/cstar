@@ -1,0 +1,3 @@
+err_json_arity.cst:2:7: error: 'json_text' expects 1 to 2 argument(s), got 0
+err_json_arity.cst:3:7: error: 'json_text' expects 1 to 2 argument(s), got 3
+err_json_arity.cst:4:7: error: builtin 'json_text' does not take named arguments

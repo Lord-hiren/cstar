@@ -1828,6 +1828,14 @@ std::string Emitter::builtin_call_text(const Expr& e,
   if (n == "buffer_from") return "cs_builtin_buffer_from(" + a[0] + ", " + ln + ")";
   /* SPEC §15.6: another process's memory (shadowable name). */
   if (n == "proc_open") return "cs_builtin_proc_open(" + a[0] + ", " + ln + ")";
+  /* SPEC §5.11.11: JSON (shadowable name). */
+  if (n == "json_text") {
+    if (a.empty() || a.size() > 2)
+      fail("'json_text' expects 1 to 2 argument(s), got " +
+           std::to_string(a.size()));
+    std::string ind = (a.size() == 2) ? a[1] : "cs_missing()";
+    return "cs_builtin_json_text(" + a[0] + ", " + ind + ", " + ln + ")";
+  }
   /* SIMD vector constructors and the inner product (fvec/ivec). */
   if (n == "fvec") return "cs_builtin_fvec(" + a[0] + ", " + ln + ")";
   if (n == "ivec") return "cs_builtin_ivec(" + a[0] + ", " + ln + ")";

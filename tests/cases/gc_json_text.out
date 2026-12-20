@@ -1,0 +1,5 @@
+-- outputs stay intact while the heap churns
+length: 29450 47852 mismatches: 0 kept: 6
+-- 50000 errors after about 8 KiB of output each
+caught: 50000
+ok

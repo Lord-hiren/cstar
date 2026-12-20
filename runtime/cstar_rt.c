@@ -9635,6 +9635,427 @@ cs_value cs_builtin_url_encode(cs_value text, int line) {
   return cs_text_from_buf(&b, line);
 }
 
+/* ---- SPEC §5.11.11: json_text ------------------------------------------ *
+ * Output is byte-identical to Python's json.dumps with default options.
+ * Every scratch area is a GC block held in a protect-stack slot (never
+ * malloc): an error raised part-way longjmps to the handler, whose
+ * protect-depth restore turns the blocks into garbage, so a raise leaks
+ * nothing. The walk is iterative (an explicit frame stack), so nesting is
+ * limited by CS_JSON_MAX_DEPTH, never by the C stack. No user code runs
+ * while encoding, so no container can change under the walk. */
+
+#define CS_JSON_MAX_DEPTH 10000u
+
+typedef struct cs_jout {
+  char* p;     /* GC text block, payload cap + 1 (room for the NUL) */
+  size_t len;
+  size_t cap;
+  size_t slot; /* its protect-stack index */
+} cs_jout;
+
+typedef struct cs_jframe {
+  cs_obj* o;      /* list, tuple or map being written */
+  size_t i;       /* next item (map: next entry index, tombstones skipped) */
+  size_t written; /* items written so far */
+} cs_jframe;
+
+static void cs_jout_reserve(cs_jout* b, size_t extra, int line) {
+  size_t need, cap;
+  char* np;
+  if (extra <= b->cap - b->len) return;
+  if (extra > (size_t)PTRDIFF_MAX - b->len)
+    cs_runtime_error(line, "out of memory");
+  need = b->len + extra;
+  cap = b->cap * 2u;
+  if (cap < need) cap = need;
+  np = cs_gc_buf_filled(CS_GC_TEXT, cap, line); /* the old block stays protected */
+  if (b->len) memcpy(np, b->p, b->len);
+  b->p = np;
+  b->cap = cap;
+  cs_gc_prot[b->slot] = cs_str(np, 0u);
+}
+
+static void cs_jout_addn(cs_jout* b, const char* s, size_t n, int line) {
+  if (n == 0u) return;
+  cs_jout_reserve(b, n, line);
+  memcpy(b->p + b->len, s, n);
+  b->len += n;
+}
+
+static void cs_jout_addc(cs_jout* b, char c, int line) {
+  if (b->len == b->cap) cs_jout_reserve(b, 1u, line);
+  b->p[b->len++] = c;
+}
+
+/* s = "D[.DDD]e±X" (positive, from %.*e). Steps its last digit by dir
+ * (+1/-1) with carry/borrow; if that reads back as d, rewrites s in the
+ * same shape and returns 1, else leaves s alone and returns 0. */
+static int cs_json_neighbour(char* s, double d, int dir) {
+  char dg[24], cand[40];
+  int nd = 0, ex, j;
+  const char* q = s;
+  for (; *q != 'e'; q++)
+    if (*q >= '0' && *q <= '9') dg[nd++] = *q;
+  ex = atoi(q + 1);
+  if (dir > 0) {
+    for (j = nd - 1; j >= 0 && dg[j] == '9'; j--) dg[j] = '0';
+    if (j < 0) { dg[0] = '1'; ex++; } /* 9.99 → 10.0: same length, next decade */
+    else dg[j]++;
+  } else {
+    for (j = nd - 1; j >= 0 && dg[j] == '0'; j--) dg[j] = '9';
+    if (j < 0) return 0;
+    dg[j]--;
+    if (dg[0] == '0') { /* 1.00 → 0.99: the length's last value below */
+      if (nd == 1) return 0;
+      for (j = 0; j < nd; j++) dg[j] = '9';
+      ex--;
+    }
+  }
+  j = 0;
+  cand[j++] = dg[0];
+  if (nd > 1) {
+    cand[j++] = '.';
+    memcpy(cand + j, dg + 1, (size_t)(nd - 1));
+    j += nd - 1;
+  }
+  snprintf(cand + j, sizeof cand - (size_t)j, "e%d", ex);
+  if (strtod(cand, NULL) != d) return 0;
+  memcpy(s, cand, strlen(cand) + 1u);
+  return 1;
+}
+
+/* Python's float repr: the shortest digit string that reads back as d
+ * (the correctly rounded one at that length), fixed notation for decimal
+ * exponents -4 … 15, otherwise d[.ddd]e±XX. Non-finite values use the
+ * JSON spellings Python writes. Returns the length written to out[40]. */
+static size_t cs_json_float_repr(double d, char* out) {
+  char tmp[40], digits[24];
+  int prec, exp10 = 0, nd = 0;
+  size_t k = 0;
+  const char* q;
+  if (d != d) { memcpy(out, "NaN", 3); return 3u; }
+  if (d == HUGE_VAL) { memcpy(out, "Infinity", 8); return 8u; }
+  if (d == -HUGE_VAL) { memcpy(out, "-Infinity", 9); return 9u; }
+  if (d == 0.0) {
+    if (signbit(d)) { memcpy(out, "-0.0", 4); return 4u; }
+    memcpy(out, "0.0", 3);
+    return 3u;
+  }
+  if (signbit(d)) { out[k++] = '-'; d = -d; }
+  for (prec = 0; prec < 17; prec++) {
+    snprintf(tmp, sizeof tmp, "%.*e", prec, d);
+    if (strtod(tmp, NULL) == d) break;
+    /* The correctly rounded string at this length misses d, but its
+     * neighbour on d's other side may not (rounding intervals are
+     * asymmetric at powers of two and wide near ties): Python's shortest
+     * repr then has this length. */
+    if (cs_json_neighbour(tmp, d, strtod(tmp, NULL) < d ? 1 : -1)) break;
+  }
+  /* tmp = D[.DDD]e±X…: collect the digits and the exponent */
+  q = tmp;
+  for (; *q != 'e'; q++)
+    if (*q >= '0' && *q <= '9') digits[nd++] = *q;
+  exp10 = atoi(q + 1);
+  while (nd > 1 && digits[nd - 1] == '0') nd--; /* %.*e may pad with zeros */
+  if (exp10 < -4 || exp10 >= 16) {
+    out[k++] = digits[0];
+    if (nd > 1) {
+      out[k++] = '.';
+      memcpy(out + k, digits + 1, (size_t)(nd - 1));
+      k += (size_t)(nd - 1);
+    }
+    k += (size_t)snprintf(out + k, 40u - k, "e%c%02d", exp10 < 0 ? '-' : '+',
+                          exp10 < 0 ? -exp10 : exp10);
+  } else if (exp10 < 0) { /* 0.000ddd */
+    int z;
+    out[k++] = '0';
+    out[k++] = '.';
+    for (z = 0; z < -exp10 - 1; z++) out[k++] = '0';
+    memcpy(out + k, digits, (size_t)nd);
+    k += (size_t)nd;
+  } else { /* ddd.ddd or ddd000.0 */
+    int ip = exp10 + 1, z;
+    if (ip >= nd) {
+      memcpy(out + k, digits, (size_t)nd);
+      k += (size_t)nd;
+      for (z = nd; z < ip; z++) out[k++] = '0';
+      out[k++] = '.';
+      out[k++] = '0';
+    } else {
+      memcpy(out + k, digits, (size_t)ip);
+      k += (size_t)ip;
+      out[k++] = '.';
+      memcpy(out + k, digits + ip, (size_t)(nd - ip));
+      k += (size_t)(nd - ip);
+    }
+  }
+  return k;
+}
+
+/* A JSON string, ASCII only (ensure_ascii=True); invalid UTF-8 → \ufffd. */
+static void cs_json_string(cs_jout* b, const char* p, size_t len, int line) {
+  static const char hex[] = "0123456789abcdef";
+  size_t pos = 0, run = 0;
+  cs_jout_reserve(b, len + 2u, line);
+  cs_jout_addc(b, '"', line);
+  while (pos < len) {
+    unsigned char c = (unsigned char)p[pos];
+    size_t adv = 1;
+    uint32_t cp;
+    char e[12];
+    size_t en = 0;
+    if (c >= 0x20u && c < 0x7fu && c != '"' && c != '\\') { /* plain run */
+      run = pos;
+      while (pos < len) {
+        c = (unsigned char)p[pos];
+        if (c < 0x20u || c >= 0x7fu || c == '"' || c == '\\') break;
+        pos++;
+      }
+      cs_jout_addn(b, p + run, pos - run, line);
+      continue;
+    }
+    if (c < 0x80u) {
+      cp = c;
+    } else {
+      cp = cs_utf8_step(p, len, pos, &adv);
+      if (adv == 1u) cp = 0xfffdu; /* not valid UTF-8 */
+    }
+    pos += adv;
+    switch (cp) {
+      case '"': e[0] = '\\'; e[1] = '"'; en = 2; break;
+      case '\\': e[0] = '\\'; e[1] = '\\'; en = 2; break;
+      case '\b': e[0] = '\\'; e[1] = 'b'; en = 2; break;
+      case '\t': e[0] = '\\'; e[1] = 't'; en = 2; break;
+      case '\n': e[0] = '\\'; e[1] = 'n'; en = 2; break;
+      case '\f': e[0] = '\\'; e[1] = 'f'; en = 2; break;
+      case '\r': e[0] = '\\'; e[1] = 'r'; en = 2; break;
+      default: {
+        uint32_t u[2];
+        int nu = 1, j;
+        if (cp > 0xffffu) {
+          cp -= 0x10000u;
+          u[0] = 0xd800u | (cp >> 10);
+          u[1] = 0xdc00u | (cp & 0x3ffu);
+          nu = 2;
+        } else {
+          u[0] = cp;
+        }
+        for (j = 0; j < nu; j++) {
+          e[en++] = '\\';
+          e[en++] = 'u';
+          e[en++] = hex[(u[j] >> 12) & 0xfu];
+          e[en++] = hex[(u[j] >> 8) & 0xfu];
+          e[en++] = hex[(u[j] >> 4) & 0xfu];
+          e[en++] = hex[u[j] & 0xfu];
+        }
+      }
+    }
+    cs_jout_addn(b, e, en, line);
+  }
+  cs_jout_addc(b, '"', line);
+}
+
+/* Python names the class of an exception instance; type(v) does too. */
+static const char* cs_json_type_name(cs_value v) {
+  if (v.tag == CS_EXCEPTION) return v.as.o->as.exc.cls.as.o->as.cls.name;
+  return cs_type_name(v);
+}
+
+/* Writes a scalar, or opens a non-empty container and pushes its frame.
+ * Returns the (possibly moved) frame array. */
+static cs_jframe* cs_json_value(cs_jout* b, cs_value v, cs_jframe* fr,
+                                size_t* nfr, size_t* frcap, size_t frslot,
+                                int line) {
+  char num[40];
+  size_t n, k;
+  switch (v.tag) {
+    case CS_NONE: cs_jout_addn(b, "null", 4u, line); return fr;
+    case CS_BOOL:
+      if (v.as.b) cs_jout_addn(b, "true", 4u, line);
+      else cs_jout_addn(b, "false", 5u, line);
+      return fr;
+    case CS_INT:
+      n = (size_t)snprintf(num, sizeof num, "%" PRId64, v.as.i);
+      cs_jout_addn(b, num, n, line);
+      return fr;
+    case CS_FLOAT:
+      n = cs_json_float_repr(v.as.d, num);
+      cs_jout_addn(b, num, n, line);
+      return fr;
+    case CS_STRING:
+      cs_json_string(b, v.as.s.p, v.as.s.len, line);
+      return fr;
+    case CS_LIST:
+    case CS_TUPLE:
+    case CS_MAP: {
+      bool is_map = v.tag == CS_MAP;
+      size_t count = is_map ? v.as.o->as.table.live : v.as.o->as.seq.len;
+      /* this container is level *nfr + 1, empty or not */
+      if (*nfr >= CS_JSON_MAX_DEPTH)
+        cs_runtime_error_as("ValueError", line,
+                            "JSON nesting is deeper than %u levels",
+                            CS_JSON_MAX_DEPTH);
+      if (count == 0u) {
+        cs_jout_addn(b, is_map ? "{}" : "[]", 2u, line);
+        return fr;
+      }
+      for (k = 0; k < *nfr; k++)
+        if (fr[k].o == v.as.o)
+          cs_runtime_error_as("ValueError", line, "Circular reference detected");
+      if (*nfr == *frcap) { /* grow: a new protected block, old one garbage */
+        size_t cap = *frcap * 2u;
+        cs_jframe* nf =
+            (cs_jframe*)cs_gc_buf(CS_GC_BYTES, cap * sizeof(cs_jframe), line);
+        memcpy(nf, fr, *nfr * sizeof(cs_jframe));
+        cs_gc_prot[frslot] = cs_bytes_of((const char*)nf, 0u);
+        fr = nf;
+        *frcap = cap;
+      }
+      fr[*nfr].o = v.as.o;
+      fr[*nfr].i = 0;
+      fr[*nfr].written = 0;
+      (*nfr)++;
+      cs_jout_addc(b, is_map ? '{' : '[', line);
+      return fr;
+    }
+    default:
+      cs_runtime_error_as("TypeError", line,
+                          "Object of type %s is not JSON serializable",
+                          cs_json_type_name(v));
+  }
+  return fr;
+}
+
+/* A map key as a JSON string (text, int, float, bool or None). */
+static void cs_json_key(cs_jout* b, cs_value k, int line) {
+  char num[40];
+  size_t n;
+  switch (k.tag) {
+    case CS_STRING: cs_json_string(b, k.as.s.p, k.as.s.len, line); return;
+    case CS_NONE: cs_jout_addn(b, "\"null\"", 6u, line); return;
+    case CS_BOOL:
+      if (k.as.b) cs_jout_addn(b, "\"true\"", 6u, line);
+      else cs_jout_addn(b, "\"false\"", 7u, line);
+      return;
+    case CS_INT:
+      n = (size_t)snprintf(num, sizeof num, "%" PRId64, k.as.i);
+      break;
+    case CS_FLOAT:
+      n = cs_json_float_repr(k.as.d, num);
+      break;
+    default:
+      cs_runtime_error_as("TypeError", line,
+                          "keys must be str, int, float, bool or None, not %s",
+                          cs_json_type_name(k));
+      return;
+  }
+  cs_jout_addc(b, '"', line);
+  cs_jout_addn(b, num, n, line);
+  cs_jout_addc(b, '"', line);
+}
+
+static void cs_json_newline(cs_jout* b, const char* unit, size_t ulen,
+                            size_t level, int line) {
+  size_t k;
+  cs_jout_addc(b, '\n', line);
+  if (ulen == 0u) return;
+  if (level > (size_t)PTRDIFF_MAX / ulen) cs_runtime_error(line, "out of memory");
+  cs_jout_reserve(b, ulen * level, line);
+  for (k = 0; k < level; k++) cs_jout_addn(b, unit, ulen, line);
+}
+
+cs_value cs_builtin_json_text(cs_value value, cs_value indent, int line) {
+  cs_value slots[4];
+  cs_jout b;
+  cs_jframe* fr;
+  size_t nfr = 0, frcap = 16u, base = cs_gc_nprot;
+  bool pretty = false; /* indent given: one item per line */
+  const char* unit = ""; /* the per-level indent text */
+  size_t ulen = 0;
+  char* spaces = NULL;
+  cs_value out;
+  if (indent.tag == CS_MISSING) indent = cs_none();
+  if (indent.tag == CS_INT) {
+    if (indent.as.i > 0) {
+      if ((uint64_t)indent.as.i > (uint64_t)PTRDIFF_MAX)
+        cs_runtime_error(line, "out of memory");
+      ulen = (size_t)indent.as.i;
+      spaces = cs_gc_buf_filled(CS_GC_TEXT, ulen, line);
+      memset(spaces, ' ', ulen);
+      indent = cs_str(spaces, ulen); /* kept alive in its slot below */
+      unit = spaces;
+    }
+    pretty = true;
+  } else if (indent.tag == CS_STRING) {
+    if (indent.as.s.len > 0u) unit = indent.as.s.p;
+    ulen = indent.as.s.len;
+    pretty = true;
+  } else if (indent.tag != CS_NONE) {
+    cs_runtime_error_as("TypeError", line,
+                        "json_text() indent must be int, text or None, not %s",
+                        cs_type_name(indent));
+  }
+  b.p = cs_gc_buf_filled(CS_GC_TEXT, 64u, line);
+  slots[0] = value;
+  slots[1] = indent;
+  slots[2] = cs_str(b.p, 0u);
+  slots[3] = cs_none();
+  cs_gc_protect(slots, 4u);
+  b.len = 0;
+  b.cap = 64u;
+  b.slot = base + 2u;
+  fr = (cs_jframe*)cs_gc_buf(CS_GC_BYTES, frcap * sizeof(cs_jframe), line);
+  cs_gc_prot[base + 3u] = cs_bytes_of((const char*)fr, 0u);
+
+  fr = cs_json_value(&b, value, fr, &nfr, &frcap, base + 3u, line);
+  while (nfr > 0u) {
+    cs_jframe* f = &fr[nfr - 1u];
+    cs_obj* o = f->o;
+    bool is_map = o->tag == CS_MAP;
+    cs_value item;
+    if (is_map) {
+      const cs_table* t = &o->as.table;
+      while (f->i < t->len && !t->e[f->i].used) f->i++;
+      if (f->i >= t->len) goto close;
+    } else if (f->i >= o->as.seq.len) {
+      goto close;
+    }
+    if (f->written > 0u) {
+      if (pretty) cs_jout_addc(&b, ',', line);
+      else cs_jout_addn(&b, ", ", 2u, line);
+    }
+    if (pretty) cs_json_newline(&b, unit, ulen, nfr, line);
+    if (is_map) {
+      cs_json_key(&b, o->as.table.e[f->i].key, line);
+      cs_jout_addn(&b, ": ", 2u, line);
+      item = o->as.table.vals[f->i];
+    } else {
+      item = cs_seq_at(o, f->i);
+    }
+    f->i++;
+    f->written++;
+    fr = cs_json_value(&b, item, fr, &nfr, &frcap, base + 3u, line);
+    continue;
+  close:
+    nfr--;
+    if (pretty) cs_json_newline(&b, unit, ulen, nfr, line);
+    cs_jout_addc(&b, is_map ? '}' : ']', line);
+  }
+
+  /* The result: the block itself when it is mostly used, else a tight copy. */
+  if (b.cap - b.len > b.len / 4u + 64u) {
+    char* p = cs_gc_buf_filled(CS_GC_TEXT, b.len, line);
+    memcpy(p, b.p, b.len);
+    p[b.len] = '\0';
+    out = cs_str(p, b.len);
+  } else {
+    b.p[b.len] = '\0';
+    out = cs_str(b.p, b.len);
+  }
+  cs_gc_unprotect(4u);
+  return out;
+}
+
 #ifdef _WIN32
 /* The Windows half of the operating-system layer (cs_os_*, and the HTTP
  * builtins' cs_http_perform until they are ported): last in the file, so

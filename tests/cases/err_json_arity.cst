@@ -1,0 +1,4 @@
+// json_text takes 1 to 2 arguments and no named ones; both are compile errors (SPEC §5.11.11)
+print(json_text())
+print(json_text([1], 2, 3))
+print(json_text([1], indent=2))

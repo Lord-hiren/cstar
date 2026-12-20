@@ -1,0 +1,43 @@
+// json_text: output and frame blocks stay intact when collections run during and between calls, and an error raised part-way leaks none of them (SPEC §5.11.11, §15.7)
+cinclude "lib/memtest.h"
+
+cfunc rss() -> int:
+    return memtest_resident_pages();
+
+print("-- outputs stay intact while the heap churns")
+rows = []
+for i in range(400):
+    rows.append({"id": i, "name": "row " + str(i), "tags": ["a", "b", str(i)], "score": i * 0.5})
+want = json_text(rows)
+pretty = json_text(rows, 2)
+bad = 0
+keep = []
+for i in range(300):
+    junk = []
+    for j in range(200):
+        junk.append([j, str(j), {"k": j}])
+    if i % 50 == 0:
+        keep.append(junk)
+        collect()
+    if json_text(rows) != want or json_text(rows, 2) != pretty:
+        bad += 1
+print("length:", len(want), len(pretty), "mismatches:", bad, "kept:", len(keep))
+
+print("-- 50000 errors after about 8 KiB of output each")
+late = []
+for i in range(300):
+    late.append("item " + str(i))
+late.append({1, 2})
+before = rss()
+caught = 0
+for i in range(50000):
+    try:
+        json_text(late)
+    except TypeError:
+        caught += 1
+after = rss()
+print("caught:", caught)
+if before < 0 or after - before < 4096:
+    print("ok")
+else:
+    print("resident memory grew by", after - before, "pages")

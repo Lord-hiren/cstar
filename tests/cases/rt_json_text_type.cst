@@ -1,0 +1,5 @@
+// an uncaught json_text error stops the program with file:line: runtime error and exit 1 (SPEC §5.11.11)
+print(json_text([1, 2]))
+data = {"ok": [1, 2], "bad": {3}}
+print(json_text(data))
+print("not reached")
