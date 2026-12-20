@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — Not started
-Plan: Not started
-Status: Ready to plan (Phase 15 complete)
-Last activity: 2026-12-20 — Phase 15 complete (15-02 unified, transition); 15-02 applied (e1a2c67, 9e9a637, 8366a9d): json_parse, SPEC deviation 6 + BOM-in-bytes + 3.12 messages, differential vs json.loads, editor/docs at 85; make test 501/0 (CI=true), smoke 1648/0, check_docs 66 samples + 373 links, differential 0 diffs on seeds 15,1–4 (each 20 000 values + 20 000 valid + 20 000 broken docs), A/B 473 cases 0 diffs
+Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — Planning
+Plan: 16-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-20 — Created .paul/phases/16-tcp-sockets/16-01-PLAN.md (SPEC §5.11.12 + Linux TCP sockets, Winsock cross-compiled; 87 builtins)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -34,7 +34,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — Phase 15 done, ready to plan Phase 16]
+  ✓        ○        ○     [Plan 16-01 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -43,6 +43,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-20 (16-01 planning, your answers): TCP as socket objects — `tcp_connect(host, port[, timeout])` → `socket`, `tcp_listen(host, port[, backlog])` → `listener` (85 → 87, shadowable); blocking calls with optional timeouts (Phase 17's loop drives the same objects); TCP IPv4+IPv6 with DNS, no UDP/TLS; 16-01 SPEC §5.11.12 + Linux (Winsock cross-compiled), 16-02 Windows parity + CI. Branch phase-16-tcp-sockets from phase-15-json | Phase 16 | 16-01 executable |
 | 2026-12-20 (15-02 unify): Phase 15 complete. json_parse = Python 3.12 json.loads (values, messages, positions; 0 diffs on 5 seeds × 60 000 generated cases, a planted off-by-one gave 449); the protect stack is the parse stack (rooted, raise-safe); positions are byte offsets until an error; SPEC additions: BOM skipped in bytes input, `<digits>` as written, deviation 6 (invalid UTF-8 in text input); 3.13's trailing-comma message noted and skipped; 85 builtins (seven shadowable) | Phase 15 | Phase 18's server reuses both builtins; Windows CI of Phase 15 on the next push |
 | 2026-12-20 (15-01 unify): 15-01 complete. json_text = Python json.dumps byte for byte (0 diffs / 480 000; tests/json/differential.py, stdin-fed); its own Python-repr float writer (shortest %.*e + same-length neighbour), cstar display unchanged; GC-block output + frame stack in protect slots (leak-free raise, gc_json_text); depth limit 10 000 counts empty containers; no named args; guides say 84 builtins until json_parse lands (SPEC 85) | Phase 15 | 15-02 implements SPEC §5.11.11 json_parse unchanged and extends the differential to json.loads |
 | 2026-12-20 (15-01 planning, your answers): JSON as two flat shadowable builtins `json_parse(text)` and `json_text(value[, indent])`; output byte-identical to Python json.dumps (tested by a Python differential); v0.6 starts now on phase-15-json from main, v0.4/v0.5 closes later. Phase 15 = 15-01 (SPEC §5.11.11 for both + json_text) and 15-02 (json_parse) | Phase 15 | Builtins 83 → 85 |
@@ -144,7 +145,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 14 transition commit (14-02: 25fb2fe plan, 340ea3c, a509449, 28b8572, 8d79443, 09e87c4; local only). Before: the 14-01 UNIFY commit (14-01: 4a81687 plan, eeedcdb, c9fc3ce, 20a5bf3, 859c180; local only). Before: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-15-json (from main 96bd795; local only) — Phase 15 complete: 15-01 (158133a plan, 864e3a6, 89f19c5, 0c771ef, 9b86fba, e5b9902 unify); 15-02 (16de692 plan, e1a2c67, 9e9a637, 8366a9d, ed841c3, + the transition commit)
+Branch: phase-16-tcp-sockets (from phase-15-json 938a727; local only) — 16-01 planned
+phase-15-json (from main 96bd795; local only) — Phase 15 complete: 15-01 (158133a plan, 864e3a6, 89f19c5, 0c771ef, 9b86fba, e5b9902 unify); 15-02 (16de692 plan, e1a2c67, 9e9a637, 8366a9d, ed841c3, + the transition commit)
 phase-14-memory: Phase 14 complete (local only)
 main — fast-forwarded locally to phase-14-memory on 2026-12-19 (your request; no merge commit), including the Phase 14 transition commit; main = phase-14-memory. On GitHub main is still 755837f
 phase-13-ffi-extern: Phase 13 complete at b0f52ca (local only) — ready to push (carries Phases 11–12)
@@ -164,9 +166,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: Phase 15 complete, ready to plan Phase 16
-Next action: /paul:plan for Phase 16 (cross-platform TCP sockets; research likely — consider /paul:discuss or /paul:research-phase first)
-Resume file: .paul/ROADMAP.md
+Stopped at: Plan 16-01 created
+Next action: Review and approve plan, then run /paul:apply .paul/phases/16-tcp-sockets/16-01-PLAN.md
+Resume file: .paul/phases/16-tcp-sockets/16-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
