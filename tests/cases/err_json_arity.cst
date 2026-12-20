@@ -1,4 +1,7 @@
-// json_text takes 1 to 2 arguments and no named ones; both are compile errors (SPEC §5.11.11)
+// json_text takes 1 to 2 arguments, json_parse exactly 1, and neither takes named ones; all are compile errors (SPEC §5.11.11)
 print(json_text())
 print(json_text([1], 2, 3))
 print(json_text([1], indent=2))
+print(json_parse())
+print(json_parse("1", "2"))
+print(json_parse(source="1"))

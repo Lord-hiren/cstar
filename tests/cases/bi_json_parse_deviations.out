@@ -1,0 +1,31 @@
+9223372036854775807
+-9223372036854775808
+ValueError: integer out of range: 9223372036854775808
+ValueError: integer out of range: -9223372036854775809
+ValueError: integer out of range: 123456789012345678901234567890
+1.2345678901234568e+29
+"\ufffd"
+"x\ufffdy"
+"\ufffdA"
+"\ufffd\ud800\udc00"
+"\udbff\udfff"
+[1, "\u00e9"]
+[1]
+ValueError: Expecting ',' delimiter: line 1 column 3 (char 2)
+ValueError: Expecting value: line 1 column 1 (char 0)
+ValueError: invalid UTF-8 in JSON input at byte 4
+ValueError: invalid UTF-8 in JSON input at byte 1
+ValueError: invalid UTF-8 in JSON input at byte 3
+ValueError: Expecting value: line 1 column 1 (char 0)
+1
+ValueError: JSON nesting is deeper than 10000 levels
+map 1
+ValueError: JSON nesting is deeper than 10000 levels
+ValueError: JSON nesting is deeper than 10000 levels
+"a\ufffdb"
+ValueError: Expecting value: line 1 column 1 (char 0)
+ValueError: Expecting value: line 1 column 7 (char 6)
+TypeError: json_parse() expects text or bytes, got int
+TypeError: json_parse() expects text or bytes, got None
+TypeError: json_parse() expects text or bytes, got list
+TypeError: json_parse() expects text or bytes, got buffer

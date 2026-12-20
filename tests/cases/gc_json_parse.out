@@ -1,0 +1,5 @@
+-- results stay intact while the heap churns
+rows: 400 mismatches: 0 kept: 6
+-- 50000 errors after about 8 KiB of partial results each
+caught: 50000
+ok

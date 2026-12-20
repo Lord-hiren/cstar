@@ -1,0 +1,53 @@
+// json_parse's deviations from Python: 64-bit ints, lone surrogates → U+FFFD, bytes are UTF-8 only (BOM skipped), 10000-level nesting limit, invalid UTF-8 in text input; and the argument TypeError (SPEC §5.11.11)
+show(src):
+    try:
+        print(json_text(json_parse(src)))
+    except ValueError as e:
+        print(e)
+    except TypeError as e:
+        print(e)
+
+rep(t, n):
+    s = ""
+    for i in range(n):
+        s += t
+    return s
+
+// 1. ints outside 64 bits
+show("9223372036854775807")
+show("-9223372036854775808")
+show("9223372036854775808")
+show("-9223372036854775809")
+show("[1, 123456789012345678901234567890]")
+show("123456789012345678901234567890.0")
+// 2. lone surrogates
+show("\"\\ud800\"")
+show("\"x\\udc00y\"")
+show("\"\\ud800\\u0041\"")
+show("\"\\ud800\\ud800\\udc00\"")
+show("\"\\udbff\\udfff\"")
+// 3. bytes input: UTF-8 only, a UTF-8 BOM skipped
+show(b"[1, \"\xc3\xa9\"]")
+show(b"\xef\xbb\xbf[1]")
+show(b"\xef\xbb\xbf[1")
+show(b"\xef\xbb\xbf")
+show(b"[1, \xff]")
+show(b"\"\xed\xa0\x80\"")
+show(b"\"ok\xc3\"")
+show(b"")
+// 4. nesting
+print(len(json_parse(rep("[", 10000) + rep("]", 10000))))
+show(rep("[", 10001) + rep("]", 10001))
+m = json_parse(rep("{\"a\":", 10000) + "1" + rep("}", 10000))
+print(type(m), len(m))
+show(rep("{\"a\":", 10001) + "1" + rep("}", 10001))
+show(rep("[", 10001))
+// 6. invalid UTF-8 in text input (read by input())
+show(input())
+show(input())
+show(input())
+// the argument type
+show(1)
+show(None)
+show([1])
+show(buffer(2))

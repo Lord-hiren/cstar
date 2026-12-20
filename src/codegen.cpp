@@ -1836,6 +1836,7 @@ std::string Emitter::builtin_call_text(const Expr& e,
     std::string ind = (a.size() == 2) ? a[1] : "cs_missing()";
     return "cs_builtin_json_text(" + a[0] + ", " + ind + ", " + ln + ")";
   }
+  if (n == "json_parse") return "cs_builtin_json_parse(" + a[0] + ", " + ln + ")";
   /* SIMD vector constructors and the inner product (fvec/ivec). */
   if (n == "fvec") return "cs_builtin_fvec(" + a[0] + ", " + ln + ")";
   if (n == "ivec") return "cs_builtin_ivec(" + a[0] + ", " + ln + ")";

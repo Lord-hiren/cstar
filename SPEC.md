@@ -1490,10 +1490,6 @@ by a call where no such binding is visible.
 
 #### 5.11.11 JSON: `json_parse`, `json_text` (0.6.0)
 
-> **Status (0.6 development):** `json_text` is implemented. `json_parse`
-> is specified here and arrives with plan 15-02; until then a call to it is
-> `undefined variable 'json_parse'`, as for any unbound name.
-
 Two builtins convert between cstar values and JSON text (RFC 8259). Their
 output and their error texts are those of Python 3's `json.dumps` and
 `json.loads` with default options, except where this section states a
@@ -1568,7 +1564,8 @@ document order; for a repeated key the **last** value wins, at the
 position of the first), an array → a new `list`, a string → `text`, a
 number without fraction or exponent → `int`, any other number → `float`,
 `true`/`false` → `True`/`False`, `null` → `None`. Whitespace is space, tab,
-LF and CR. As in Python, the non-standard `NaN`, `Infinity` and
+LF and CR. Bytes input may start with a UTF-8 BOM, which is skipped
+(positions count after it), as Python's `utf-8-sig` detection does. As in Python, the non-standard `NaN`, `Infinity` and
 `-Infinity` are accepted as floats, and a float too large for a double is
 `inf`.
 
@@ -1580,13 +1577,17 @@ from 0 and `l`/`c` count from 1 (lines end at LF). The messages are:
 `Unterminated string starting at`, `Invalid control character at`,
 `Invalid \escape`, `Invalid \uXXXX escape`, `Extra data`, and
 `Unexpected UTF-8 BOM (decode using utf-8-sig)` for text starting with
-U+FEFF. TypeError `json_parse() expects text or bytes, got <t>` for any
+U+FEFF. The messages are Python 3.12's: a trailing comma gives
+`Expecting value` (`[1,]`) or
+`Expecting property name enclosed in double quotes` (`{"a": 1,}`), where
+Python 3.13 says `Illegal trailing comma before end of array`/`object`. TypeError `json_parse() expects text or bytes, got <t>` for any
 other argument.
 
 Deviations from Python (cstar's values are narrower):
 
 1. An integer outside the 64-bit range raises ValueError
-   `integer out of range: <digits>` (Python has unbounded integers).
+   `integer out of range: <digits>`, the number as written, sign included
+   (Python has unbounded integers).
 2. A `\uXXXX` escape of a lone surrogate (not part of a high+low pair)
    becomes U+FFFD, since cstar text is UTF-8 (Python keeps the surrogate).
 3. Bytes input is UTF-8 only; a byte sequence that is not valid UTF-8
@@ -1598,6 +1599,10 @@ Deviations from Python (cstar's values are narrower):
 5. Parse errors are plain ValueError (Python's `JSONDecodeError` is a
    subclass of ValueError; cstar matches exception classes exactly, so
    `except ValueError` catches them).
+6. A `text` argument that holds bytes which are not valid UTF-8 (text read
+   by `input()` or from a file can) counts each such byte as one character,
+   as `len()` does; inside a JSON string each becomes U+FFFD, as `json_text`
+   writes it.
 
 Not supported (no named arguments exist): Python's `sort_keys`,
 `separators`, `ensure_ascii=False`, `allow_nan=False`, `default`,

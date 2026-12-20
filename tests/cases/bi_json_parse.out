@@ -1,0 +1,50 @@
+none null
+bool true
+bool false
+int 0
+int 0
+int 42
+int -42
+int 9223372036854775807
+int -9223372036854775808
+float 1.5
+float -0.0
+float 0.1
+float 100000.0
+float 100000.0
+float 1e-05
+float 2500.0
+float 1.7976931348623157e+308
+float 5e-324
+float Infinity
+float -Infinity
+float 0.0
+float 1.2345678901234568e+29
+float 0.1
+float NaN
+float Infinity
+float -Infinity
+text ""
+text "plain"
+text "a\"b\\c/d"
+text "\b\f\n\r\t"
+text "A\u00e9\u20ac"
+text "\ud83d\ude00"
+text "\ud83d\ude00x"
+text "\u00e9\u20ac\ud83d\ude00"
+text "\u007f"
+text "a\u0000b"
+list []
+map {}
+list []
+map {}
+list [1, [2, [3, []]]]
+map {"a": {"b": {"c": {}}}}
+map {"b": 1, "a": 2}
+map {"a": 2, "b": 3}
+map {"a": [1, {"a": null}], "": 0}
+list [1, 2]
+map {"k": "v", "n": []}
+list [1, 2, 3]
+list [true, false, null]
+map {"\u00e9": "x", "\ud83d\ude00": [1.0, 2]}

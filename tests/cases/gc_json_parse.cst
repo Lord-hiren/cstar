@@ -1,0 +1,42 @@
+// json_parse: results stay intact when collections run during and between parses, and an error raised after large partial containers leaks none of them (SPEC §5.11.11, §15.7)
+cinclude "lib/memtest.h"
+
+cfunc rss() -> int:
+    return memtest_resident_pages();
+
+print("-- results stay intact while the heap churns")
+rows = []
+for i in range(400):
+    rows.append({"id": i, "name": "row " + str(i) + " é", "tags": ["a", "b", str(i)], "score": i * 0.5, "esc": "q\"\\\n"})
+doc = json_text(rows)
+pretty = json_text(rows, 2)
+bad = 0
+keep = []
+for i in range(300):
+    junk = []
+    for j in range(200):
+        junk.append([j, str(j), {"k": j}])
+    if i % 50 == 0:
+        keep.append(junk)
+        collect()
+    a = json_parse(doc)
+    b = json_parse(encode(pretty))
+    if json_text(a) != doc or json_text(b) != doc or a[399]["name"] != "row 399 é":
+        bad += 1
+print("rows:", len(a), "mismatches:", bad, "kept:", len(keep))
+
+print("-- 50000 errors after about 8 KiB of partial results each")
+late = doc[0:8000] + "@"
+before = rss()
+caught = 0
+for i in range(50000):
+    try:
+        json_parse(late)
+    except ValueError:
+        caught += 1
+after = rss()
+print("caught:", caught)
+if before < 0 or after - before < 4096:
+    print("ok")
+else:
+    print("resident memory grew by", after - before, "pages")

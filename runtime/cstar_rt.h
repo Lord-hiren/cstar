@@ -922,6 +922,7 @@ cs_value cs_builtin_proc_open(cs_value pid, int line);
 /* SPEC §5.11.11: json_text(value[, indent]) — Python json.dumps output;
  * indent arrives as cs_missing() when omitted. */
 cs_value cs_builtin_json_text(cs_value value, cs_value indent, int line);
+cs_value cs_builtin_json_parse(cs_value src, int line);
 cs_value cs_builtin_zip(const cs_value* pos, size_t npos, int line);
 
 /* Attribute deletion (SPEC §5.11.5 delattr): removes a dynamic instance

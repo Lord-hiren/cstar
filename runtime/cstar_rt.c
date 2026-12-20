@@ -1818,62 +1818,68 @@ static void cs_fmt_float(double v, char* buf, size_t cap) {
 /* Strict UTF-8 validation for decode(): rejects truncated sequences,
  * overlong encodings, surrogates (U+D800..U+DFFF) and values above
  * U+10FFFF. Interior NUL bytes are legal. */
-static bool cs_utf8_valid(const char* p, size_t len) {
+/* Byte offset of the first byte that does not start a valid sequence, or
+ * len when all of [0, len) is valid (json_parse names the offset). */
+static size_t cs_utf8_invalid_at(const char* p, size_t len) {
   size_t i = 0;
   while (i < len) {
     unsigned char c = (unsigned char)p[i];
     if (c < 0x80u) {
       i += 1;
     } else if (c >= 0xc2u && c <= 0xdfu) {
-      if (i + 1 >= len || ((unsigned char)p[i + 1] & 0xc0u) != 0x80u) return false;
+      if (i + 1 >= len || ((unsigned char)p[i + 1] & 0xc0u) != 0x80u) return i;
       i += 2;
     } else if (c == 0xe0u) {
-      if (i + 2 >= len) return false;
+      if (i + 2 >= len) return i;
       if ((unsigned char)p[i + 1] < 0xa0u || (unsigned char)p[i + 1] > 0xbfu ||
           ((unsigned char)p[i + 2] & 0xc0u) != 0x80u)
-        return false;
+        return i;
       i += 3;
     } else if (c >= 0xe1u && c <= 0xecu) {
       if (i + 2 >= len || ((unsigned char)p[i + 1] & 0xc0u) != 0x80u ||
           ((unsigned char)p[i + 2] & 0xc0u) != 0x80u)
-        return false;
+        return i;
       i += 3;
     } else if (c == 0xedu) { /* excludes UTF-16 surrogates */
       if (i + 2 >= len || (unsigned char)p[i + 1] < 0x80u ||
           (unsigned char)p[i + 1] > 0x9fu ||
           ((unsigned char)p[i + 2] & 0xc0u) != 0x80u)
-        return false;
+        return i;
       i += 3;
     } else if (c >= 0xeeu && c <= 0xefu) {
       if (i + 2 >= len || ((unsigned char)p[i + 1] & 0xc0u) != 0x80u ||
           ((unsigned char)p[i + 2] & 0xc0u) != 0x80u)
-        return false;
+        return i;
       i += 3;
     } else if (c == 0xf0u) {
       if (i + 3 >= len || (unsigned char)p[i + 1] < 0x90u ||
           (unsigned char)p[i + 1] > 0xbfu ||
           ((unsigned char)p[i + 2] & 0xc0u) != 0x80u ||
           ((unsigned char)p[i + 3] & 0xc0u) != 0x80u)
-        return false;
+        return i;
       i += 4;
     } else if (c >= 0xf1u && c <= 0xf3u) {
       if (i + 3 >= len || ((unsigned char)p[i + 1] & 0xc0u) != 0x80u ||
           ((unsigned char)p[i + 2] & 0xc0u) != 0x80u ||
           ((unsigned char)p[i + 3] & 0xc0u) != 0x80u)
-        return false;
+        return i;
       i += 4;
     } else if (c == 0xf4u) {
       if (i + 3 >= len || (unsigned char)p[i + 1] > 0x8fu ||
           ((unsigned char)p[i + 1] & 0xc0u) != 0x80u ||
           ((unsigned char)p[i + 2] & 0xc0u) != 0x80u ||
           ((unsigned char)p[i + 3] & 0xc0u) != 0x80u)
-        return false;
+        return i;
       i += 4;
     } else {
-      return false;
+      return i;
     }
   }
-  return true;
+  return len;
+}
+
+static bool cs_utf8_valid(const char* p, size_t len) {
+  return cs_utf8_invalid_at(p, len) == len;
 }
 
 /* Decodes the code point starting at p+pos. All text sources are
@@ -10054,6 +10060,356 @@ cs_value cs_builtin_json_text(cs_value value, cs_value indent, int line) {
   }
   cs_gc_unprotect(4u);
   return out;
+}
+
+/* ---- SPEC §5.11.11: json_parse ----------------------------------------- *
+ * Results, messages and positions are those of Python 3.12's json.loads
+ * (its C scanner), except the deviations SPEC lists. The parser is
+ * iterative: every open container and every key waiting for its value is
+ * pushed on the GC protect stack, which is both the parse stack and the
+ * root set; a raise drops them with the handler's protect-depth restore,
+ * so a failed parse leaks nothing. Positions are byte offsets while
+ * parsing; only an error converts one to Python's line/column/char. */
+
+static bool cs_jp_ws(unsigned char c) {
+  return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+static size_t cs_jp_skip(const char* p, size_t len, size_t pos) {
+  while (pos < len && cs_jp_ws((unsigned char)p[pos])) pos++;
+  return pos;
+}
+
+/* ValueError `<msg>: line <l> column <c> (char <n>)` for byte offset pos:
+ * n counts code points as len() does (an invalid byte is one). */
+CS_NORETURN static void cs_jp_fail(const char* p, size_t pos, const char* msg,
+                                   int line) {
+  size_t lines = 1, lastnl = (size_t)-1, k, ch, col;
+  for (k = 0; k < pos; k++)
+    if (p[k] == '\n') {
+      lines++;
+      lastnl = k;
+    }
+  ch = cs_utf8_count(p, pos);
+  if (lastnl == (size_t)-1) col = ch + 1u;
+  else col = cs_utf8_count(p + lastnl + 1u, pos - lastnl - 1u) + 1u;
+  cs_runtime_error_as("ValueError", line, "%s: line %zu column %zu (char %zu)",
+                      msg, lines, col, ch);
+}
+
+static int cs_jp_hex4(const char* p, size_t at, uint32_t* out) {
+  uint32_t v = 0;
+  size_t k;
+  for (k = 0; k < 4u; k++) {
+    unsigned char c = (unsigned char)p[at + k];
+    v <<= 4;
+    if (c >= '0' && c <= '9') v |= (uint32_t)(c - '0');
+    else if (c >= 'a' && c <= 'f') v |= (uint32_t)(c - 'a' + 10);
+    else if (c >= 'A' && c <= 'F') v |= (uint32_t)(c - 'A' + 10);
+    else return 0;
+  }
+  *out = v;
+  return 1;
+}
+
+/* The string whose opening quote is at *pos; *pos ends after the closing
+ * quote. sc is the protected scratch block. */
+static cs_value cs_jp_string(const char* p, size_t len, size_t* pos,
+                             cs_jout* sc, int line) {
+  size_t q = *pos, i = q + 1u, run;
+  char* t;
+  sc->len = 0;
+  for (;;) {
+    unsigned char c;
+    run = i;
+    while (i < len) { /* plain run: copied as is */
+      c = (unsigned char)p[i];
+      if (c == '"' || c == '\\' || c < 0x20u || c >= 0x80u) break;
+      i++;
+    }
+    cs_jout_addn(sc, p + run, i - run, line);
+    if (i >= len) cs_jp_fail(p, q, "Unterminated string starting at", line);
+    c = (unsigned char)p[i];
+    if (c == '"') break;
+    if (c < 0x20u) cs_jp_fail(p, i, "Invalid control character at", line);
+    if (c >= 0x80u) {
+      size_t adv;
+      (void)cs_utf8_step(p, len, i, &adv);
+      if (adv == 1u) cs_jout_addn(sc, "\xef\xbf\xbd", 3u, line); /* U+FFFD */
+      else cs_jout_addn(sc, p + i, adv, line);
+      i += adv;
+      continue;
+    }
+    /* backslash */
+    i++;
+    if (i >= len) cs_jp_fail(p, q, "Unterminated string starting at", line);
+    c = (unsigned char)p[i];
+    if (c != 'u') {
+      char e;
+      switch (c) {
+        case '"': e = '"'; break;
+        case '\\': e = '\\'; break;
+        case '/': e = '/'; break;
+        case 'b': e = '\b'; break;
+        case 'f': e = '\f'; break;
+        case 'n': e = '\n'; break;
+        case 'r': e = '\r'; break;
+        case 't': e = '\t'; break;
+        default: cs_jp_fail(p, i - 1u, "Invalid \\escape", line);
+      }
+      cs_jout_addc(sc, e, line);
+      i++;
+    } else {
+      uint32_t cp, c2;
+      char u8[4];
+      size_t end = i + 5u;
+      if (end >= len || !cs_jp_hex4(p, i + 1u, &cp))
+        cs_jp_fail(p, i, "Invalid \\uXXXX escape", line);
+      if (cp >= 0xd800u && cp <= 0xdbffu && end + 6u < len &&
+          p[end] == '\\' && p[end + 1u] == 'u') {
+        if (!cs_jp_hex4(p, end + 2u, &c2))
+          cs_jp_fail(p, end + 1u, "Invalid \\uXXXX escape", line);
+        if (c2 >= 0xdc00u && c2 <= 0xdfffu) {
+          cp = 0x10000u + ((cp - 0xd800u) << 10) + (c2 - 0xdc00u);
+          end += 6u;
+        }
+      }
+      if (cp >= 0xd800u && cp <= 0xdfffu) cp = 0xfffdu; /* lone surrogate */
+      cs_jout_addn(sc, u8, cs_utf8_put(u8, cp), line);
+      i = end;
+    }
+  }
+  *pos = i + 1u;
+  t = cs_gc_buf_filled(CS_GC_TEXT, sc->len, line);
+  if (sc->len) memcpy(t, sc->p, sc->len);
+  t[sc->len] = '\0';
+  return cs_str(t, sc->len);
+}
+
+/* A number by Python's NUMBER_RE at *pos (p[*pos] is '-' or a digit);
+ * returns 0 with *pos unchanged when none matches. */
+static int cs_jp_number(const char* p, size_t len, size_t* pos, cs_value* out,
+                        int line) {
+  size_t s = *pos, i = s;
+  bool is_float = false;
+  if (p[i] == '-') {
+    i++;
+    if (i >= len) return 0;
+  }
+  if (p[i] >= '1' && p[i] <= '9') {
+    i++;
+    while (i < len && p[i] >= '0' && p[i] <= '9') i++;
+  } else if (p[i] == '0') {
+    i++;
+  } else {
+    return 0;
+  }
+  if (i + 1u < len && p[i] == '.' && p[i + 1u] >= '0' && p[i + 1u] <= '9') {
+    is_float = true;
+    i += 2u;
+    while (i < len && p[i] >= '0' && p[i] <= '9') i++;
+  }
+  if (i < len && (p[i] == 'e' || p[i] == 'E')) {
+    size_t e = i;
+    i++;
+    if (i < len && (p[i] == '-' || p[i] == '+')) i++;
+    while (i < len && p[i] >= '0' && p[i] <= '9') i++;
+    if (p[i - 1u] >= '0' && p[i - 1u] <= '9') is_float = true;
+    else i = e;
+  }
+  if (is_float) {
+    char small[64];
+    char* b = small;
+    size_t n = i - s;
+    if (n >= sizeof small) b = cs_gc_buf_filled(CS_GC_TEXT, n, line);
+    memcpy(b, p + s, n);
+    b[n] = '\0';
+    *out = cs_float(strtod(b, NULL)); /* correctly rounded; overflow → ±inf */
+  } else {
+    uint64_t mag = 0, lim;
+    bool neg = p[s] == '-';
+    size_t k = neg ? s + 1u : s;
+    lim = neg ? (uint64_t)INT64_MAX + 1u : (uint64_t)INT64_MAX;
+    for (; k < i; k++) {
+      uint64_t d = (uint64_t)(p[k] - '0');
+      if (mag > (lim - d) / 10u)
+        cs_runtime_error_as("ValueError", line, "integer out of range: %.*s",
+                            (int)(i - s), p + s);
+      mag = mag * 10u + d;
+    }
+    *out = cs_int(neg ? (int64_t)(0u - mag) : (int64_t)mag);
+  }
+  *pos = i;
+  return 1;
+}
+
+cs_value cs_builtin_json_parse(cs_value src, int line) {
+  cs_value slots[2], v = cs_none();
+  cs_jout sc;
+  const char* p;
+  size_t len, pos, base = cs_gc_nprot, depth = 0;
+  if (src.tag == CS_BYTES) {
+    size_t bad;
+    p = src.as.s.p;
+    len = src.as.s.len;
+    bad = cs_utf8_invalid_at(p, len);
+    if (bad != len)
+      cs_runtime_error_as("ValueError", line,
+                          "invalid UTF-8 in JSON input at byte %zu", bad);
+    if (len >= 3u && memcmp(p, "\xef\xbb\xbf", 3u) == 0) { /* utf-8-sig */
+      p += 3;
+      len -= 3u;
+    }
+  } else if (src.tag == CS_STRING) {
+    p = src.as.s.p;
+    len = src.as.s.len;
+    if (len >= 3u && memcmp(p, "\xef\xbb\xbf", 3u) == 0)
+      cs_jp_fail(p, 0, "Unexpected UTF-8 BOM (decode using utf-8-sig)", line);
+  } else {
+    cs_runtime_error_as("TypeError", line,
+                        "json_parse() expects text or bytes, got %s",
+                        cs_type_name(src));
+  }
+  if (len == 0u) p = ""; /* an empty value may carry a NULL pointer */
+  sc.p = cs_gc_buf_filled(CS_GC_TEXT, 64u, line);
+  sc.len = 0;
+  sc.cap = 64u;
+  slots[0] = src;
+  slots[1] = cs_str(sc.p, 0u);
+  cs_gc_protect(slots, 2u);
+  sc.slot = base + 1u;
+
+  pos = cs_jp_skip(p, len, 0);
+  for (;;) {
+    unsigned char c;
+    /* ---- a value starts at pos ---- */
+    if (pos >= len) cs_jp_fail(p, pos, "Expecting value", line);
+    c = (unsigned char)p[pos];
+    switch (c) {
+      case '{':
+      case '[':
+        if (depth >= CS_JSON_MAX_DEPTH)
+          cs_runtime_error_as("ValueError", line,
+                              "JSON nesting is deeper than %u levels",
+                              CS_JSON_MAX_DEPTH);
+        v = c == '{' ? cs_map_new() : cs_list_new();
+        cs_gc_protect(&v, 1u);
+        depth++;
+        pos = cs_jp_skip(p, len, pos + 1u);
+        if (pos < len && (unsigned char)p[pos] == (c == '{' ? '}' : ']')) {
+          pos++;
+          depth--;
+          cs_gc_unprotect(1u);
+          break; /* an empty container: a finished value */
+        }
+        if (c == '[') continue; /* its first item */
+        goto key;
+      case '"':
+        v = cs_jp_string(p, len, &pos, &sc, line);
+        break;
+      case 'n':
+        if (len - pos >= 4u && memcmp(p + pos, "null", 4u) == 0) {
+          v = cs_none();
+          pos += 4u;
+          break;
+        }
+        cs_jp_fail(p, pos, "Expecting value", line);
+      case 't':
+        if (len - pos >= 4u && memcmp(p + pos, "true", 4u) == 0) {
+          v = cs_bool(true);
+          pos += 4u;
+          break;
+        }
+        cs_jp_fail(p, pos, "Expecting value", line);
+      case 'f':
+        if (len - pos >= 5u && memcmp(p + pos, "false", 5u) == 0) {
+          v = cs_bool(false);
+          pos += 5u;
+          break;
+        }
+        cs_jp_fail(p, pos, "Expecting value", line);
+      case 'N':
+        if (len - pos >= 3u && memcmp(p + pos, "NaN", 3u) == 0) {
+          v = cs_float(NAN);
+          pos += 3u;
+          break;
+        }
+        cs_jp_fail(p, pos, "Expecting value", line);
+      case 'I':
+        if (len - pos >= 8u && memcmp(p + pos, "Infinity", 8u) == 0) {
+          v = cs_float(INFINITY);
+          pos += 8u;
+          break;
+        }
+        cs_jp_fail(p, pos, "Expecting value", line);
+      case '-':
+        if (len - pos >= 9u && memcmp(p + pos, "-Infinity", 9u) == 0) {
+          v = cs_float(-INFINITY);
+          pos += 9u;
+          break;
+        }
+        /* fall through: a negative number */
+      default:
+        if (!((c >= '0' && c <= '9') || c == '-') ||
+            !cs_jp_number(p, len, &pos, &v, line))
+          cs_jp_fail(p, pos, "Expecting value", line);
+        break;
+    }
+
+    /* ---- v is a finished value: attach it, then what follows ---- */
+    for (;;) {
+      cs_value top;
+      if (depth == 0u) goto done;
+      top = cs_gc_prot[cs_gc_nprot - 1u];
+      pos = cs_jp_skip(p, len, pos);
+      if (top.tag == CS_STRING) { /* a key waiting for v */
+        cs_value map = cs_gc_prot[cs_gc_nprot - 2u];
+        cs_map_set(map, top, v, line);
+        cs_gc_unprotect(1u);
+        if (pos < len && p[pos] == '}') {
+          pos++;
+          v = map;
+          depth--;
+          cs_gc_unprotect(1u);
+          continue;
+        }
+        if (pos >= len || p[pos] != ',')
+          cs_jp_fail(p, pos, "Expecting ',' delimiter", line);
+        pos = cs_jp_skip(p, len, pos + 1u);
+        goto key;
+      }
+      cs_list_push(top, v, line);
+      if (pos < len && p[pos] == ']') {
+        pos++;
+        v = top;
+        depth--;
+        cs_gc_unprotect(1u);
+        continue;
+      }
+      if (pos >= len || p[pos] != ',')
+        cs_jp_fail(p, pos, "Expecting ',' delimiter", line);
+      pos = cs_jp_skip(p, len, pos + 1u);
+      break; /* the next item */
+    }
+    continue;
+
+  key: /* pos is where a key of the map on top must start */
+    if (pos >= len || p[pos] != '"')
+      cs_jp_fail(p, pos, "Expecting property name enclosed in double quotes",
+                 line);
+    v = cs_jp_string(p, len, &pos, &sc, line);
+    cs_gc_protect(&v, 1u);
+    pos = cs_jp_skip(p, len, pos);
+    if (pos >= len || p[pos] != ':')
+      cs_jp_fail(p, pos, "Expecting ':' delimiter", line);
+    pos = cs_jp_skip(p, len, pos + 1u);
+  }
+
+done:
+  pos = cs_jp_skip(p, len, pos);
+  if (pos != len) cs_jp_fail(p, pos, "Extra data", line);
+  cs_gc_unprotect(2u);
+  return v;
 }
 
 #ifdef _WIN32
