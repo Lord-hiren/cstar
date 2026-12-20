@@ -1719,7 +1719,8 @@ object, then the argument types, then the values, then the OS.
   negative number, `nan` or `inf`), `recv() size must be positive, got <n>`.
 - OSError `<method>() on a closed socket` / `<method>() on a closed
   listener`; `send() after shutdown()`.
-- OSError `cannot resolve host '<host>'`.
+- OSError `cannot resolve host '<host>'` (a NUL character in `<host>` ends
+  the message there, as in every runtime message).
 - OSError `cannot connect to <addr>: <reason>` — the reason of the last
   address tried; `cannot listen on <addr>: <reason>`; `send() failed:
   <reason>`, `recv() failed: <reason>`, `accept() failed: <reason>`.
