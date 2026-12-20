@@ -14,8 +14,9 @@ builtins; Windows uses its own WinHTTP).
 
 > **Status.** The language core is complete: control flow, collections,
 > text/bytes, functions and closures, classes, exceptions, garbage collection,
-> cross-scope variable access and 83 builtins (43 Python-parity), including `args()` and `env()` for the
-> program's arguments and environment.
+> cross-scope variable access and 84 builtins (43 Python-parity), including `args()` and `env()` for the
+> program's arguments and environment. In development for 0.6: `json_text()`, JSON output byte for byte as
+> Python's `json.dumps`.
 > **New in `0.4.0`:** native Windows support with its own C compiler,
 > and ready-made packages: a Windows setup program and zip (winget id
 > `cstar.cstar`), a Linux `.deb` and `.tar.gz` ([INSTALL.md](INSTALL.md));
@@ -195,7 +196,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 | [Gotchas](docs/guide/gotchas.md) | what surprises Python programmers |
 | [Errors and diagnostics](docs/guide/errors-and-diagnostics.md) | reading messages, exit codes |
 | [CLI reference](docs/guide/cli.md) | `run`, `build`, `check`, the cache |
-| [Builtins guide](docs/guide/builtins.md) | all 83 builtins, methods, files |
+| [Builtins guide](docs/guide/builtins.md) | all 84 builtins, methods, files |
 | [`SPEC.md`](SPEC.md) | the normative specification ([map by topic](docs/reference/spec-map.md)) |
 | [Known issues](docs/reference/known-issues.md) | reproduced bugs with workarounds |
 | [Architecture](docs/internals/architecture.md) | how the compiler and runtime fit together |

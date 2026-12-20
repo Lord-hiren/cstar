@@ -91,8 +91,8 @@ const RESERVED = new Set([
 // 0.4.0 — the shadowable builtins (SPEC §3.5, §5.11.10): documented in
 // BUILTIN_DOCS, never reserved; hover shows the builtin only in call position.
 // 0.5 adds `buffer`, `buffer_from` (SPEC §15.5) and `proc_open` (SPEC §15.6),
-// shadowable the same way.
-const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open']);
+// and 0.6 `json_text` (SPEC §5.11.11), shadowable the same way.
+const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -316,6 +316,10 @@ const BUILTIN_DOCS = {
   'proc_open': {
     sig: 'proc_open(${1:pid})',
     doc: '`proc_open(pid)` (0.5) — open **another process\'s memory** (or this program\'s own): a `process` with `read(address, n)` → `bytes`, `write(address, data)` (a `bytes` or buffer), `close()`, `pid` and `closed`. Every read or write is all-or-nothing. The OS decides who may open whom (Linux: the ptrace access check, Yama\'s `ptrace_scope`; Windows: `OpenProcess`). Errors: `OSError: no process with id <pid>`, `permission denied for process <pid>`, `cannot read <n> bytes at 0x<addr> in process <pid>`, `<method>() on a closed process`. **Shadowable, not reserved** (SPEC §3.5, §15.6).',
+  },
+  'json_text': {
+    sig: 'json_text(${1:value})',
+    doc: '`json_text(value[, indent])` (0.6) — **JSON text** for `None`, bools, `int`, `float`, `text`, `list`, `tuple` (an array) and `map` (an object, insertion order), byte for byte as Python\'s `json.dumps`: `", "` and `": "` on one line; with `indent` (spaces as an `int`, or a `text` per level) one item per line. Non-ASCII is escaped (`\\u00e9`); floats as Python\'s repr; `nan`/`inf` → `NaN`/`Infinity`. Map keys may be text, int, float, bool or None (written as strings). Errors: `TypeError: Object of type <t> is not JSON serializable`, `keys must be str, int, float, bool or None, not <t>`, `json_text() indent must be int, text or None, not <t>`; `ValueError: Circular reference detected`, `JSON nesting is deeper than 10000 levels`. No named arguments: `json_text(v, 2)`. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -1601,8 +1605,9 @@ function provideHover(document, position) {
   if (!word) return undefined;
   const lineText = document.lineAt(position.line).text;
 
-  // Builtins (all eighty-three: legacy + parity + stubs + the rejected trio +
-  // the shadowable args/env/buffer/buffer_from/proc_open) — signature
+  // Builtins (all eighty-four so far: legacy + parity + stubs + the rejected
+  // trio + the shadowable args/env/buffer/buffer_from/proc_open/json_text;
+  // json_parse joins them in plan 15-02) — signature
   // (placeholders stripped) + the full contract doc. A shadowable builtin is
   // shown only in call position: `*args` or `env = …` is the user's own
   // binding (SPEC §3.5).

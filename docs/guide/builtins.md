@@ -1,8 +1,8 @@
 # Builtins guide
 
-cstar has **eighty-three** builtins. Seventy-eight of the names are reserved; the
-other five, `args`, `env`, `buffer`, `buffer_from` and `proc_open`, give way to
-your own names (below). This page is a
+cstar has **eighty-four** builtins. Seventy-eight of the names are reserved; the
+other six, `args`, `env`, `buffer`, `buffer_from`, `proc_open` and `json_text`,
+give way to your own names (below). This page is a
 working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
 from Python. The normative text is SPEC §5.11 (per-builtin error wording is
@@ -137,6 +137,53 @@ a process may be opened is the OS's decision; the refusals are
 `no process with id <pid>`. Shadowable, like `buffer`. The
 [native interop guide](native-interop.md#other-processes) has an example and
 the differences between Linux and Windows, and SPEC §15.6 the full rules.
+
+### JSON: `json_text` (0.6)
+
+`json_text(value[, indent])` turns `None`, bools, numbers, text, lists, tuples
+and maps into JSON text, byte for byte as Python's `json.dumps` writes it.
+Without `indent` the result is one line; with `indent` (a number of spaces, or a
+text used for each level) each item goes on its own line. A tuple becomes an
+array, and a map keeps its insertion order. There are no named arguments, so
+write `json_text(v, 2)`, not `indent=2`:
+
+```python
+user = {"name": "Ada", "langs": ["cstar", "C"], "admin": False, "id": 7}
+print(json_text(user))
+print(json_text([1, (2, 3)], 2))
+print(json_text("café ☕"))
+```
+
+```text
+{"name": "Ada", "langs": ["cstar", "C"], "admin": false, "id": 7}
+[
+  1,
+  [
+    2,
+    3
+  ]
+]
+"caf\u00e9 \u2615"
+```
+
+Things to know:
+
+- Non-ASCII characters are written as `\uXXXX` escapes, as Python does by
+  default, so the output is plain ASCII.
+- Floats are written as Python's `repr`, which can differ from `print`: 1e15
+  prints as `1e+15` but is written to JSON as `1000000000000000.0`. `nan`, `inf`
+  and `-inf` become `NaN`, `Infinity` and `-Infinity`.
+- Map keys may be text, `int`, `float`, `bool` or `None`; the others are written
+  as strings (`{1: "a"}` → `{"1": "a"}`).
+- Anything else raises `TypeError: Object of type <t> is not JSON serializable`
+  (bytes, sets, class instances, …); a list or map that contains itself raises
+  `ValueError: Circular reference detected`.
+- `json_text` is shadowable, like `args`: a function or variable of your own
+  named `json_text` wins.
+
+Reading JSON (`json_parse`) is specified in SPEC §5.11.11 and comes in the next
+release of 0.6 development. The full rules, including every error text, are in
+SPEC §5.11.11.
 
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 

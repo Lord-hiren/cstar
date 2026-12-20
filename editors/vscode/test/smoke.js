@@ -2602,6 +2602,33 @@ section('0.5: buffer (shadowable builtins and methods, SPEC §15.5)');
 }
 
 // ===========================================================================
+section('0.6: json_text (JSON output, SPEC §5.11.11)');
+{
+  const tok = tokenize('s = json_text(v, 2)').find((k) => k.t === 'json_text');
+  check('grammar: json_text(...) scoped as builtin', !!tok
+    && hasScope(tok, 'support.function.cstar'));
+  check('grammar: bare json_text not builtin', !ruleMatches('builtin', 'json_text'));
+  const it = findItem(completions('x = 1', 5), 'json_text');
+  check('completion: json_text offered as builtin Function', !!it
+    && it.kind === fakeVscode.CompletionItemKind.Function);
+  check('completion: json_text marked shadowable, not reserved', !!it
+    && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+  check('completion: json_text doc cites SPEC §5.11.11 and its errors', !!it
+    && /§5\.11\.11/.test(docText(it)) && /not JSON serializable/.test(docText(it))
+    && /Circular reference detected/.test(docText(it)));
+  check('extension source keeps json_text out of RESERVED',
+    !/RESERVED = new Set\(\[[^\]]*'json_text'/.test(extSrc));
+  const src = 'f(json_text):\n    return json_text\n';
+  check('completion: user binding json_text offered as a variable',
+    !!completions(src, src.length).find((i) =>
+      labelOf(i) === 'json_text' && i.kind === fakeVscode.CompletionItemKind.Variable));
+  const t = hoverText(hover('s = json_text(v)\n', 5));
+  check('hover json_text(...): builtin contract', /json\.dumps/.test(t) && /§5\.11\.11/.test(t));
+  check('hover json_text parameter: not the builtin',
+    !/§5\.11\.11/.test(hoverText(hover('f(json_text):\n', 3))));
+}
+
+// ===========================================================================
 section('0.5: proc_open (another process\'s memory, SPEC §15.6)');
 {
   const tok = tokenize('p = proc_open(pid)').find((k) => k.t === 'proc_open');

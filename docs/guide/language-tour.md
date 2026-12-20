@@ -947,10 +947,10 @@ Rules worth knowing (SPEC §6.10):
 
 ## 14. Builtins
 
-cstar has eighty-three builtins. All of them are **call-only**: they can be called but
+cstar has eighty-four builtins. All of them are **call-only**: they can be called but
 never read as values. Seventy-eight of the names are reserved, so they can't be
-assigned, redeclared, or used as parameter or loop names. The other five, `args`,
-`env`, `buffer`, `buffer_from` and `proc_open`, are shadowable: a name of your own with one
+assigned, redeclared, or used as parameter or loop names. The other six, `args`,
+`env`, `buffer`, `buffer_from`, `proc_open` and `json_text`, are shadowable: a name of your own with one
 of those names (such as the usual `*args` parameter) wins in its scope. Arity and named arguments are checked at
 compile time.
 
@@ -961,6 +961,7 @@ compile time.
 | Network (since 0.3.0) | `http_get http_post url_encode` |
 | SIMD vectors (since 0.3.0) | `fvec ivec fvec_fill ivec_fill dot` |
 | Native memory (since 0.5) | the shadowable `buffer buffer_from proc_open` |
+| JSON (0.6 development) | the shadowable `json_text` |
 | Python-parity (43) | `abs all any ascii bin bytes callable chr delattr dict dir divmod enumerate filter format getattr globals hasattr hash hex id isinstance iter list locals map max min next oct open ord pow repr reversed round setattr slice sorted sum tuple vars zip` |
 | Always-failing stubs (9) | `super property classmethod staticmethod issubclass breakpoint help memoryview object` |
 | Rejected at compile time (3) | `eval exec compile` |
