@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
 Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — In progress
-Plan: 16-01 complete (1 of 2)
-Status: Ready to plan 16-02
-Last activity: 2026-12-20 — 16-01 unified (.paul/phases/16-tcp-sockets/16-01-SUMMARY.md): all 5 ACs pass (AC-5 build half; Windows runs in 16-02)
+Plan: 16-02 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-20 — Created .paul/phases/16-tcp-sockets/16-02-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -34,7 +34,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — 16-01 done, ready to plan 16-02]
+  ✓        ○        ○     [Plan 16-02 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -167,9 +167,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: 16-01 unified
-Next action: /paul:plan 16-02 (Windows parity: run Winsock through the Windows harness, tcp_python on Windows, push for CI)
-Resume file: .paul/phases/16-tcp-sockets/16-01-SUMMARY.md
+Stopped at: Plan 16-02 created
+Next action: Review and approve plan, then run /paul:apply .paul/phases/16-tcp-sockets/16-02-PLAN.md
+Resume file: .paul/phases/16-tcp-sockets/16-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
