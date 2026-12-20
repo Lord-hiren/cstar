@@ -19,7 +19,8 @@
 # gone, a cache-less run that leaves %TEMP% empty, `build` + the .exe run
 # directly, an uncaught error's exit code, a %TEMP% path with non-ASCII
 # characters, the HTTP builtins (WinHTTP) against the local echo server of
-# run_tests.sh's http_local check, args()/env() with non-ASCII arguments and
+# run_tests.sh's http_local check, TCP (Winsock) against Python's socket
+# module (tcp_winsock, run_tests.sh's tcp_python), args()/env() with non-ASCII arguments and
 # variables (the argenv check), the missing-compiler message, and extern on
 # Windows (tests/winext/: extern_dll_search — the program's folder and
 # System32 only, never the current folder or PATH; extern_retry_win;
@@ -35,7 +36,7 @@
 # variables inside Windows in both places (tests/argenv/run_windows.ps1),
 # because WSLENV drops empty values.
 #
-# A check that cannot run here (the HTTP check without Python) is reported as
+# A check that cannot run here (the HTTP or TCP check without Python) is reported as
 # SKIP. Under CI (CI=true) a skip fails the run, so CI never passes by skipping.
 #
 # Usage: bash tests/run_tests_windows.sh [-j N]   (default 4 parallel cases)
@@ -117,7 +118,9 @@ made_tmp=""
 if [ ! -d "$tmp_dir" ]; then
   mkdir -p "$tmp_dir" && made_tmp=1
 fi
+tcp_pid=""
 cleanup() {
+  [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null
   [ -d "$sdk/toolchain.hidden" ] && mv "$sdk/toolchain.hidden" "$sdk/toolchain"
   [ -n "$made_tmp" ] && rm -rf "$tmp_dir"
 }
@@ -358,6 +361,71 @@ else
   kill "$http_pid" 2>/dev/null
   wait "$http_pid" 2>/dev/null
   e2e http_local_winhttp "$d"
+fi
+
+# TCP (Winsock, SPEC §5.11.12): the tcp_python check of run_tests.sh through
+# cstar.exe — 4 MiB each way on 127.0.0.1 between a Windows cstar program and
+# Python's socket module (tests/tcp/peer.py): the cstar client against a
+# Python echo server, then a Python client against the cstar echo server
+# (tests/tcp/server.cst writes its port to a file, given in Windows form).
+# Every side gives up after 20 seconds, so nothing here can hang.
+d=""
+if [ -z "$py" ]; then
+  e2e_skipped tcp_winsock "no Python on this machine"
+else
+  "$py" -u tests/tcp/peer.py server >"$w/tcp.py.out" 2>"$w/tcp.py.err" &
+  tcp_pid=$!
+  tcp_port=""
+  for _ in $(seq 1 100); do
+    tcp_port="$(sed -n 's/^PORT //p' "$w/tcp.py.out" 2>/dev/null | tr -d '\r')"
+    [ -n "$tcp_port" ] && break
+    kill -0 "$tcp_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$tcp_port" ]; then
+    win_cstar "$run_root/cache" "$run_root/tmp" run tests/tcp/client.cst "$tcp_port" \
+      >"$w/tcp.c.out" 2>"$w/tcp.c.err"
+    rc=$?
+    wait "$tcp_pid" 2>/dev/null
+    [ "$rc" -eq 0 ] || d+="  cstar client: exit $rc"$'\n'
+    [ "$(cat "$w/tcp.c.out")" = "cstar client 4194304 True" ] ||
+      d+="  cstar client printed: $(head -n 3 "$w/tcp.c.out")"$'\n'
+    [ -s "$w/tcp.c.err" ] && d+="  cstar client stderr: $(head -n 3 "$w/tcp.c.err")"$'\n'
+    tr -d '\r' <"$w/tcp.py.out" | grep -qx 'python server 4194304' ||
+      d+="  python server: $(tail -n 3 "$w/tcp.py.out" "$w/tcp.py.err")"$'\n'
+  else
+    kill "$tcp_pid" 2>/dev/null
+    wait "$tcp_pid" 2>/dev/null
+    d+="  the Python server did not start: $(head -n 3 "$w/tcp.py.err")"$'\n'
+  fi
+  rm -f "$w/tcp.port"
+  win_cstar "$run_root/cache" "$run_root/tmp" run tests/tcp/server.cst "$(winpath "$w/tcp.port")" \
+    >"$w/tcp.s.out" 2>"$w/tcp.s.err" &
+  tcp_pid=$!
+  tcp_port=""
+  for _ in $(seq 1 600); do  # the first run of server.cst compiles it
+    tcp_port="$(head -n 1 "$w/tcp.port" 2>/dev/null | tr -d '\r')"
+    [ -n "$tcp_port" ] && break
+    kill -0 "$tcp_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$tcp_port" ]; then
+    py_out="$("$py" tests/tcp/peer.py client "$tcp_port" 2>&1 | tr -d '\r')"
+    [ "$py_out" = "python client 4194304 True" ] ||
+      d+="  python client printed: $(printf '%s\n' "$py_out" | tail -n 3)"$'\n'
+    wait "$tcp_pid"
+    rc=$?
+    [ "$rc" -eq 0 ] || d+="  cstar server: exit $rc"$'\n'
+    [ "$(cat "$w/tcp.s.out")" = "cstar server 4194304" ] ||
+      d+="  cstar server printed: $(head -n 3 "$w/tcp.s.out")"$'\n'
+    [ -s "$w/tcp.s.err" ] && d+="  cstar server stderr: $(head -n 3 "$w/tcp.s.err")"$'\n'
+  else
+    kill "$tcp_pid" 2>/dev/null
+    wait "$tcp_pid" 2>/dev/null
+    d+="  the cstar server did not start: $(head -n 3 "$w/tcp.s.err")"$'\n'
+  fi
+  tcp_pid=""
+  e2e tcp_winsock "$d"
 fi
 
 # args()/env() (SPEC §5.11.10, §10): the argenv check of run_tests.sh through

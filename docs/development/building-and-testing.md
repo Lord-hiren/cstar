@@ -214,6 +214,11 @@ runs end-to-end checks of the Windows run path:
 - the HTTP builtins, through WinHTTP, against the `http_local` check's echo
   server (running in WSL, reachable from Windows at `127.0.0.1`). The output
   must equal the same `tests/http/expected.out` as on Linux.
+- `tcp_winsock`: the `tcp_python` check through `cstar.exe` (SPEC §5.11.12).
+  4 MiB go each way on `127.0.0.1` between a Windows cstar program and Python's
+  socket module (`tests/tcp/peer.py`): `tests/tcp/client.cst` against a
+  Python echo server, then a Python client against `tests/tcp/server.cst`.
+  Every side gives up after 20 seconds. Without Python the check is skipped.
 - `args()` and `env()`, through `cstar.exe run` and a built `.exe` (the
   `argenv_utf8` check). The output must equal `tests/argenv/expected.out`, as
   on Linux. `tests/argenv/run_windows.ps1` sets the variables inside Windows,
