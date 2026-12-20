@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — Planning
-Plan: 16-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-20 — Created .paul/phases/16-tcp-sockets/16-01-PLAN.md (SPEC §5.11.12 + Linux TCP sockets, Winsock cross-compiled; 87 builtins)
+Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — Applying
+Plan: 16-01 applied, awaiting UNIFY
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-20 — 16-01 applied (d241bba, 291fd49, c8cf5d5, 2e9acda): SPEC §5.11.12, tcp_connect/tcp_listen on Linux (Winsock cross-compiled, 0 warnings), 7 cases + tcp_python; CI=true make test 509/0, smoke 1688/0, check_docs 67 samples + 374 links, A/B 478 cases 0 diffs
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -34,7 +34,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 16-01 created, awaiting approval]
+  ✓        ✓        ○     [16-01 applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -166,8 +166,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: Plan 16-01 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/16-tcp-sockets/16-01-PLAN.md
+Stopped at: 16-01 applied
+Next action: /paul:unify .paul/phases/16-tcp-sockets/16-01-PLAN.md
 Resume file: .paul/phases/16-tcp-sockets/16-01-PLAN.md
 
 ---

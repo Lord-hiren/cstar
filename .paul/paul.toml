@@ -21,7 +21,7 @@ status = "planning"
 plans_completed = 0
 
 [loop]
-position = "PLAN"
+position = "APPLY"
 plan = "16-01"
 plan_path = "phases/16-tcp-sockets/16-01-PLAN.md"
 
@@ -32,4 +32,4 @@ groom = true
 total_plans = 35
 total_phases = 37
 phases_completed = 15
-last_activity = "2026-12-20T15:05:00Z"
+last_activity = "2026-12-20T16:30:00Z"
