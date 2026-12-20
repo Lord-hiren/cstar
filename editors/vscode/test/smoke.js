@@ -2629,6 +2629,34 @@ section('0.6: json_text (JSON output, SPEC §5.11.11)');
 }
 
 // ===========================================================================
+section('0.6: json_parse (JSON input, SPEC §5.11.11)');
+{
+  const tok = tokenize('v = json_parse(t)').find((k) => k.t === 'json_parse');
+  check('grammar: json_parse(...) scoped as builtin', !!tok
+    && hasScope(tok, 'support.function.cstar'));
+  check('grammar: bare json_parse not builtin', !ruleMatches('builtin', 'json_parse'));
+  const it = findItem(completions('x = 1', 5), 'json_parse');
+  check('completion: json_parse offered as builtin Function', !!it
+    && it.kind === fakeVscode.CompletionItemKind.Function);
+  check('completion: json_parse marked shadowable, not reserved', !!it
+    && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+  check('completion: json_parse doc cites SPEC §5.11.11 and its errors', !!it
+    && /§5\.11\.11/.test(docText(it)) && /json\.loads/.test(docText(it))
+    && /line 3 column 7 \(char 25\)/.test(docText(it))
+    && /integer out of range/.test(docText(it)));
+  check('extension source keeps json_parse out of RESERVED',
+    !/RESERVED = new Set\(\[[^\]]*'json_parse'/.test(extSrc));
+  const src = 'f(json_parse):\n    return json_parse\n';
+  check('completion: user binding json_parse offered as a variable',
+    !!completions(src, src.length).find((i) =>
+      labelOf(i) === 'json_parse' && i.kind === fakeVscode.CompletionItemKind.Variable));
+  const t = hoverText(hover('v = json_parse(t)\n', 5));
+  check('hover json_parse(...): builtin contract', /json\.loads/.test(t) && /§5\.11\.11/.test(t));
+  check('hover json_parse parameter: not the builtin',
+    !/§5\.11\.11/.test(hoverText(hover('f(json_parse):\n', 3))));
+}
+
+// ===========================================================================
 section('0.5: proc_open (another process\'s memory, SPEC §15.6)');
 {
   const tok = tokenize('p = proc_open(pid)').find((k) => k.t === 'proc_open');

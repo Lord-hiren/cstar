@@ -1,9 +1,14 @@
-// imp: a module's json_text() calls stay the builtin when the entry declares its own json_text (SPEC §3.5, §14.3, §5.11.11)
+// imp: a module's json_text() and json_parse() calls stay the builtins when the entry declares its own json_text and json_parse (SPEC §3.5, §14.3, §5.11.11)
 import lib.jsonuse as ju
 
 json_text(v):
     return "entry json_text " + str(v)
 
+json_parse(t):
+    return "entry json_parse " + t
+
 print(ju.dump({"k": [True]}))
 print(ju.pretty([1]))
 print(json_text(5))
+print(ju.load("[1, 2.5, \"x\"]"))
+print(json_parse("[1]"))

@@ -1,7 +1,8 @@
 # Builtins guide
 
-cstar has **eighty-four** builtins. Seventy-eight of the names are reserved; the
-other six, `args`, `env`, `buffer`, `buffer_from`, `proc_open` and `json_text`,
+cstar has **eighty-five** builtins. Seventy-eight of the names are reserved; the
+other seven, `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_text` and
+`json_parse`,
 give way to your own names (below). This page is a
 working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
@@ -138,7 +139,7 @@ a process may be opened is the OS's decision; the refusals are
 [native interop guide](native-interop.md#other-processes) has an example and
 the differences between Linux and Windows, and SPEC §15.6 the full rules.
 
-### JSON: `json_text` (0.6)
+### JSON: `json_text`, `json_parse` (0.6)
 
 `json_text(value[, indent])` turns `None`, bools, numbers, text, lists, tuples
 and maps into JSON text, byte for byte as Python's `json.dumps` writes it.
@@ -178,12 +179,45 @@ Things to know:
 - Anything else raises `TypeError: Object of type <t> is not JSON serializable`
   (bytes, sets, class instances, …); a list or map that contains itself raises
   `ValueError: Circular reference detected`.
-- `json_text` is shadowable, like `args`: a function or variable of your own
-  named `json_text` wins.
 
-Reading JSON (`json_parse`) is specified in SPEC §5.11.11 and comes in the next
-release of 0.6 development. The full rules, including every error text, are in
-SPEC §5.11.11.
+`json_parse(source)` reads JSON from a text or from UTF-8 bytes, as Python's
+`json.loads` does: an object becomes a map (keys in document order), an array a
+list, a string a text, a number with no fraction or exponent an `int` and any other
+number a `float`; `true`, `false` and `null` become `True`, `False` and `None`.
+Bad input raises `ValueError` with Python's message and position:
+
+```python
+data = json_parse("{\"name\": \"Ada\", \"langs\": [\"cstar\", \"C\"], \"id\": 7}")
+print(data["name"], data["langs"][1], data["id"] + 1)
+data["admin"] = True
+print(json_text(data))
+try:
+    json_parse("[1, 2,]")
+except ValueError as e:
+    print(e)
+```
+
+```text
+Ada C 8
+{"name": "Ada", "langs": ["cstar", "C"], "id": 7, "admin": true}
+ValueError: Expecting value: line 1 column 7 (char 6)
+```
+
+Things to know about `json_parse`:
+
+- A key that appears twice keeps its first position and its last value.
+- Integers must fit in 64 bits (`integer out of range: <digits>` otherwise); a
+  number too large for a float becomes `inf`. `NaN`, `Infinity` and `-Infinity`
+  are accepted, as in Python.
+- Bytes must be UTF-8 (a leading UTF-8 BOM is skipped). A text that starts with
+  a BOM raises `Unexpected UTF-8 BOM`, as in Python.
+- A `\uD800`-style escape that is not part of a surrogate pair becomes U+FFFD,
+  since cstar text is UTF-8.
+- Nesting is limited to 10 000 levels, for both builtins.
+- Both are shadowable, like `args`: a function or variable of your own named
+  `json_text` or `json_parse` wins.
+
+The full rules, including every error text, are in SPEC §5.11.11.
 
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 

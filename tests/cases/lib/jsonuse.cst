@@ -1,6 +1,9 @@
-# fixture for bi_json_shadow and imp_json_builtin: a module whose json_text() calls reach the builtin whatever the entry binds.
+# fixture for bi_json_shadow and imp_json_builtin: a module whose json_text() and json_parse() calls reach the builtins whatever the entry binds.
 dump(v):
     return json_text(v)
 
 pretty(v):
     return json_text(v, 1)
+
+load(t):
+    return json_parse(t)

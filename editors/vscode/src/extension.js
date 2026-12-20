@@ -91,8 +91,8 @@ const RESERVED = new Set([
 // 0.4.0 — the shadowable builtins (SPEC §3.5, §5.11.10): documented in
 // BUILTIN_DOCS, never reserved; hover shows the builtin only in call position.
 // 0.5 adds `buffer`, `buffer_from` (SPEC §15.5) and `proc_open` (SPEC §15.6),
-// and 0.6 `json_text` (SPEC §5.11.11), shadowable the same way.
-const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text']);
+// and 0.6 `json_text`, `json_parse` (SPEC §5.11.11), shadowable the same way.
+const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text', 'json_parse']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -320,6 +320,10 @@ const BUILTIN_DOCS = {
   'json_text': {
     sig: 'json_text(${1:value})',
     doc: '`json_text(value[, indent])` (0.6) — **JSON text** for `None`, bools, `int`, `float`, `text`, `list`, `tuple` (an array) and `map` (an object, insertion order), byte for byte as Python\'s `json.dumps`: `", "` and `": "` on one line; with `indent` (spaces as an `int`, or a `text` per level) one item per line. Non-ASCII is escaped (`\\u00e9`); floats as Python\'s repr; `nan`/`inf` → `NaN`/`Infinity`. Map keys may be text, int, float, bool or None (written as strings). Errors: `TypeError: Object of type <t> is not JSON serializable`, `keys must be str, int, float, bool or None, not <t>`, `json_text() indent must be int, text or None, not <t>`; `ValueError: Circular reference detected`, `JSON nesting is deeper than 10000 levels`. No named arguments: `json_text(v, 2)`. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
+  },
+  'json_parse': {
+    sig: 'json_parse(${1:source})',
+    doc: '`json_parse(source)` (0.6) — reads **JSON** from a `text` or UTF-8 `bytes` value, as Python\'s `json.loads`: an object → a new `map` (document order; a repeated key keeps its first position and the last value), an array → a `list`, a string → `text`, a number without fraction or exponent → `int`, any other → `float`, `true`/`false`/`null` → `True`/`False`/`None`; `NaN`/`Infinity` accepted. Bad input raises `ValueError` with Python\'s message and position, e.g. `Expecting \',\' delimiter: line 3 column 7 (char 25)`; also `integer out of range: <digits>` (64-bit ints), `invalid UTF-8 in JSON input at byte <n>`, `JSON nesting is deeper than 10000 levels`; `TypeError: json_parse() expects text or bytes, got <t>`. A lone `\\uD800` escape becomes U+FFFD. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -1605,9 +1609,9 @@ function provideHover(document, position) {
   if (!word) return undefined;
   const lineText = document.lineAt(position.line).text;
 
-  // Builtins (all eighty-four so far: legacy + parity + stubs + the rejected
-  // trio + the shadowable args/env/buffer/buffer_from/proc_open/json_text;
-  // json_parse joins them in plan 15-02) — signature
+  // Builtins (all eighty-five: legacy + parity + stubs + the rejected
+  // trio + the shadowable args/env/buffer/buffer_from/proc_open/json_text/
+  // json_parse) — signature
   // (placeholders stripped) + the full contract doc. A shadowable builtin is
   // shown only in call position: `*args` or `env = …` is the user's own
   // binding (SPEC §3.5).

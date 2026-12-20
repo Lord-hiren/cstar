@@ -1,5 +1,5 @@
-// json_text is shadowable: a parameter, local or nested function of the name wins, and elsewhere the call reaches the builtin, in the entry and in an imported module (a global of the name is covered by bi_buffer_shadow) (SPEC §3.5, §5.11.11)
-from lib.jsonuse import dump
+// json_text and json_parse are shadowable: a parameter, local or nested function of the name wins, and elsewhere the call reaches the builtin, in the entry and in an imported module (a global of the name is covered by bi_buffer_shadow) (SPEC §3.5, §5.11.11)
+from lib.jsonuse import dump, load
 
 param(json_text):
     return json_text + 1
@@ -18,3 +18,15 @@ builtin_here(v):
 
 print(param(41), local(), nested())
 print(builtin_here({"a": [1, None]}), dump((1, "x")))
+
+parse_param(json_parse):
+    return json_parse * 2
+
+parse_local():
+    json_parse = [1]
+    return json_parse
+
+parse_builtin(t):
+    return json_parse(t)
+
+print(parse_param(21), parse_local(), parse_builtin("[1, {\"a\": null}]"), load("{\"x\": 2}"))

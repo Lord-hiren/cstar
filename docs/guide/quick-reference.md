@@ -810,12 +810,13 @@ monotonic seconds, for measuring how long something takes.
 
 ## 16. All builtins
 
-**cstar has 84 builtins; 78 of the names are reserved.** All of them are
+**cstar has 85 builtins; 78 of the names are reserved.** All of them are
 *call-only*: you can call them, but you can't pass them as values. You can't
 assign a reserved name or use it for your own variables, functions or
-parameters. The six exceptions are `args`, `env`, `buffer`, `buffer_from`,
-`proc_open` and `json_text`: a name of yours called `args` (such as a `*args`
-parameter), `env`, `buffer`, `buffer_from`, `proc_open` or `json_text` wins, and
+parameters. The seven exceptions are `args`, `env`, `buffer`, `buffer_from`,
+`proc_open`, `json_text` and `json_parse`: a name of yours called `args` (such as
+a `*args` parameter), `env`, `buffer`, `buffer_from`, `proc_open`, `json_text` or
+`json_parse` wins, and
 the builtin is used only where no such name exists. Argument counts are checked at compile time.
 
 ### Core (12)
@@ -860,12 +861,15 @@ passed to C without a copy. Shadowable, like `args` and `env`. See the
 whom. Shadowable. See the
 [native interop guide](native-interop.md#other-processes).
 
-### JSON (1, since 0.6)
+### JSON (2, since 0.6)
 
 `json_text(value[, indent])` writes `None`, bools, numbers, text, lists, tuples
 and maps as JSON text, exactly as Python's `json.dumps` does
 (`json_text([1, None])` → `[1, null]`; `json_text(v, 2)` indents by two
-spaces). Shadowable. See the [builtins guide](builtins.md#json-json_text-06).
+spaces). `json_parse(source)` reads JSON text or UTF-8 bytes back into maps,
+lists, text, ints, floats, bools and `None`, as Python's `json.loads` does, with
+its error messages and positions. Both shadowable. See the
+[builtins guide](builtins.md#json-json_text-json_parse-06).
 
 ### Python-style builtins (43)
 
