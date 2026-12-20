@@ -1,8 +1,8 @@
 # Builtins guide
 
-cstar has **eighty-five** builtins. Seventy-eight of the names are reserved; the
-other seven, `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_text` and
-`json_parse`,
+cstar has **eighty-seven** builtins. Seventy-eight of the names are reserved; the
+other nine, `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_text`,
+`json_parse`, `tcp_connect` and `tcp_listen`,
 give way to your own names (below). This page is a
 working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
@@ -219,6 +219,75 @@ Things to know about `json_parse`:
 
 The full rules, including every error text, are in SPEC §5.11.11.
 
+### TCP: `tcp_connect`, `tcp_listen` (0.6)
+
+`tcp_connect(host, port[, timeout])` opens a TCP connection and returns a
+`socket`; `tcp_listen(host, port[, backlog])` returns a `listener` whose
+`accept()` waits for the next incoming connection and returns its socket. Port
+`0` lets the OS pick a free port, which `l.port` gives back. Every call
+blocks until it is done, like Python's `socket` module:
+
+```python
+srv = tcp_listen("127.0.0.1", 0)
+c = tcp_connect("127.0.0.1", srv.port)
+s = srv.accept()
+c.send("hello")
+print(s.recv(100))
+s.send(b"bye")
+c.shutdown()
+print(s.recv(100))
+print(c.recv(100), c.peer_port == srv.port)
+c.close()
+s.close()
+srv.close()
+try:
+    tcp_connect("127.0.0.1", srv.port)
+except OSError as e:
+    print(str(e).replace(str(srv.port), "<port>"))
+```
+
+```text
+b"hello"
+b""
+b"bye" True
+OSError: cannot connect to 127.0.0.1:<port>: connection refused
+```
+
+| Socket | Does |
+|---|---|
+| `s.send(data)` | sends every byte of a text (as UTF-8), `bytes` or buffer |
+| `s.recv(n)` | 1 to `n` bytes as soon as any arrive; `b""` when the other side has closed |
+| `s.shutdown()` | stops sending (the other side then reads `b""`); receiving still works |
+| `s.set_timeout(t)` | seconds for each later `send`/`recv`, or `None` to wait forever |
+| `s.close()` | closes the connection (twice is fine) |
+| `closed`, `timeout`, `local_host`, `local_port`, `peer_host`, `peer_port` | read-only attributes |
+
+A listener has `accept()`, `set_timeout(t)` (it bounds `accept`), `close()`,
+and `closed`, `timeout`, `host` and `port`.
+
+Things to know:
+
+- `host` is a name (`"localhost"`, `"example.com"`) or an IPv4 or IPv6 address
+  (`"::1"`, no brackets). `tcp_connect` tries every address the name resolves
+  to in turn. For `tcp_listen`, `""` means every IPv4 address and `"::"` every
+  IPv6 address.
+- `recv(n)` may return fewer than `n` bytes, so read in a loop until you have
+  what you need, or until `b""`.
+- `tcp_connect`'s `timeout` bounds the connection and then each call on the
+  socket; a socket from `accept()` starts with no timeout.
+- Every failure is an `OSError` whose text is the same on Linux and Windows:
+  `cannot resolve host '<h>'`, `cannot connect to <host>:<port>: connection
+  refused`, `cannot listen on <host>:<port>: address already in use`,
+  `recv() timed out`, `send() failed: connection reset by peer`,
+  `send() on a closed socket`. Python raises subclasses such as
+  `ConnectionRefusedError` instead; cstar matches exception classes exactly, so
+  catch `OSError`.
+- Close what you no longer need. The collector closes an unreachable socket,
+  but only when it runs.
+- No UDP and no TLS yet. Both names are shadowable.
+
+The full rules are in SPEC §5.11.12.
+
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 
 First-class fixed-length vector types with guaranteed SIMD lanes
@@ -407,6 +476,8 @@ are the complete sets (SPEC §5.10):
 | `bytes` | `decode()` |
 | `buffer` | `read(offset, n)`, `write(offset, data)`, `read_T(offset)`, `write_T(offset, v)` for `T` in `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64`, the same with `_be` for the multi-byte types, `ptr()` (SPEC §15.5) |
 | `file` | the table above |
+| `socket` | `send(data)`, `recv(n)`, `shutdown()`, `set_timeout(t)`, `close()` (SPEC §5.11.12) |
+| `listener` | `accept()`, `set_timeout(t)`, `close()` (SPEC §5.11.12) |
 
 `keys()`, `values()` and `items()` return fresh **lists** (snapshots, not
 views).
@@ -418,7 +489,7 @@ Twelve classes exist at program start and are readable as values:
 `Exception`, `RuntimeError`, `TypeError`, `ValueError`, `NameError`,
 `ZeroDivisionError`, `IndexError`, `KeyError`, `AttributeError`, and — added
 with the Python-parity builtins — `StopIteration` (`next()` exhausted),
-`FileNotFoundError` and `OSError` (file failures). Calling one builds an
+`FileNotFoundError` and `OSError` (file, process and network failures). Calling one builds an
 instance: `RuntimeError("why")`. Instances have `.type` and `.message`. See
 the [tour](language-tour.md#13-exceptions).
 

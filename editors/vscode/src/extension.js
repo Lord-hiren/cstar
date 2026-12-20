@@ -91,8 +91,9 @@ const RESERVED = new Set([
 // 0.4.0 — the shadowable builtins (SPEC §3.5, §5.11.10): documented in
 // BUILTIN_DOCS, never reserved; hover shows the builtin only in call position.
 // 0.5 adds `buffer`, `buffer_from` (SPEC §15.5) and `proc_open` (SPEC §15.6),
-// and 0.6 `json_text`, `json_parse` (SPEC §5.11.11), shadowable the same way.
-const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text', 'json_parse']);
+// and 0.6 `json_text`, `json_parse` (SPEC §5.11.11) and `tcp_connect`,
+// `tcp_listen` (SPEC §5.11.12), shadowable the same way.
+const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text', 'json_parse', 'tcp_connect', 'tcp_listen']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -324,6 +325,14 @@ const BUILTIN_DOCS = {
   'json_parse': {
     sig: 'json_parse(${1:source})',
     doc: '`json_parse(source)` (0.6) — reads **JSON** from a `text` or UTF-8 `bytes` value, as Python\'s `json.loads`: an object → a new `map` (document order; a repeated key keeps its first position and the last value), an array → a `list`, a string → `text`, a number without fraction or exponent → `int`, any other → `float`, `true`/`false`/`null` → `True`/`False`/`None`; `NaN`/`Infinity` accepted. Bad input raises `ValueError` with Python\'s message and position, e.g. `Expecting \',\' delimiter: line 3 column 7 (char 25)`; also `integer out of range: <digits>` (64-bit ints), `invalid UTF-8 in JSON input at byte <n>`, `JSON nesting is deeper than 10000 levels`; `TypeError: json_parse() expects text or bytes, got <t>`. A lone `\\uD800` escape becomes U+FFFD. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
+  },
+  'tcp_connect': {
+    sig: 'tcp_connect(${1:host}, ${2:port})',
+    doc: '`tcp_connect(host, port[, timeout])` (0.6) — open a **TCP connection**: a `socket` with `send(data)` (text as UTF-8, `bytes` or buffer; sends everything), `recv(n)` (1 to `n` bytes, `b""` when the other side has closed), `shutdown()`, `set_timeout(t)`, `close()`, and `closed`, `timeout`, `local_host`, `local_port`, `peer_host`, `peer_port`. `host` is a name or an IPv4/IPv6 address (every address it resolves to is tried in turn); `port` 1..65535; `timeout` in seconds (`None` = wait forever) bounds the connect and then every call. Calls block. Errors are `OSError` with the same text on every OS: `cannot resolve host \'<h>\'`, `cannot connect to 127.0.0.1:9: connection refused`, `recv() timed out`, `send() failed: connection reset by peer`, `<method>() on a closed socket`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.12).',
+  },
+  'tcp_listen': {
+    sig: 'tcp_listen(${1:host}, ${2:port})',
+    doc: '`tcp_listen(host, port[, backlog])` (0.6) — a **listening TCP socket**: a `listener` with `accept()` → a `socket` for the next connection, `set_timeout(t)` (bounds `accept`), `close()`, and `closed`, `timeout`, `host`, `port`. `host` `""` = every IPv4 address, `"::"` every IPv6 address (IPv6 only); port `0` lets the OS pick a free port, read back from `l.port`; `backlog` (default 128) is the queue of connections not yet accepted. Errors are `OSError`: `cannot listen on 127.0.0.1:8080: address already in use`, `accept() timed out`, `<method>() on a closed listener`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.12).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -679,8 +688,30 @@ const METHOD_DOCS = {
       '`process.write(address, data)` — write a `bytes` or buffer at `address` in the process, all or nothing (`OSError: cannot write <n> bytes at 0x<addr> in process <pid>`; on Linux a read-only page is never written); returns None.',
   },
   'close': {
-    types: 'process',
-    doc: '`process.close()` — release the process handle; calling it again does nothing. A read or write afterwards → `OSError: <method>() on a closed process`. The collector closes the handle of a process that is no longer reachable.',
+    types: 'process, socket, listener',
+    doc: '`process.close()` — release the process handle; calling it again does nothing. A read or write afterwards → `OSError: <method>() on a closed process`. The collector closes the handle of a process that is no longer reachable.\n\n' +
+      '`socket.close()` / `listener.close()` — close the connection or stop listening; calling it again does nothing. Any other method afterwards → `OSError: <method>() on a closed socket` (or `listener`). The collector closes an unreachable one, but only when it runs.',
+  },
+  // socket and listener (0.6, SPEC §5.11.12)
+  'send': {
+    types: 'socket',
+    doc: '`socket.send(data)` — send every byte of `data` (a `text` as UTF-8, `bytes` or buffer), waiting while the OS buffers are full; returns None. Errors: `OSError: send() timed out` (the socket\'s timeout), `send() failed: connection reset by peer`, `send() after shutdown()`.',
+  },
+  'recv': {
+    types: 'socket',
+    doc: '`socket.recv(n)` — a new `bytes` of 1 to `n` bytes as soon as any arrive, or `b""` when the other side has closed or shut down its sending side. `n` ≥ 1 (`ValueError: recv() size must be positive, got <n>`). Errors: `OSError: recv() timed out`, `recv() failed: connection reset by peer`.',
+  },
+  'shutdown': {
+    types: 'socket',
+    doc: '`socket.shutdown()` — stop sending: the other side\'s `recv` then returns `b""`; receiving still works. Calling it again does nothing.',
+  },
+  'set_timeout': {
+    types: 'socket, listener',
+    doc: '`set_timeout(t)` — `None` (wait forever) or a number of seconds > 0 bounding each following `send`/`recv` (socket) or `accept` (listener); a call that runs out raises `OSError: <method>() timed out`. Read it back from `.timeout`.',
+  },
+  'accept': {
+    types: 'listener',
+    doc: '`listener.accept()` — wait for the next incoming connection and return its `socket` (which starts with no timeout). `OSError: accept() timed out` when the listener\'s timeout passes.',
   },
   'ptr': {
     types: 'buffer',
@@ -1609,9 +1640,9 @@ function provideHover(document, position) {
   if (!word) return undefined;
   const lineText = document.lineAt(position.line).text;
 
-  // Builtins (all eighty-five: legacy + parity + stubs + the rejected
+  // Builtins (all eighty-seven: legacy + parity + stubs + the rejected
   // trio + the shadowable args/env/buffer/buffer_from/proc_open/json_text/
-  // json_parse) — signature
+  // json_parse/tcp_connect/tcp_listen) — signature
   // (placeholders stripped) + the full contract doc. A shadowable builtin is
   // shown only in call position: `*args` or `env = …` is the user's own
   // binding (SPEC §3.5).

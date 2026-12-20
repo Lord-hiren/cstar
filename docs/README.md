@@ -32,12 +32,12 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 |---|---|
 | [getting-started.md](guide/getting-started.md) | requirements, building, first program, `run`/`build`/`check`, where files go |
 | [language-tour.md](guide/language-tour.md) | the whole language in 16 sections, every example executed |
-| [quick-reference.md](guide/quick-reference.md) | every feature on one page: variables, functions, collections, classes, exceptions, imports, all 85 builtins |
+| [quick-reference.md](guide/quick-reference.md) | every feature on one page: variables, functions, collections, classes, exceptions, imports, all 87 builtins |
 | [modules.md](guide/modules.md) | multi-file programs: `import`/`from`, resolution, selective loading, module initialization, zero runtime cost |
 | [gotchas.md](guide/gotchas.md) | the surprises: `//`, `->` calls, `in`, comma-join, `and`/`or`, builtins as values, exact exception matching … |
 | [errors-and-diagnostics.md](guide/errors-and-diagnostics.md) | compile-time vs runtime errors, common messages and fixes, exception classes, exit codes |
 | [cli.md](guide/cli.md) | commands, exit codes, the run cache, the compile pipeline, environment |
-| [builtins.md](guide/builtins.md) | all eighty-five builtins, the method tables, files, stubs, deviations from Python |
+| [builtins.md](guide/builtins.md) | all eighty-seven builtins, the method tables, files, stubs, deviations from Python |
 | [native-interop.md](guide/native-interop.md) | C functions (`cfunc`, `cinclude`) with typed parameters — in development for 0.5 |
 | [sqli.md](guide/sqli.md) | worked SQL-injection walkthroughs (UNION-based GET, raw-POST templating) against a local lab on 127.0.0.1 |
 

@@ -388,7 +388,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **486 checks = 463 program cases + 23 extra checks**. A full run
+Current size: **509 checks = 485 program cases + 24 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -444,6 +444,7 @@ Twenty extra CLI-level checks follow the cases:
 | `cacheless_cleanup` | a `run` that cannot cache (an unusable cache dir) gives a cached run's output and exit code and leaves `$TMPDIR` empty (known issue #8) |
 | `sha256_builtin` | the built-in SHA-256 (`src/sha256.cpp`) passes the FIPS 180-4 vectors and matches `sha256sum` on random buffers of every length 0–300 and around 64 KiB and 1 MiB |
 | `http_local` | the HTTP builtins against a local echo server (`tests/http/echo_server.py`, needs `python3`). It covers headers, POST bodies, a `None` body, a 404, an unfollowed redirect, a UTF-8 body, a 300 KB body and a closed port. The output must equal `tests/http/expected.out`, the same file the Windows run is held to. Data is piped into stdin, which a `None` body must never send |
+| `tcp_python` | the TCP builtins against Python's `socket` module (`tests/tcp/peer.py`, needs `python3`): 4 MiB each way on 127.0.0.1, the cstar client (`tests/tcp/client.cst`) against a Python echo server, then a Python client against the cstar echo server (`tests/tcp/server.cst`). Each side gives up after 20 seconds |
 | `argenv` | `args()` and `env()` see real arguments and environment variables through both `run` and `build` |
 | `header_cache` | local C headers key the run cache (SPEC §15.3): editing a header reached through a nested `#include "…"`, then the header the program names, recompiles and changes the output each time; an unchanged rerun is served from the cache |
 | `source_path_cache` | the entry path as given keys the run cache (SPEC §14.7): the same failing text run as `t.cst`, then `a/t.cst`, prints its own path each time (the 12-02 driver printed `t.cst` twice), and the reruns are cache hits |

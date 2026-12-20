@@ -1189,6 +1189,8 @@ const EXPECTED_METHODS = [
   'decode',
   // buffer (0.5, SPEC §15.5) and process (0.5, SPEC §15.6)
   'read', 'write', 'ptr', 'close',
+  // socket and listener (0.6, SPEC §5.11.12)
+  'send', 'recv', 'shutdown', 'set_timeout', 'accept',
   ...['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'f32', 'f64'].flatMap((t) =>
     (t.endsWith('8') ? [''] : ['', '_be']).flatMap((be) => ['read_' + t + be, 'write_' + t + be])),
 ];
@@ -2691,6 +2693,49 @@ section('0.5: proc_open (another process\'s memory, SPEC §15.6)');
   const cl = m.find((i) => labelOf(i) === 'close');
   check('method close: a process method, closing twice allowed', !!cl
     && /process/.test(cl.detail) && /again does nothing/.test(docText(cl)));
+}
+
+// ===========================================================================
+section('0.6: tcp_connect, tcp_listen (TCP sockets, SPEC §5.11.12)');
+{
+  for (const name of ['tcp_connect', 'tcp_listen']) {
+    const tok = tokenize('s = ' + name + '(h, p)').find((k) => k.t === name);
+    check('grammar: ' + name + '(...) scoped as builtin', !!tok
+      && hasScope(tok, 'support.function.cstar'));
+    check('grammar: bare ' + name + ' not builtin', !ruleMatches('builtin', name));
+    const it = findItem(completions('x = 1', 5), name);
+    check('completion: ' + name + ' offered as builtin Function', !!it
+      && it.kind === fakeVscode.CompletionItemKind.Function);
+    check('completion: ' + name + ' marked shadowable, not reserved', !!it
+      && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+    check('completion: ' + name + ' doc cites SPEC §5.11.12 and OSError', !!it
+      && /§5\.11\.12/.test(docText(it)) && /OSError/.test(docText(it)));
+    check('extension source keeps ' + name + ' out of RESERVED',
+      !new RegExp("RESERVED = new Set\\(\\[[^\\]]*'" + name + "'").test(extSrc));
+    const src = 'f(' + name + '):\n    return ' + name + '\n';
+    check('completion: user binding ' + name + ' offered as a variable',
+      !!completions(src, src.length).find((i) =>
+        labelOf(i) === name && i.kind === fakeVscode.CompletionItemKind.Variable));
+    check('hover ' + name + ' parameter: not the builtin',
+      !/§5\.11\.12/.test(hoverText(hover('f(' + name + '):\n', 3))));
+  }
+  const it = findItem(completions('x = 1', 5), 'tcp_connect');
+  check('completion: tcp_connect doc names its socket methods and an error text', !!it
+    && /recv\(n\)/.test(docText(it)) && /connection refused/.test(docText(it)));
+  const t = hoverText(hover('l = tcp_listen("", 0)\n', 5));
+  check('hover tcp_listen(...): builtin contract', /accept\(\)/.test(t) && /§5\.11\.12/.test(t));
+  const m = completions('s.', 2);
+  for (const [meth, type] of [['send', 'socket'], ['recv', 'socket'], ['shutdown', 'socket'],
+                              ['accept', 'listener'], ['set_timeout', 'listener']]) {
+    const mi = m.find((i) => labelOf(i) === meth);
+    check('method ' + meth + ': documented for ' + type, !!mi && new RegExp(type).test(mi.detail));
+  }
+  const cl = m.find((i) => labelOf(i) === 'close');
+  check('method close: also a socket and listener method', !!cl
+    && /socket/.test(cl.detail) && /listener/.test(cl.detail) && /closed socket/.test(docText(cl)));
+  const rv = m.find((i) => labelOf(i) === 'recv');
+  check('method recv: end of stream and timeout documented', !!rv
+    && /b""/.test(docText(rv)) && /recv\(\) timed out/.test(docText(rv)));
 }
 
 // ===========================================================================

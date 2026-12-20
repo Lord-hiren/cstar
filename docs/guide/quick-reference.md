@@ -810,13 +810,12 @@ monotonic seconds, for measuring how long something takes.
 
 ## 16. All builtins
 
-**cstar has 85 builtins; 78 of the names are reserved.** All of them are
+**cstar has 87 builtins; 78 of the names are reserved.** All of them are
 *call-only*: you can call them, but you can't pass them as values. You can't
 assign a reserved name or use it for your own variables, functions or
-parameters. The seven exceptions are `args`, `env`, `buffer`, `buffer_from`,
-`proc_open`, `json_text` and `json_parse`: a name of yours called `args` (such as
-a `*args` parameter), `env`, `buffer`, `buffer_from`, `proc_open`, `json_text` or
-`json_parse` wins, and
+parameters. The nine exceptions are `args`, `env`, `buffer`, `buffer_from`,
+`proc_open`, `json_text`, `json_parse`, `tcp_connect` and `tcp_listen`: a name of
+yours called `args` (such as a `*args` parameter) or any of the others wins, and
 the builtin is used only where no such name exists. Argument counts are checked at compile time.
 
 ### Core (12)
@@ -870,6 +869,15 @@ spaces). `json_parse(source)` reads JSON text or UTF-8 bytes back into maps,
 lists, text, ints, floats, bools and `None`, as Python's `json.loads` does, with
 its error messages and positions. Both shadowable. See the
 [builtins guide](builtins.md#json-json_text-json_parse-06).
+
+### TCP (2, since 0.6)
+
+`tcp_connect(host, port[, timeout])` returns a `socket` (`send`, `recv`,
+`shutdown`, `set_timeout`, `close`); `tcp_listen(host, port[, backlog])` returns
+a `listener` whose `accept()` gives a socket per incoming connection (port `0`
+picks a free one, read back from `l.port`). IPv4 and IPv6, host names
+resolved, blocking calls with optional timeouts, every failure an `OSError`.
+Both shadowable. See the [builtins guide](builtins.md#tcp-tcp_connect-tcp_listen-06).
 
 ### Python-style builtins (43)
 
