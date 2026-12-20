@@ -15,24 +15,25 @@ See: .paul/PROJECT.md (updated 2026-12-19 — after Phase 14)
 
 ## Current Position
 
-Milestone: v0.5 Native Interop (started 2026-12-15) — ✅ code-complete 2026-12-19; v0.4 code-complete too; both milestone closes wait on publishing
-Phase: 14 of 14 — 4th of 4 in v0.5 (Memory: `buffer`, process memory) — ✅ Complete (2 of 2 plans)
-Plan: 14-02 complete (unified)
-Status: Phase 14 complete, milestone v0.5 code-complete — ready for the push / publish / milestone close
-Last activity: 2026-12-19 — CI fix round on phase-14-memory (e94ba07, b925240, e743556) after the first CI run of 11–14 on main (a3aa34e) failed: Windows clang diagnostics CRLF → driver relays stderr with LF; proctest.h MAP_ANONYMOUS on glibc < 2.39; gc_cfn_text /proc/self/statm on Windows → lib/memtest.h; editor reg query OEM code page → reg export. Local: make test 486/0, smoke 1630/0, links 372/0, 22.04 container PASS; Windows unverified until pushed
+Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
+Phase: 15 of 19 — 1st of 5 in v0.6 (JSON parse and stringify) — Planning
+Plan: 15-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-20 — Created .paul/phases/15-json/15-01-PLAN.md
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [██████████] 100% (6 of 6 phases; 15 plans done; publish pending)
-- v0.5 Native Interop: [██████████] 100% (4 of 4 phases; Windows CI pending push)
-- Phase 14: [██████████] 100% (14-01 buffer ✓, 14-02 process memory ✓)
+- v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed in linux Build on a compiler warning — log not yet seen)
+- v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
+- v0.6 Built-in Server & JSON: [░░░░░░░░░░] 0%
+- Phase 15: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete — Phase 14 and v0.5 done]
+  ✓        ○        ○     [Plan 15-01 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -41,6 +42,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-20 (15-01 planning, your answers): JSON as two flat shadowable builtins `json_parse(text)` and `json_text(value[, indent])`; output byte-identical to Python json.dumps (tested by a Python differential); v0.6 starts now on phase-15-json from main, v0.4/v0.5 closes later. Phase 15 = 15-01 (SPEC §5.11.11 for both + json_text) and 15-02 (json_parse) | Phase 15 | Builtins 83 → 85 |
 | 2026-12-19 (CI fix round): first CI on main a3aa34e red in windows-test (3 CR cases, gc_cfn_text), linux-install 22.04/debian 12 (MAP_ANONYMOUS), windows-install (extension_finds_cli, red since the Phase 11 push, so the local v0.4.0 tag 2c5a001 has it too). Fixed on phase-14-memory, not pushed, main unchanged | Phase 14 | Push phase-14-memory for a CI run; v0.4.0 tag's windows-install would fail the release job |
 | 2026-12-19 (your request "merge all with main"): local `main` fast-forwarded to phase-14-memory 09e87c4 (43 commits over 22319e2, Phases 11–14, no merge commit); every phase branch is contained; nothing pushed. main was fast-forwarded again after the Phase 14 transition commit | Phase 14 | You push main + the phase branches |
 | 2026-12-19 (14-02 unify): Phase 14 and v0.5 code-complete. proc_open → CS_PROCESS (pid, open flag, Windows HANDLE; Linux holds none: /proc/<pid>/mem open = access check only); writes all-or-nothing by read-first + restore; reads into malloc scratch, GC bytes after success; fixed `is`/`id()` for buffers (bi_buffer_identity); procmem_other/denied/gone in both harnesses (denied as nobody via setpriv when root; SKIP fails under CI=true); 83 builtins. Two sessions applied 14-02 concurrently: no lost or duplicate commits, only the second Task 3's differences kept (09e87c4) | Phase 14 | First Windows CI run covers Phases 11–14 |
@@ -156,10 +158,10 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-12-19
-Stopped at: Phase 14 complete, v0.5 Native Interop code-complete
-Next action: push main + phase branches (first Windows CI run of Phases 11–14; fix failures with regression cases), publish v0.4.0, then /paul:complete-milestone for v0.4 and v0.5; after that /paul:discuss-milestone for v0.6 Built-in Server & JSON
-Resume file: .paul/phases/14-memory/14-02-SUMMARY.md
+Last session: 2026-12-20
+Stopped at: Plan 15-01 created
+Next action: Review and approve plan, then run /paul:apply .paul/phases/15-json/15-01-PLAN.md
+Resume file: .paul/phases/15-json/15-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

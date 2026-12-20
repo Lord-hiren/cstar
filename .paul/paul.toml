@@ -9,19 +9,21 @@ version = "1.4"
 source = "https://chrisai.cv/skool"
 
 [milestone]
-name = "v0.5 Native Interop"
-version = "0.5.0"
-status = "code_complete"
-phases = 4
+name = "v0.6 Built-in Server & JSON"
+version = "0.6.0"
+status = "in_progress"
+phases = 5
 
 [phase]
-number = 14
-name = "Memory: buffer and process memory"
-status = "complete"
-plans_completed = 2
+number = 15
+name = "JSON parse and stringify"
+status = "planning"
+plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "15-01"
+plan_path = "phases/15-json/15-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 33
 total_phases = 37
 phases_completed = 14
-last_activity = "2026-12-19T06:16:00Z"
+last_activity = "2026-12-20T04:51:00Z"

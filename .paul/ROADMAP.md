@@ -25,7 +25,7 @@ unlocks the next:
 | 1 | v0.3 | cstar Foundation | 1–4 | ✅ Complete (2026-11-17; released 0.3.0) |
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
 | 3 | v0.5 | Native Interop | 11–14 | ✅ Code-complete (2026-12-19; all of SPEC §15; Windows CI of Phases 11–14 pending push) |
-| 4 | v0.6 | Built-in Server & JSON | 15–19 | 📋 Planned |
+| 4 | v0.6 | Built-in Server & JSON | 15–19 | 🚧 In progress (started 2026-12-20) |
 | 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
 | 7 | v0.9 | AI Training | 29–32 | 📋 Planned |
@@ -227,7 +227,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 15 | JSON parse and stringify | Unlikely |
+| 15 | 🚧 Planning — JSON parse and stringify: 15-01 SPEC §5.11.11 + `json_text(value[, indent])` byte-identical to Python `json.dumps`; 15-02 `json_parse(text)` with Python's error texts | Unlikely |
 | 16 | Cross-platform TCP sockets | Likely |
 | 17 | Event loop (epoll/IOCP vs libuv) | Likely |
 | 18 | HTTP server API: routes, request/response, static files | Unlikely |
@@ -291,4 +291,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-15 (Phase 10 complete; v0.4 code-complete, publish pending)*
+*Last updated: 2026-12-20 (v0.6 started; Phase 15 planning)*
