@@ -17,13 +17,13 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
 Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — In progress
-Plan: 16-02 applying — Tasks 1–2 done (98b4b25; 756df09 adds tcp_localhost_win for AC-4's timing), waiting at the push checkpoint
+Plan: 16-02 applying — Tasks 1–2 done (98b4b25; 756df09 adds tcp_localhost_win for AC-4's timing; d6508d4 fixes clang 18's AVX10 warning, your "yes, add the fix first"), waiting at the push checkpoint
 Status: APPLY paused at checkpoint:human-action (push for CI)
-Last activity: 2026-12-20 — resumed: tcp_localhost_win added (the Windows harness prints no per-case times, so AC-4's ::1 and localhost times now go into the public end-to-end notice; Linux dry run PASS, a forced wrong outcome FAILs); the v0.4.0 tag's linux Build failure diagnosed from public CI data (probable cause under Deferred Issues). Before: tcp_winsock added; local gates green (509/0, smoke 1688/0, docs 374/67, make windows sdk 0 warnings)
+Last activity: 2026-12-20 — AVX10 warning fixed test-first (clang_avx10_quiet failed, then passed; gates: make 0 warnings, CI=true make test 510/0, make windows sdk 0 warnings, smoke 1688/0, docs 374/67; clang 14 in ubuntu:22.04: make 0 warnings, suite 510/0). Before: tcp_localhost_win added (the Windows harness prints no per-case times, so AC-4's ::1 and localhost times now go into the public end-to-end notice; Linux dry run PASS, a forced wrong outcome FAILs); the v0.4.0 tag's linux Build failure diagnosed from public CI data (probable cause under Deferred Issues). Before: tcp_winsock added; local gates green (509/0, smoke 1688/0, docs 374/67, make windows sdk 0 warnings)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed only in linux Build on a compiler warning; the same commit 96bd795 was green on main run 50580043793 13 min earlier; probable cause: clang 18's AVX10 feature warning on a newer runner CPU, see Deferred Issues; log not yet seen)
+- v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed only in linux Build on a compiler warning; the same commit 96bd795 was green on main run 50580043793 13 min earlier; probable cause: clang 18's AVX10 feature warning on a newer runner CPU, fixed on phase-16-tcp-sockets in d6508d4 — the tag's commit still has it; log not yet seen)
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [██░░░░░░░░] 20% (1 of 5 phases)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
@@ -43,6 +43,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-20 (16-02, your answer "yes, add the fix first"): clang 18's `invalid feature combination` warning (`-march=native` on a CPU reporting AVX10 next to AVX-512, Intel Xeon 6) fixed before the push, outside the plan's scope (d6508d4): both driver clang commands start from `clang_command()` (one flag list `kClangFlags`, which also keys the runtime object; self_identity re-keys after any rebuild anyway) and RT_CFLAGS gets the same `-Wno-unknown-warning-option -Wno-invalid-feature-combination` (SPEC §10 first; §15.3: an unknown warning name in a C body's pragma is no longer reported). Regression check clang_avx10_quiet (25 CLI checks): a clang shim makes any x86-64 host an AVX10 CPU to clang 18; a clang without the warning (14) passes without the build | Phase 16 | The v0.4.0 tag's commit still has the bug: publishing 0.4.0 means re-running its failed job (on another runner) or tagging a fixed release |
 | 2026-12-20 (16-01 unify): 16-01 complete. TCP = CS_SOCKET/CS_LISTENER behind cs_os_net_* (non-blocking handles; every wait = poll (POSIX) / select (Windows) with a deadline; MSG_NOSIGNAL, CLOEXEC/no inheritance, SO_REUSEADDR vs SO_EXCLUSIVEADDRUSE, IPV6_V6ONLY always); ten OS-neutral reason texts + `error <code>`; addresses kept binary in the object; NUL in a host ends the message (SPEC); recv ≤ 1 MiB per call; connect timeout tested by hand only (Windows refuses on a full backlog); ::1 works in Docker ubuntu:22.04; tcp_python = 24th harness check; 87 builtins | Phase 16 | 16-02 runs Winsock (windows-test), adds tcp_python to the Windows harness; watch the ~2 s refused-loopback connect on Windows and ::1 in linux-install |
 | 2026-12-20 (16-01 planning, your answers): TCP as socket objects — `tcp_connect(host, port[, timeout])` → `socket`, `tcp_listen(host, port[, backlog])` → `listener` (85 → 87, shadowable); blocking calls with optional timeouts (Phase 17's loop drives the same objects); TCP IPv4+IPv6 with DNS, no UDP/TLS; 16-01 SPEC §5.11.12 + Linux (Winsock cross-compiled), 16-02 Windows parity + CI. Branch phase-16-tcp-sockets from phase-15-json | Phase 16 | 16-01 executable |
 | 2026-12-20 (15-02 unify): Phase 15 complete. json_parse = Python 3.12 json.loads (values, messages, positions; 0 diffs on 5 seeds × 60 000 generated cases, a planted off-by-one gave 449); the protect stack is the parse stack (rooted, raise-safe); positions are byte offsets until an error; SPEC additions: BOM skipped in bytes input, `<digits>` as written, deviation 6 (invalid UTF-8 in text input); 3.13's trailing-comma message noted and skipped; 85 builtins (seven shadowable) | Phase 15 | Phase 18's server reuses both builtins; Windows CI of Phase 15 on the next push |
@@ -114,7 +115,6 @@ Full decision log: PROJECT.md → Key Decisions.
 
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
-| clang 18 with `-march=native` on an AVX10 CPU (Xeon 6 / Granite Rapids, e.g. a newer CI runner) can print `warning: invalid feature combination: … +avx10.1-256; will be promoted to avx10.1-512 [-Winvalid-feature-combination]` (reproduced here by forcing `-mavx10.1-256`; every named `-march` target compiles clean). It fails `make`'s warning gate and, since the driver passes clang's stderr through, prints on every uncached compile, so every case's stderr check would fail. Probable cause of the v0.4.0 tag's linux Build failure: the same commit was green 13 min earlier, and the red Build took 30 s vs 44 s (a faster CPU). Can hit linux and linux-install (ubuntu:24.04) on any push. Fix candidate: `-Wno-unknown-warning-option -Wno-invalid-feature-combination` in RT_CFLAGS and the driver's clang calls (SPEC §10 first; the runtime cache-key blob) | 16-02 resume | S | Decide: before the 16-02 push, or with publishing 0.4.0 |
 | cstar's float display (print/str/repr, SPEC §5.6: %.15g→%.17g) differs from Python repr for some values (`1e15` → `1e+15`; `5e-324` → `4.94065645841247e-324`); json_text has its own repr writer. Moving display to Python repr changes print output (SPEC decision) | 15-01 | S | When convenient (decide) |
 | D-10: keep the real-VS-Code end-to-end test (45 checks) in the repo as a local-only check | 02-03 | S | Optional; any editor plan |
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
@@ -137,9 +137,9 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Blockers/Concerns
 
 - v0.4.0 is not published: main and the tag v0.4.0 are on GitHub at 96bd795 (checked 2026-12-20 with
-  `git ls-remote`), but the tag's CI failed in linux Build, so the release job was skipped (probable cause under
-  Deferred Issues). Re-running the failed job (on another runner) or a new tag after a fix lets the release job
-  publish. The `0.4.0-preview.1` preview is superseded and will not be published; `dist/` holds locally built
+  `git ls-remote`), but the tag's CI failed in linux Build, so the release job was skipped (probable cause: clang
+  18's AVX10 warning, fixed on phase-16-tcp-sockets in d6508d4 but not in the tag's commit). Re-running the failed
+  job (on another runner) or a new tag with the fix lets the release job publish. The `0.4.0-preview.1` preview is superseded and will not be published; `dist/` holds locally built
   0.4.0 files (unsigned; the published ones come from CI).
 - The GitHub Release page for `v0.3.0` is yours to create (no `gh` here); notes in the scratchpad
   (`p0401/release-notes-v0.3.0.md`).
@@ -149,7 +149,7 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 14 transition commit (14-02: 25fb2fe plan, 340ea3c, a509449, 28b8572, 8d79443, 09e87c4; local only). Before: the 14-01 UNIFY commit (14-01: 4a81687 plan, eeedcdb, c9fc3ce, 20a5bf3, 859c180; local only). Before: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-16-tcp-sockets (from phase-15-json 938a727; local only) — 16-01 complete (e31ea9e plan, d241bba, 291fd49, c8cf5d5, 2e9acda, 8814aaa apply, b709bb9 unify); 16-02 in APPLY (cb47477 plan, 98b4b25, 4f54844 pause, 756df09)
+Branch: phase-16-tcp-sockets (from phase-15-json 938a727; local only) — 16-01 complete (e31ea9e plan, d241bba, 291fd49, c8cf5d5, 2e9acda, 8814aaa apply, b709bb9 unify); 16-02 in APPLY (cb47477 plan, 98b4b25, 4f54844 pause, 756df09, fbdc494 state, d6508d4)
 phase-15-json (from main 96bd795; local only) — Phase 15 complete: 15-01 (158133a plan, 864e3a6, 89f19c5, 0c771ef, 9b86fba, e5b9902 unify); 15-02 (16de692 plan, e1a2c67, 9e9a637, 8366a9d, ed841c3, + the transition commit)
 phase-14-memory: Phase 14 complete (local only)
 main — 96bd795 ("ship the native interop work as part of 0.4.0", on phase-14-memory 670e84d) = GitHub main; the tag v0.4.0 → 96bd795 locally and on GitHub (checked 2026-12-20). Not on GitHub: phase-10, phase-12, phase-13, phase-15-json, phase-16-tcp-sockets
@@ -170,7 +170,7 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: 16-02 push checkpoint (Tasks 1–2 committed, + 756df09)
+Stopped at: 16-02 push checkpoint (Tasks 1–2 committed, + 756df09 tcp_localhost_win, d6508d4 the AVX10 warning fix)
 Next action: you push `git push origin phase-15-json phase-16-tcp-sockets` and say "pushed" — Claude reads the run from GitHub's public API (jobs, the ::error:: annotations, the ::notice:: summaries with tcp_localhost_win's times; raw logs need sign-in) → Task 3 (fix round or close), then /paul:unify
 Resume file: .paul/phases/16-tcp-sockets/16-02-PLAN.md
 
