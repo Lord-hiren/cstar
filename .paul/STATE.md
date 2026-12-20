@@ -11,15 +11,15 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.6 Built-in Server & JSON — Phase 15 (JSON) complete; Phase 16 (cross-platform TCP sockets) next, research likely. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
+**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets): 16-01 done (Linux), 16-02 next (Windows parity + CI). Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — Applying
-Plan: 16-01 applied, awaiting UNIFY
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-20 — 16-01 applied (d241bba, 291fd49, c8cf5d5, 2e9acda): SPEC §5.11.12, tcp_connect/tcp_listen on Linux (Winsock cross-compiled, 0 warnings), 7 cases + tcp_python; CI=true make test 509/0, smoke 1688/0, check_docs 67 samples + 374 links, A/B 478 cases 0 diffs
+Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — In progress
+Plan: 16-01 complete (1 of 2)
+Status: Ready to plan 16-02
+Last activity: 2026-12-20 — 16-01 unified (.paul/phases/16-tcp-sockets/16-01-SUMMARY.md): all 5 ACs pass (AC-5 build half; Windows runs in 16-02)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -27,14 +27,14 @@ Progress:
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [██░░░░░░░░] 20% (1 of 5 phases)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
-- Phase 16: [░░░░░░░░░░] 0%
+- Phase 16: [█████░░░░░] 50% (16-01 Linux TCP; 16-02 Windows parity next)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [16-01 applied, ready for UNIFY]
+  ✓        ✓        ✓     [Loop complete — 16-01 done, ready to plan 16-02]
 ```
 
 ## Accumulated Context
@@ -43,6 +43,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-20 (16-01 unify): 16-01 complete. TCP = CS_SOCKET/CS_LISTENER behind cs_os_net_* (non-blocking handles; every wait = poll (POSIX) / select (Windows) with a deadline; MSG_NOSIGNAL, CLOEXEC/no inheritance, SO_REUSEADDR vs SO_EXCLUSIVEADDRUSE, IPV6_V6ONLY always); ten OS-neutral reason texts + `error <code>`; addresses kept binary in the object; NUL in a host ends the message (SPEC); recv ≤ 1 MiB per call; connect timeout tested by hand only (Windows refuses on a full backlog); ::1 works in Docker ubuntu:22.04; tcp_python = 24th harness check; 87 builtins | Phase 16 | 16-02 runs Winsock (windows-test), adds tcp_python to the Windows harness; watch the ~2 s refused-loopback connect on Windows and ::1 in linux-install |
 | 2026-12-20 (16-01 planning, your answers): TCP as socket objects — `tcp_connect(host, port[, timeout])` → `socket`, `tcp_listen(host, port[, backlog])` → `listener` (85 → 87, shadowable); blocking calls with optional timeouts (Phase 17's loop drives the same objects); TCP IPv4+IPv6 with DNS, no UDP/TLS; 16-01 SPEC §5.11.12 + Linux (Winsock cross-compiled), 16-02 Windows parity + CI. Branch phase-16-tcp-sockets from phase-15-json | Phase 16 | 16-01 executable |
 | 2026-12-20 (15-02 unify): Phase 15 complete. json_parse = Python 3.12 json.loads (values, messages, positions; 0 diffs on 5 seeds × 60 000 generated cases, a planted off-by-one gave 449); the protect stack is the parse stack (rooted, raise-safe); positions are byte offsets until an error; SPEC additions: BOM skipped in bytes input, `<digits>` as written, deviation 6 (invalid UTF-8 in text input); 3.13's trailing-comma message noted and skipped; 85 builtins (seven shadowable) | Phase 15 | Phase 18's server reuses both builtins; Windows CI of Phase 15 on the next push |
 | 2026-12-20 (15-01 unify): 15-01 complete. json_text = Python json.dumps byte for byte (0 diffs / 480 000; tests/json/differential.py, stdin-fed); its own Python-repr float writer (shortest %.*e + same-length neighbour), cstar display unchanged; GC-block output + frame stack in protect slots (leak-free raise, gc_json_text); depth limit 10 000 counts empty containers; no named args; guides say 84 builtins until json_parse lands (SPEC 85) | Phase 15 | 15-02 implements SPEC §5.11.11 json_parse unchanged and extends the differential to json.loads |
@@ -145,7 +146,7 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 14 transition commit (14-02: 25fb2fe plan, 340ea3c, a509449, 28b8572, 8d79443, 09e87c4; local only). Before: the 14-01 UNIFY commit (14-01: 4a81687 plan, eeedcdb, c9fc3ce, 20a5bf3, 859c180; local only). Before: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-16-tcp-sockets (from phase-15-json 938a727; local only) — 16-01 planned
+Branch: phase-16-tcp-sockets (from phase-15-json 938a727; local only) — 16-01 complete (e31ea9e plan, d241bba, 291fd49, c8cf5d5, 2e9acda, 8814aaa apply, + unify)
 phase-15-json (from main 96bd795; local only) — Phase 15 complete: 15-01 (158133a plan, 864e3a6, 89f19c5, 0c771ef, 9b86fba, e5b9902 unify); 15-02 (16de692 plan, e1a2c67, 9e9a637, 8366a9d, ed841c3, + the transition commit)
 phase-14-memory: Phase 14 complete (local only)
 main — fast-forwarded locally to phase-14-memory on 2026-12-19 (your request; no merge commit), including the Phase 14 transition commit; main = phase-14-memory. On GitHub main is still 755837f
@@ -166,9 +167,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: 16-01 applied
-Next action: /paul:unify .paul/phases/16-tcp-sockets/16-01-PLAN.md
-Resume file: .paul/phases/16-tcp-sockets/16-01-PLAN.md
+Stopped at: 16-01 unified
+Next action: /paul:plan 16-02 (Windows parity: run Winsock through the Windows harness, tcp_python on Windows, push for CI)
+Resume file: .paul/phases/16-tcp-sockets/16-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
