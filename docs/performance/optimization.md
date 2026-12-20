@@ -120,7 +120,8 @@ cover everything emitted per program or per machine:
 
 * **Embedded runtime object (build time)** — `make` compiles
   `runtime/cstar_rt.c` with exactly the on-demand flags
-  (`clang -std=c11 -O3 -march=native -c`) into `build/cstar_rt.o` and embeds
+  (`clang -std=c11 -O3 -march=native -c`, plus two `-Wno-` flags that change
+  no code, SPEC §10) into `build/cstar_rt.o` and embeds
   it next to the runtime sources, together with the build host's CPU
   fingerprint (its cpuid feature flags). A cold cache installs and links that object, so
   the first-ever `run`/`build` is dominated by gen.c's own clang run

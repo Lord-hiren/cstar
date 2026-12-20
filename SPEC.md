@@ -2695,7 +2695,14 @@ cstar --version | -v                    # prints: cstar 0.4.0
 - **Compile pipeline:** the driver writes the generated `gen.c` plus the
   embedded runtime sources `cstar_rt.h`/`cstar_rt.c` (embedded in the
   `cstar` binary via `build/runtime_embed.h`) into a temp dir, then runs
-  `clang -std=c11 -O3 -march=native -o <out> gen.c cstar_rt.c -lm -lcurl`. The
+  `clang -std=c11 -O3 -march=native -Wno-unknown-warning-option
+  -Wno-invalid-feature-combination -o <out> gen.c cstar_rt.c -lm -lcurl`. The
+  two `-Wno-` flags keep a warning about the host CPU out of every compile: with
+  `-march=native`, clang 18 warns `invalid feature combination` when the CPU
+  reports AVX10 next to AVX-512 (Intel Xeon 6). The first flag keeps a clang
+  that has no such warning group quiet about the second; it also drops the
+  warning about an unknown warning name in a C body's `#pragma clang
+  diagnostic` (§15.3). The
   runtime translation unit is identical for every program, so `make`
   precompiles it with those same flags and embeds the object (plus the build
   host's CPU fingerprint: its cpuid feature flags) in the binary: a first-ever
@@ -3428,7 +3435,8 @@ print(greet("cstar"))              # hello, cstar
   use `extern` (§15.4).
 - **Errors in C.** clang compiles the body with `#line` markers, so its diagnostics name the `.cst`
   file and line. A C error fails `run`/`build` with exit code 1. Warnings in a C body are shown and
-  do not fail the build. Before that, cstar checks that the braces `{` `}` of each body balance,
+  do not fail the build, except the warning about an unknown warning name in a `#pragma clang
+  diagnostic`, which the compile flags drop (§10). Before that, cstar checks that the braces `{` `}` of each body balance,
   counted outside C string and character literals and comments; an unbalanced body is a cstar
   compile error. `cstar check` does not run clang, so it checks the declaration and the braces but
   not the C code.

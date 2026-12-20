@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus twenty-four CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus twenty-five CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -27,8 +27,10 @@
 # local C headers in the run-cache key (header_cache), the entry path as
 # given in the run-cache key (source_path_cache), a relative extern library
 # path in the key and in a built program (extern_cache), a library that
-# appears between two extern calls (extern_retry), and another process's
-# memory (procmem_other, procmem_denied, procmem_gone; tests/procmem/).
+# appears between two extern calls (extern_retry), another process's
+# memory (procmem_other, procmem_denied, procmem_gone; tests/procmem/), and
+# no warning about the CPU from clang 18 on an AVX10 machine
+# (clang_avx10_quiet).
 # A check that cannot run on this machine is reported as SKIP; under CI
 # (CI=true) a skip fails the run.
 
@@ -966,6 +968,37 @@ if [ -n "$detail" ]; then
   report_fail "$n" "procmem_gone" "$detail"
 else
   report_pass "$n" "procmem_gone"
+fi
+
+# Extra check (x): clang_avx10_quiet — no compile prints a warning about the
+# host CPU (SPEC §10). With -march=native, clang 18 warns "invalid feature
+# combination" on every compile when the CPU reports AVX10 next to AVX-512
+# (Intel Xeon 6), which turned the v0.4.0 tag's CI build red. A clang shim
+# makes any x86-64 host look like that (-mavx512f -mavx10.1-256 after the
+# driver's flags), and `cstar build` must stay silent. It builds without
+# running: the code may use AVX-512. A clang that cannot print this warning at
+# all (clang 14 has no AVX10) passes without the build.
+n=$((n + 1))
+detail=""
+av="$work/avx10"
+mkdir -p "$av/shim" "$av/cache"
+printf '#!/bin/sh\nexec "%s" "$@" -mavx512f -mavx10.1-256\n' "$(command -v clang)" >"$av/shim/clang"
+chmod +x "$av/shim/clang"
+av_note=""
+if "$av/shim/clang" -march=native -x c -c /dev/null -o /dev/null 2>&1 |
+  grep -q 'invalid feature combination'; then
+  XDG_CACHE_HOME="$av/cache" PATH="$av/shim:$PATH" \
+    "$cstar" build "$valid_case" -o "$av/prog" >"$av/out" 2>"$av/err"
+  rc=$?
+  [ "$rc" -eq 0 ] || detail+="  cstar build: exit $rc"$'\n'
+  [ -s "$av/err" ] && detail+="  cstar build printed: $(head -n 3 "$av/err")"$'\n'
+else
+  av_note=" (this clang has no AVX10 feature warning)"
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "clang_avx10_quiet" "$detail"
+else
+  report_pass "$n" "clang_avx10_quiet$av_note"
 fi
 
 echo "passed: $pass failed: $fail"

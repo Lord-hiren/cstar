@@ -436,7 +436,7 @@ returns (the `extern_cache` check builds two libraries that differ only there).
 names a Windows-targeting clang, and a compiler that is a `.exe` gets its paths in
 Windows form (the Windows harness uses this with the SDK's `clang.exe`).
 
-Twenty extra CLI-level checks follow the cases:
+Twenty-five extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -464,6 +464,7 @@ Twenty extra CLI-level checks follow the cases:
 | `procmem_other` | another process's memory (SPEC §15.6): `tests/procmem/target.c` (built with `clang`) allows any reader (`PR_SET_PTRACER_ANY`) and prints its pid and the address of an int64; `tests/procmem/peek.cst` (built with `cstar`) reads its 8 bytes and writes 42 there, and the target then reports 42 |
 | `procmem_denied` | `proc_open` of a target that allows nothing raises `permission denied for process <pid>`: as root, peek runs as `nobody` (`setpriv`); otherwise Yama's `ptrace_scope` ≥ 1 refuses it. A non-root run with `ptrace_scope` 0 cannot be refused and reports SKIP, which fails the run under `CI=true` |
 | `procmem_gone` | a target that has exited and been waited for: `no process with id <pid>` |
+| `clang_avx10_quiet` | no compile prints a warning about the CPU (SPEC §10): a `clang` shim first on `PATH` appends `-mavx512f -mavx10.1-256`, so any x86-64 host looks to clang 18 like an AVX10 CPU (Intel Xeon 6), and `cstar build` must exit 0 with empty stderr. A clang that cannot print that warning at all (clang 14) passes without the build |
 
 ### Isolation
 

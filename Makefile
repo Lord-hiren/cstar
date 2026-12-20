@@ -13,7 +13,11 @@ CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -Isrc -Ibuild
 # build machine's CPU fingerprint (build/cpufp: the cpuid feature flags) is
 # embedded as well: the driver only uses the object when the host reports
 # the same fingerprint, and otherwise falls back to compiling + caching it.
-RT_CFLAGS = -std=c11 -O3 -march=native
+# The -Wno- flags (src/main.cpp kClangFlags, SPEC §10) silence clang 18's
+# "invalid feature combination" warning on CPUs that report AVX10 next to
+# AVX-512, which would otherwise fail the warning-free build there.
+RT_CFLAGS = -std=c11 -O3 -march=native -Wno-unknown-warning-option \
+            -Wno-invalid-feature-combination
 # The runtime sources embedded in every driver. cstar_rt_win.c is the
 # runtime's Windows layer: cstar_rt.c includes it only when _WIN32 is set.
 RT_SRC = runtime/cstar_rt.c runtime/cstar_rt.h runtime/cstar_rt_win.c

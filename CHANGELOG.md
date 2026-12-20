@@ -30,6 +30,18 @@ the Unreleased section use the names of their time. For the narrative see
   `OSError` with the same text on Linux and Windows (`cannot connect to
   127.0.0.1:9: connection refused`). Both names are shadowable.
 
+### Fixed
+
+- **No warning about the CPU on Intel Xeon 6 machines.** With clang 18,
+  `-march=native` on a CPU that reports AVX10 next to AVX-512 printed
+  `warning: invalid feature combination: … will be promoted to avx10.1-512`
+  on every compile (each uncached `run` and every `build`), and `make` failed
+  its warning-free check there (the likely cause of the v0.4.0 tag's failed CI
+  build). The driver and `make` now pass `-Wno-unknown-warning-option
+  -Wno-invalid-feature-combination` (SPEC §10), which older clangs accept
+  silently. An unknown warning name in a C body's `#pragma clang diagnostic`
+  is no longer reported either.
+
 ## [0.4.0] — 2026-12-19
 
 cstar runs natively on Windows as well as Linux, and installs from ready-made

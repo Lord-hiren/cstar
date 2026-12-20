@@ -124,9 +124,26 @@ bool embedded_runtime_usable(const unsigned char* sig, unsigned int sig_len) {
 // Compile pipeline
 // ---------------------------------------------------------------------------
 
+// The flags of every clang run (SPEC §10); they also key the cached runtime
+// object. The two -Wno- flags keep a warning about the host CPU out of every
+// compile: with -march=native, clang 18 warns "invalid feature combination"
+// when the CPU reports AVX10 next to AVX-512 (Intel Xeon 6).
+// -Wno-unknown-warning-option keeps a clang without that warning group
+// (clang 14) quiet about the second flag.
+constexpr const char* kClangFlags[] = {"-std=c11", "-O3", "-march=native",
+                                       "-Wno-unknown-warning-option",
+                                       "-Wno-invalid-feature-combination"};
+
+// The start of both clang commands: the compiler and kClangFlags.
+std::vector<std::string> clang_command() {
+  std::vector<std::string> cmd = {platform::compiler()};
+  for (const char* f : kClangFlags) cmd.push_back(f);
+  return cmd;
+}
+
 // Generates C for `program`, writes the embedded runtime sources next to it
 // in a fresh temp dir, and runs:
-//   clang -std=c11 -O3 -march=native -o <out> gen.c cstar_rt.c <link args>
+//   clang <flags above> -o <out> gen.c cstar_rt.c <link args>
 // (<link args> = platform::program_link_args(): -lm -lcurl on Linux)
 // (`-march=native` lets the fvec/ivec SIMD kernels below pick the widest
 // vector extension the host supports; without it the generated C still
@@ -212,7 +229,11 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
           reinterpret_cast<const char*>(pen_embedded_files[i].data),
           pen_embedded_files[i].len);
     }
-    blob += "-std=c11 -O3 -march=native -c";  // the exact object-compile flags
+    for (const char* f : kClangFlags) {  // the exact object-compile flags
+      blob += f;
+      blob += ' ';
+    }
+    blob += "-c";
     blob += "|cpu:";  // -march=native objects are per-machine: scope the key
     blob += cpu;
     // A bundled compiler (SPEC §10) scopes the key too; "" for clang on PATH,
@@ -251,9 +272,9 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
       // exactly as in the single-invocation build), then install the
       // object into the cache atomically.
       std::string tmp_o = rt_o + ".tmp" + platform::process_tag();
-      const platform::CommandResult cr = platform::run_command(
-          {platform::compiler(), "-std=c11", "-O3", "-march=native", "-c", "-o",
-           tmp_o, inc, rt_c});
+      std::vector<std::string> rt_cmd = clang_command();
+      rt_cmd.insert(rt_cmd.end(), {"-c", "-o", tmp_o, inc, rt_c});
+      const platform::CommandResult cr = platform::run_command(rt_cmd);
       if (!(cr.exited && cr.code == 0)) {
         if (!cr.started) {
           std::fprintf(stderr, "error: cannot run 'clang': %s\n",
@@ -281,9 +302,9 @@ int compile_program(const cstar::Program& program, std::string& in_out_path) {
     }
   }
 
-  std::vector<std::string> link = {platform::compiler(), "-std=c11", "-O3",
-                                   "-march=native", "-o", in_out_path, inc, gen,
-                                   rt_obj.empty() ? rt_c : rt_obj};
+  std::vector<std::string> link = clang_command();
+  link.insert(link.end(),
+              {"-o", in_out_path, inc, gen, rt_obj.empty() ? rt_c : rt_obj});
   for (const std::string& a : platform::program_link_args()) link.push_back(a);
   const platform::CommandResult r = platform::run_command(link);
   if (!r.started) {

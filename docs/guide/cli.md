@@ -140,9 +140,12 @@ Usage errors print `error: <reason>` followed by the usage text on stderr.
    `cstar_rt.h`, into `$TMPDIR/cstar-XXXXXX/` (`/tmp` by default);
 5. obtain the runtime object: install the precompiled object embedded by
    `make` when the host CPU fingerprint matches, otherwise compile it to
-   `rt-<key>.o` (`clang -std=c11 -O3 -march=native -c …`);
-6. link: `clang -std=c11 -O3 -march=native -o <out> gen.c <runtime.o> -lm -lcurl`
-   (or `gen.c cstar_rt.c` when neither object is available);
+   `rt-<key>.o` (`clang <flags> -c …`);
+6. link: `clang <flags> -o <out> gen.c <runtime.o> -lm -lcurl`
+   (or `gen.c cstar_rt.c` when neither object is available). `<flags>` are
+   `-std=c11 -O3 -march=native -Wno-unknown-warning-option
+   -Wno-invalid-feature-combination`; the last two keep clang 18's warning
+   about AVX10 CPUs (Intel Xeon 6) out of every compile (SPEC §10);
 7. for `run`: store under the program key and `exec` it — or, with no
    usable cache, unlink the binary and the scratch directory and `exec` it
    from the still-open file descriptor (`fexecve`), so nothing is left
