@@ -1,0 +1,35 @@
+// 3 000 listeners and 3 000 connected pairs dropped without close(): the collector closes every OS handle, so the open-handle count and memory stay bounded, and live sockets keep working through collections (SPEC §5.11.12)
+cinclude "lib/proctest.h"
+cinclude "lib/memtest.h"
+cfunc handles() -> int:
+    return proctest_handles();
+
+cfunc rss() -> int:
+    return memtest_resident_pages();
+
+keep = tcp_listen("127.0.0.1", 0)
+kc = tcp_connect("127.0.0.1", keep.port)
+ks = keep.accept()
+before = handles()
+mem = rss()
+peak = before
+ok = 0
+for i in range(3000):
+    l = tcp_listen("127.0.0.1", 0)
+    c = tcp_connect("127.0.0.1", l.port)
+    s = l.accept()
+    c.send("x")
+    if s.recv(1) == b"x":
+        ok += 1
+    junk = buffer(65536)   // allocation pressure: a collection every few rounds
+    if i % 100 == 0:
+        collect()
+        h = handles()
+        if h > peak:
+            peak = h
+collect()
+kc.send("still alive")
+print(ok, ks.recv(100), before >= 0)
+print("handles bounded" if peak - before < 300 else "handles grew by " + str(peak - before))
+grown = rss() - mem
+print("memory flat" if mem < 0 or grown < 8192 else "memory grew by " + str(grown) + " pages")

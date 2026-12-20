@@ -1,0 +1,741 @@
+// Every TCP error text and its class, in SPEC order (closed object, then types, then values, then the OS): bad arguments, unresolvable hosts, refused connections, a port in use, timeouts, a reset connection, use after close, method arity, unknown methods and attributes (SPEC §5.11.12)
+busy = tcp_listen("127.0.0.1", 0)
+probe = tcp_listen("127.0.0.1", 0)
+gone = probe.port
+probe.close()
+quiet = tcp_listen("127.0.0.1", 0)
+quiet.set_timeout(0.1)
+a = tcp_connect("127.0.0.1", busy.port, 0.2)
+b = busy.accept()
+huge = buffer(64 * 1024 * 1024)
+closed_sock = tcp_connect("127.0.0.1", busy.port)
+closed_sock.close()
+busy.accept().close()
+closed_lis = tcp_listen("127.0.0.1", 0)
+closed_lis.close()
+
+reset_recv():
+    x = tcp_connect("127.0.0.1", busy.port)
+    y = busy.accept()
+    x.send("unread")
+    y.send("bye")
+    y.close()
+    x.set_timeout(2)
+    for i in range(100):
+        if x.recv(100) == b"":
+            return "end of stream instead of a reset"
+
+reset_send():
+    x = tcp_connect("127.0.0.1", busy.port)
+    y = busy.accept()
+    y.close()
+    for i in range(1000):
+        x.send("data that nobody reads")
+
+print("-- argument types")
+try:
+    r = tcp_connect(1, 80)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", "80")
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", True)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 80.0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 80, "1")
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 80, True)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect(None, 0, "x")
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen(b"127.0.0.1", 0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("127.0.0.1", None)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("127.0.0.1", 0, 1.5)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("127.0.0.1", 0, False)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print("-- argument values")
+try:
+    r = tcp_connect("127.0.0.1", 0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 65536)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", -1)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 80, 0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 80, -2.5)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 80, float("nan"))
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 80, float("inf"))
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("127.0.0.1", 0, 0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("127.0.0.1", 65536)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("127.0.0.1", -5)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("127.0.0.1", 0, -1)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print("-- hosts that do not resolve")
+try:
+    r = tcp_connect("", 80)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("a..b", 80)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("no such host", 80)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect(decode(b"local\x00host"), 80)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("a..b", 0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen(decode(b"\x00"), 0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print("-- the OS refuses")
+try:
+    r = tcp_connect("127.0.0.1", gone)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_connect("::1", gone)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = tcp_listen("127.0.0.1", busy.port)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print("-- timeouts")
+try:
+    r = a.recv(10)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = quiet.accept()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.send(huge)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print("-- the other side went away")
+try:
+    r = reset_recv()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = reset_send()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print("-- methods: arity, types, values")
+try:
+    r = a.recv()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.recv(1, 2)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.recv("1")
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.recv(True)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.recv(0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.recv(-3)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.send(5)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.send(None)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.set_timeout("1")
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.set_timeout(0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.set_timeout()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.close(1)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = busy.accept(1)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = busy.set_timeout(-1)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.listen()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = busy.send("x")
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = a.port
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = busy.peer_host
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print("-- use after close")
+try:
+    r = closed_sock.send(b"x")
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_sock.send(5)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_sock.recv(0)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_sock.shutdown()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_sock.set_timeout(1)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_lis.accept()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_lis.set_timeout(None)
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_sock.close()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+try:
+    r = closed_lis.close()
+    print("no error:", r)
+except TypeError as e:
+    print(e)
+except ValueError as e:
+    print(e)
+except OSError as e:
+    print(str(e).replace(str(busy.port), "<busy>").replace(str(gone), "<gone>"))
+except AttributeError as e:
+    print(e)
+print(hasattr(closed_sock, "peer_port"), hasattr(closed_sock, "port"), hasattr(closed_lis, "port"), hasattr(closed_lis, "peer_port"))
+a.close()
+b.close()
+busy.close()
+quiet.close()
+print("done")

@@ -1837,6 +1837,13 @@ std::string Emitter::builtin_call_text(const Expr& e,
     return "cs_builtin_json_text(" + a[0] + ", " + ind + ", " + ln + ")";
   }
   if (n == "json_parse") return "cs_builtin_json_parse(" + a[0] + ", " + ln + ")";
+  /* SPEC §5.11.12: TCP sockets (shadowable names). */
+  if (n == "tcp_connect" || n == "tcp_listen") {
+    if (a.size() < 2 || a.size() > 3)
+      fail("'" + n + "' expects 2 to 3 argument(s), got " + std::to_string(a.size()));
+    std::string third = (a.size() == 3) ? a[2] : "cs_missing()";
+    return "cs_builtin_" + n + "(" + a[0] + ", " + a[1] + ", " + third + ", " + ln + ")";
+  }
   /* SIMD vector constructors and the inner product (fvec/ivec). */
   if (n == "fvec") return "cs_builtin_fvec(" + a[0] + ", " + ln + ")";
   if (n == "ivec") return "cs_builtin_ivec(" + a[0] + ", " + ln + ")";

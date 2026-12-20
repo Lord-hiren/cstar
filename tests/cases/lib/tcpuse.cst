@@ -1,0 +1,11 @@
+# fixture for imp_tcp_builtin: a module whose tcp_listen() and tcp_connect() calls reach the builtins whatever the entry binds.
+pair():
+    l = tcp_listen("127.0.0.1", 0)
+    c = tcp_connect("127.0.0.1", l.port)
+    s = l.accept()
+    c.send("through the module")
+    r = s.recv(100)
+    c.close()
+    s.close()
+    l.close()
+    return r

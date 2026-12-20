@@ -1,0 +1,21 @@
+// cstar side of the tcp_python check: listens on a free 127.0.0.1 port, writes it to the file args()[0], accepts one connection, reads until the other side shuts down, and sends every byte back (SPEC §5.11.12)
+l = tcp_listen("127.0.0.1", 0)
+f = open(args()[0], "w")
+f.write(str(l.port) + "\n")
+f.close()
+l.set_timeout(20)
+s = l.accept()
+s.set_timeout(20)
+chunks = []
+total = 0
+while True:
+    p = s.recv(1048576)
+    if len(p) == 0:
+        break
+    chunks.append(p)
+    total += len(p)
+for p in chunks:
+    s.send(p)
+s.close()
+l.close()
+print("cstar server", total)

@@ -1,0 +1,7 @@
+// tcp_connect and tcp_listen take 2 to 3 arguments and no named ones; all are compile errors (SPEC §5.11.12)
+print(tcp_connect("127.0.0.1"))
+print(tcp_connect("127.0.0.1", 80, 1, 2))
+print(tcp_connect(host="127.0.0.1", port=80))
+print(tcp_listen())
+print(tcp_listen("", 0, 5, 6))
+print(tcp_listen("", 0, backlog=5))

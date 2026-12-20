@@ -103,6 +103,11 @@ typedef enum cs_tag {
   CS_PROCESS,  /* heap object (SPEC §15.6): another process opened by
                 * proc_open; owns its OS handle (Windows), which close()
                 * and the sweep release */
+  /* ---- SPEC §5.11.12 (0.6): TCP ---- */
+  CS_SOCKET,   /* heap object: a TCP connection (tcp_connect, accept());
+                * owns its OS handle, which close() and the sweep release */
+  CS_LISTENER, /* heap object: a listening TCP socket (tcp_listen); same
+                * ownership rule */
   CS_MISSING   /* §13 binder sentinel: omitted parameter slot. MUST NEVER
                 * escape into user operations; ops hitting it report
                 * `internal error: missing argument`. */
@@ -923,6 +928,10 @@ cs_value cs_builtin_proc_open(cs_value pid, int line);
  * indent arrives as cs_missing() when omitted. */
 cs_value cs_builtin_json_text(cs_value value, cs_value indent, int line);
 cs_value cs_builtin_json_parse(cs_value src, int line);
+/* SPEC §5.11.12: TCP sockets (shadowable builtins); the third argument
+ * arrives as cs_missing() when omitted. */
+cs_value cs_builtin_tcp_connect(cs_value host, cs_value port, cs_value timeout, int line);
+cs_value cs_builtin_tcp_listen(cs_value host, cs_value port, cs_value backlog, int line);
 cs_value cs_builtin_zip(const cs_value* pos, size_t npos, int line);
 
 /* Attribute deletion (SPEC §5.11.5 delattr): removes a dynamic instance
@@ -973,6 +982,14 @@ typedef struct cs_table {
 } cs_table;
 
 struct cs_seqbuf; /* shared slice backing store (runtime-private) */
+
+/* SPEC §5.11.12: one end of a TCP connection, kept in binary so a socket
+ * makes no extra allocation (the attributes format it on demand). */
+typedef struct {
+  uint8_t fam;   /* 4 or 6; 0 = unknown */
+  uint8_t a[16]; /* address bytes in network order (first 4 for IPv4) */
+  uint16_t port; /* host order */
+} cs_netaddr;
 
 struct cs_obj {
   int tag; /* CS_LIST | CS_MAP | CS_SET | CS_TUPLE | CS_FUNCTION |
@@ -1041,6 +1058,13 @@ struct cs_obj {
       bool open;  /* false once closed (close() or the sweep) */
       void* h;    /* the OS handle (Windows HANDLE); unused on Linux */
     } proc; /* CS_PROCESS (SPEC §15.6) */
+    struct {
+      intptr_t h;        /* OS handle (fd / SOCKET); -1 once closed */
+      double timeout;    /* seconds; < 0 means none (wait forever) */
+      cs_netaddr local;  /* this end (a listener: its bound address) */
+      cs_netaddr peer;   /* the other end (unused for a listener) */
+      bool shut;         /* shutdown() was called */
+    } sock; /* CS_SOCKET, CS_LISTENER (SPEC §5.11.12) */
   } as;
 };
 
@@ -1864,6 +1888,8 @@ static inline bool cs_truthy(cs_value v, int line) {
     case CS_PTR: return true;  /* SPEC §15.2: never NULL, always truthy */
     case CS_BUFFER: return true; /* SPEC §15.5: always truthy, even empty */
     case CS_PROCESS: return true; /* SPEC §15.6: always truthy */
+    case CS_SOCKET:
+    case CS_LISTENER: return true; /* SPEC §5.11.12: always truthy */
     case CS_RANGE:
       /* Exact emptiness for any int64 bounds — this test never overflows:
        * step>0 → start < stop; step<0 → start > stop. */

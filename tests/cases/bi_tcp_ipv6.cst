@@ -1,0 +1,28 @@
+// TCP over IPv6 loopback: a listener on ::1 and on every IPv6 address, connections by address and by name, bracketed display, and an IPv6 listener that does not take IPv4 connections (SPEC §5.11.12)
+srv = tcp_listen("::1", 0)
+print(srv.host, str(srv) == "<listener [::1]:" + str(srv.port) + ">")
+c = tcp_connect("::1", srv.port)
+s = srv.accept()
+print(c.peer_host, c.local_host, s.peer_host, s.local_host, s.peer_port == c.local_port)
+c.send("over six")
+print(s.recv(100))
+c.close()
+s.close()
+srv.close()
+
+any6 = tcp_listen("::", 0)
+print(any6.host)
+d = tcp_connect("::1", any6.port)
+e = any6.accept()
+print(e.local_host, e.peer_host)
+d.close()
+e.close()
+try:
+    tcp_connect("127.0.0.1", any6.port)
+except OSError as err:
+    print(str(err).replace(str(any6.port), "<port>"))
+try:
+    tcp_connect("::1", 1)
+except OSError as err:
+    print(err)
+any6.close()

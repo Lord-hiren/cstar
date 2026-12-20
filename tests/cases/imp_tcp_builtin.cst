@@ -1,0 +1,20 @@
+// imp: a module's tcp_listen() and tcp_connect() calls stay the builtins when the entry declares its own tcp_listen and tcp_connect; parameters and locals of the names shadow them too (SPEC §3.5, §14.3, §5.11.12)
+import lib.tcpuse as tu
+
+tcp_listen(host, port):
+    return "entry tcp_listen " + host + " " + str(port)
+
+tcp_connect(host, port, t):
+    return "entry tcp_connect " + host + " " + str(port + t)
+
+param(tcp_connect):
+    return tcp_connect * 2
+
+local():
+    tcp_listen = [1, 2]
+    return tcp_listen
+
+print(tu.pair())
+print(tcp_listen("h", 1))
+print(tcp_connect("h", 1, 2))
+print(param(21), local())

@@ -1,0 +1,22 @@
+// cstar side of the tcp_python check: connects to the Python echo server on 127.0.0.1:<args()[0]>, sends 4 MiB (bytes 0..255 repeated), shuts down, and checks the echo (SPEC §5.11.12)
+port = int(args()[0])
+blk = buffer(256)
+for i in range(256):
+    blk[i] = i
+data = bytes(blk)
+for i in range(14):
+    data = data + data
+c = tcp_connect("127.0.0.1", port, 20)
+c.send(data)
+c.shutdown()
+n = 0
+same = True
+while True:
+    p = c.recv(1048576)
+    if len(p) == 0:
+        break
+    if p != data[n:n + len(p)]:
+        same = False
+    n += len(p)
+c.close()
+print("cstar client", n, same and n == len(data))

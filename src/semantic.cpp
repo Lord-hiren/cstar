@@ -1690,6 +1690,10 @@ class Checker {
       if (argc < 1 || argc > 2)
         error(e.loc, "'" + n + "' expects 1 to 2 argument(s), got " +
                          std::to_string(argc));
+    } else if (n == "tcp_connect" || n == "tcp_listen") {
+      if (argc < 2 || argc > 3)
+        error(e.loc, "'" + n + "' expects 2 to 3 argument(s), got " +
+                         std::to_string(argc));
     } else if (n == "buffer" || n == "buffer_from" || n == "proc_open" ||
                n == "json_parse") {
       if (argc != 1)

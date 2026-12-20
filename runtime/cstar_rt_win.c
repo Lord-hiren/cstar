@@ -2,7 +2,7 @@
  *
  * Defines the cs_os_* functions declared near the top of cstar_rt.c (their
  * POSIX versions live there), plus cs_http_perform, the HTTP builtins'
- * WinHTTP client (libcurl on Linux). This file is not a translation unit of
+ * WinHTTP client (libcurl on Linux), and the TCP builtins on Winsock. This file is not a translation unit of
  * its own: cstar_rt.c
  * includes it as its very last line, and only when _WIN32 is defined, so
  * <windows.h> and its macros reach nothing else in the runtime.
@@ -18,6 +18,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <winsock2.h> /* TCP (SPEC §5.11.12); must come before <windows.h> */
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <shellapi.h> /* CommandLineToArgvW: args() (SPEC §5.11.10) */
 #include <winhttp.h>
@@ -606,4 +608,283 @@ static int cs_os_proc_write(void* h, int64_t pid, uint64_t addr, const void* src
 
 static void cs_os_proc_close(void* h) {
   if (h != NULL) CloseHandle((HANDLE)h);
+}
+
+/* ---- TCP (SPEC §5.11.12), Winsock ------------------------------------------ *
+ * Winsock starts at the first TCP call. Sockets are non-blocking from birth
+ * (Windows has no MSG_DONTWAIT) and not inherited; every wait is a select()
+ * on the one socket (WSAPoll misses failed connects on older Windows 10). */
+
+#ifndef WSA_FLAG_NO_HANDLE_INHERIT
+#define WSA_FLAG_NO_HANDLE_INHERIT 0x80
+#endif
+
+static bool cs_win_net_up = false;
+
+static void cs_win_net_init(void) {
+  WSADATA wd;
+  if (!cs_win_net_up && WSAStartup(MAKEWORD(2, 2), &wd) == 0) cs_win_net_up = true;
+}
+
+static int cs_net_map_wsa(int e) {
+  switch (e) {
+    case WSAECONNREFUSED: return CS_NET_REFUSED;
+    case WSAECONNRESET:
+    case WSAECONNABORTED:
+    case WSAESHUTDOWN:
+    case WSAENETRESET: return CS_NET_RESET;
+    case WSAETIMEDOUT: return CS_NET_TIMEDOUT;
+    case WSAENETUNREACH:
+    case WSAENETDOWN: return CS_NET_NETUNREACH;
+    case WSAEHOSTUNREACH:
+    case WSAEHOSTDOWN: return CS_NET_HOSTUNREACH;
+    case WSAEADDRINUSE: return CS_NET_INUSE;
+    case WSAEADDRNOTAVAIL: return CS_NET_ADDRNOTAVAIL;
+    case WSAEACCES: return CS_NET_ACCES;
+    case WSAEMFILE: return CS_NET_MFILE;
+    default: return CS_NET_OTHER;
+  }
+}
+
+static int cs_net_fail(int* oserr) {
+  *oserr = WSAGetLastError();
+  return cs_net_map_wsa(*oserr);
+}
+
+static int cs_net_to_sa(const cs_netaddr* a, struct sockaddr_storage* ss) {
+  memset(ss, 0, sizeof *ss);
+  if (a->fam == 6) {
+    struct sockaddr_in6* s6 = (struct sockaddr_in6*)ss;
+    s6->sin6_family = AF_INET6;
+    s6->sin6_port = htons(a->port);
+    memcpy(&s6->sin6_addr, a->a, 16u);
+    return (int)sizeof *s6;
+  } else {
+    struct sockaddr_in* s4 = (struct sockaddr_in*)ss;
+    s4->sin_family = AF_INET;
+    s4->sin_port = htons(a->port);
+    memcpy(&s4->sin_addr, a->a, 4u);
+    return (int)sizeof *s4;
+  }
+}
+
+static void cs_net_from_sa(const struct sockaddr* sa, cs_netaddr* a) {
+  memset(a, 0, sizeof *a);
+  if (sa->sa_family == AF_INET6) {
+    const struct sockaddr_in6* s6 = (const struct sockaddr_in6*)sa;
+    a->fam = 6;
+    memcpy(a->a, &s6->sin6_addr, 16u);
+    a->port = ntohs(s6->sin6_port);
+  } else if (sa->sa_family == AF_INET) {
+    const struct sockaddr_in* s4 = (const struct sockaddr_in*)sa;
+    a->fam = 4;
+    memcpy(a->a, &s4->sin_addr, 4u);
+    a->port = ntohs(s4->sin_port);
+  }
+}
+
+static void cs_net_name(SOCKET s, bool peer, cs_netaddr* a) {
+  struct sockaddr_storage ss;
+  int sl = (int)sizeof ss;
+  memset(a, 0, sizeof *a);
+  if ((peer ? getpeername(s, (struct sockaddr*)&ss, &sl)
+            : getsockname(s, (struct sockaddr*)&ss, &sl)) == 0)
+    cs_net_from_sa((const struct sockaddr*)&ss, a);
+}
+
+/* 'r' read, 'w' write, 'c' connect (write or failure): 1 ready, 0 timed out. */
+static int cs_net_wait(SOCKET s, char what, double deadline) {
+  for (;;) {
+    fd_set rs, ws, es;
+    struct timeval tv, *tvp = NULL;
+    int r;
+    if (deadline >= 0) {
+      double left = deadline - cs_os_clock();
+      if (left <= 0) return 0;
+      if (left > 1e8) left = 1e8;
+      tv.tv_sec = (long)left;
+      tv.tv_usec = (long)((left - (double)tv.tv_sec) * 1e6) + 1;
+      if (tv.tv_usec >= 1000000) {
+        tv.tv_sec++;
+        tv.tv_usec -= 1000000;
+      }
+      tvp = &tv;
+    }
+    FD_ZERO(&rs);
+    FD_ZERO(&ws);
+    FD_ZERO(&es);
+    if (what == 'r') FD_SET(s, &rs);
+    if (what != 'r') FD_SET(s, &ws);
+    if (what == 'c') FD_SET(s, &es);
+    r = select(0, &rs, &ws, &es, tvp);
+    if (r != 0) return 1; /* ready, or an error the operation reports */
+  }
+}
+
+static double cs_net_deadline(double timeout) {
+  return timeout < 0 ? -1.0 : cs_os_clock() + timeout;
+}
+
+static int cs_os_net_resolve(const char* host, bool passive, cs_netaddr* out, int max) {
+  ADDRINFOW hints, *res = NULL, *ai;
+  wchar_t* wh;
+  int n = 0, r;
+  cs_win_net_init();
+  wh = cs_win_widen(host);
+  if (wh == NULL) return 0;
+  memset(&hints, 0, sizeof hints);
+  hints.ai_family = AF_UNSPEC;
+  hints.ai_socktype = SOCK_STREAM;
+  hints.ai_flags = passive ? AI_PASSIVE : 0;
+  r = GetAddrInfoW(wh, NULL, &hints, &res);
+  free(wh);
+  if (r != 0) return 0;
+  for (ai = res; ai != NULL && n < max; ai = ai->ai_next)
+    if (ai->ai_family == AF_INET || ai->ai_family == AF_INET6)
+      cs_net_from_sa(ai->ai_addr, &out[n++]);
+  FreeAddrInfoW(res);
+  return n;
+}
+
+static SOCKET cs_net_socket(int fam, int* oserr) {
+  u_long one = 1;
+  SOCKET s;
+  cs_win_net_init();
+  s = WSASocketW(fam == 6 ? AF_INET6 : AF_INET, SOCK_STREAM, IPPROTO_TCP, NULL, 0,
+                 WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+  if (s == INVALID_SOCKET) {
+    *oserr = WSAGetLastError();
+    return s;
+  }
+  if (ioctlsocket(s, FIONBIO, &one) != 0) {
+    *oserr = WSAGetLastError();
+    closesocket(s);
+    return INVALID_SOCKET;
+  }
+  return s;
+}
+
+static int cs_os_net_connect(const cs_netaddr* a, double timeout, intptr_t* h,
+                             cs_netaddr* local, int* oserr) {
+  struct sockaddr_storage ss;
+  int sl = cs_net_to_sa(a, &ss);
+  double deadline = cs_net_deadline(timeout);
+  SOCKET s = cs_net_socket(a->fam, oserr);
+  if (s == INVALID_SOCKET) return cs_net_map_wsa(*oserr);
+  if (connect(s, (struct sockaddr*)&ss, sl) != 0) {
+    int err = 0, el = (int)sizeof err;
+    if (WSAGetLastError() != WSAEWOULDBLOCK) {
+      int r = cs_net_fail(oserr);
+      closesocket(s);
+      return r;
+    }
+    if (!cs_net_wait(s, 'c', deadline)) {
+      closesocket(s);
+      *oserr = WSAETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+    if (getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&err, &el) != 0) err = WSAGetLastError();
+    if (err != 0) {
+      closesocket(s);
+      *oserr = err;
+      return cs_net_map_wsa(err);
+    }
+  }
+  cs_net_name(s, false, local);
+  *h = (intptr_t)s;
+  return CS_NET_OK;
+}
+
+static int cs_os_net_listen(const cs_netaddr* a, int backlog, intptr_t* h,
+                            cs_netaddr* bound, int* oserr) {
+  struct sockaddr_storage ss;
+  int sl = cs_net_to_sa(a, &ss);
+  BOOL one = TRUE;
+  DWORD v6only = 1;
+  SOCKET s = cs_net_socket(a->fam, oserr);
+  if (s == INVALID_SOCKET) return cs_net_map_wsa(*oserr);
+  (void)setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&one, (int)sizeof one);
+  if (a->fam == 6)
+    (void)setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, (const char*)&v6only, (int)sizeof v6only);
+  if (bind(s, (struct sockaddr*)&ss, sl) != 0 || listen(s, backlog) != 0) {
+    int r = cs_net_fail(oserr);
+    closesocket(s);
+    return r;
+  }
+  cs_net_name(s, false, bound);
+  *h = (intptr_t)s;
+  return CS_NET_OK;
+}
+
+static int cs_os_net_accept(intptr_t lh, double timeout, intptr_t* h, cs_netaddr* local,
+                            cs_netaddr* peer, int* oserr) {
+  double deadline = cs_net_deadline(timeout);
+  for (;;) {
+    SOCKET s = accept((SOCKET)lh, NULL, NULL);
+    if (s != INVALID_SOCKET) {
+      u_long one = 1;
+      (void)SetHandleInformation((HANDLE)s, HANDLE_FLAG_INHERIT, 0);
+      (void)ioctlsocket(s, FIONBIO, &one); /* inherited from the listener too */
+      cs_net_name(s, false, local);
+      cs_net_name(s, true, peer);
+      *h = (intptr_t)s;
+      return CS_NET_OK;
+    }
+    if (WSAGetLastError() == WSAECONNRESET) continue; /* gone before accept */
+    if (WSAGetLastError() != WSAEWOULDBLOCK) return cs_net_fail(oserr);
+    if (!cs_net_wait((SOCKET)lh, 'r', deadline)) {
+      *oserr = WSAETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+  }
+}
+
+static int cs_os_net_send(intptr_t h, const char* p, size_t n, double timeout, int* oserr) {
+  double deadline = cs_net_deadline(timeout);
+  while (n > 0) {
+    int chunk = n > (size_t)(1 << 30) ? (1 << 30) : (int)n;
+    int w = send((SOCKET)h, p, chunk, 0);
+    if (w != SOCKET_ERROR) {
+      p += w;
+      n -= (size_t)w;
+      continue;
+    }
+    if (WSAGetLastError() != WSAEWOULDBLOCK) return cs_net_fail(oserr);
+    if (!cs_net_wait((SOCKET)h, 'w', deadline)) {
+      *oserr = WSAETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+  }
+  return CS_NET_OK;
+}
+
+static int cs_os_net_recv(intptr_t h, char* p, size_t n, double timeout, size_t* got,
+                          int* oserr) {
+  double deadline = cs_net_deadline(timeout);
+  int chunk = n > (size_t)(1 << 30) ? (1 << 30) : (int)n;
+  for (;;) {
+    int r = recv((SOCKET)h, p, chunk, 0);
+    if (r != SOCKET_ERROR) {
+      *got = (size_t)r;
+      return CS_NET_OK;
+    }
+    if (WSAGetLastError() != WSAEWOULDBLOCK) return cs_net_fail(oserr);
+    if (!cs_net_wait((SOCKET)h, 'r', deadline)) {
+      *oserr = WSAETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+  }
+}
+
+static void cs_os_net_shutdown(intptr_t h) { (void)shutdown((SOCKET)h, SD_SEND); }
+
+static void cs_os_net_close(intptr_t h) { (void)closesocket((SOCKET)h); }
+
+static size_t cs_os_net_ntop(const cs_netaddr* a, char* out, size_t cap) {
+  if (a->fam == 0 ||
+      inet_ntop(a->fam == 6 ? AF_INET6 : AF_INET, (void*)a->a, out, cap) == NULL) {
+    out[0] = '\0';
+    return 0;
+  }
+  return strlen(out);
 }

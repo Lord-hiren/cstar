@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus twenty-three CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus twenty-four CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -21,7 +21,8 @@
 # (text_build_grow), a run that cannot cache leaving nothing in $TMPDIR
 # (cacheless_cleanup), the built-in SHA-256 against its test vectors and
 # `sha256sum` (sha256_builtin), the HTTP builtins against a local echo server
-# (http_local; needs python3), args()/env()
+# (http_local; needs python3), the TCP builtins against Python's socket module
+# (tcp_python; needs python3), args()/env()
 # with real arguments and variables through run and build (argenv),
 # local C headers in the run-cache key (header_cache), the entry path as
 # given in the run-cache key (source_path_cache), a relative extern library
@@ -51,8 +52,9 @@ export XDG_CACHE_HOME
 XDG_CACHE_HOME="$(mktemp -d)"
 work="$(mktemp -d)"
 http_pid=""
+tcp_pid=""
 pm_proc=""
-trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
+trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
 
 pass=0
 fail=0
@@ -610,6 +612,74 @@ if [ -n "$detail" ]; then
   report_fail "$n" "http_local" "$detail"
 else
   report_pass "$n" "http_local"
+fi
+
+# Extra check (o2): tcp_python — the TCP builtins against Python's socket
+# module (tests/tcp/peer.py), 4 MiB each way on 127.0.0.1 (SPEC §5.11.12):
+# the cstar client (tests/tcp/client.cst) against a Python echo server, then
+# a Python client against the cstar echo server (tests/tcp/server.cst, which
+# writes its port to a file). Every side gives up after 20 seconds.
+n=$((n + 1))
+detail=""
+if command -v python3 >/dev/null 2>&1; then
+  python3 -u tests/tcp/peer.py server >"$work/tcp.py.out" 2>"$work/tcp.py.err" &
+  tcp_pid=$!
+  tcp_port=""
+  for _ in $(seq 1 100); do
+    tcp_port="$(sed -n 's/^PORT //p' "$work/tcp.py.out" 2>/dev/null)"
+    [ -n "$tcp_port" ] && break
+    kill -0 "$tcp_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$tcp_port" ]; then
+    "$cstar" run tests/tcp/client.cst "$tcp_port" >"$work/tcp.c.out" 2>"$work/tcp.c.err"
+    tcp_rc=$?
+    wait "$tcp_pid" 2>/dev/null
+    [ "$tcp_rc" -eq 0 ] || detail+="  cstar client: exit code $tcp_rc"$'\n'
+    [ "$(cat "$work/tcp.c.out")" = "cstar client 4194304 True" ] ||
+      detail+="  cstar client printed: $(head -n 3 "$work/tcp.c.out")"$'\n'
+    [ -s "$work/tcp.c.err" ] && detail+="  cstar client stderr: $(head -n 3 "$work/tcp.c.err")"$'\n'
+    grep -qx 'python server 4194304' "$work/tcp.py.out" ||
+      detail+="  python server: $(tail -n 3 "$work/tcp.py.out" "$work/tcp.py.err")"$'\n'
+  else
+    kill "$tcp_pid" 2>/dev/null
+    wait "$tcp_pid" 2>/dev/null
+    detail+="  the Python server did not start: $(head -n 3 "$work/tcp.py.err")"$'\n'
+  fi
+  tcp_pid=""
+  rm -f "$work/tcp.port"
+  "$cstar" run tests/tcp/server.cst "$work/tcp.port" >"$work/tcp.s.out" 2>"$work/tcp.s.err" &
+  tcp_pid=$!
+  tcp_port=""
+  for _ in $(seq 1 400); do
+    tcp_port="$(head -n 1 "$work/tcp.port" 2>/dev/null)"
+    [ -n "$tcp_port" ] && break
+    kill -0 "$tcp_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$tcp_port" ]; then
+    py_out="$(python3 tests/tcp/peer.py client "$tcp_port" 2>&1)"
+    [ "$py_out" = "python client 4194304 True" ] ||
+      detail+="  python client printed: $(printf '%s\n' "$py_out" | tail -n 3)"$'\n'
+    wait "$tcp_pid"
+    tcp_rc=$?
+    [ "$tcp_rc" -eq 0 ] || detail+="  cstar server: exit code $tcp_rc"$'\n'
+    [ "$(cat "$work/tcp.s.out")" = "cstar server 4194304" ] ||
+      detail+="  cstar server printed: $(head -n 3 "$work/tcp.s.out")"$'\n'
+    [ -s "$work/tcp.s.err" ] && detail+="  cstar server stderr: $(head -n 3 "$work/tcp.s.err")"$'\n'
+  else
+    kill "$tcp_pid" 2>/dev/null
+    wait "$tcp_pid" 2>/dev/null
+    detail+="  the cstar server did not start: $(head -n 3 "$work/tcp.s.err")"$'\n'
+  fi
+  tcp_pid=""
+else
+  detail+="  python3 not found (the Python peer needs it)"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "tcp_python" "$detail"
+else
+  report_pass "$n" "tcp_python"
 fi
 
 # Extra check (p): argenv — args() and env() with real program arguments and

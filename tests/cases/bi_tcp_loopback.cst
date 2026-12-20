@@ -1,0 +1,84 @@
+// tcp_listen/tcp_connect over IPv4 loopback: accept, data both ways as text, bytes and buffer, recv sizes, shutdown and end of stream, close twice, attributes, display, type, identity, truthiness and hashing (SPEC §5.11.12)
+srv = tcp_listen("127.0.0.1", 0)
+print(srv.host, srv.port > 0, srv.closed, srv.timeout)
+print(type(srv), str(srv) == "<listener 127.0.0.1:" + str(srv.port) + ">", repr(srv) == str(srv))
+c = tcp_connect("127.0.0.1", srv.port)
+s = srv.accept()
+print(type(c), c, repr(s), c.closed, c.timeout, s.timeout)
+print(c.peer_host, c.peer_port == srv.port, c.local_host, c.local_port == s.peer_port)
+print(s.local_host, s.local_port == srv.port, s.peer_host)
+print(c == c, c == s, c is c, c != s, bool(c), bool(srv))
+try:
+    print(hash(c))
+except TypeError as e:
+    print(e)
+try:
+    d = {srv: 1}
+except TypeError as e:
+    print(e)
+
+print("-- text, bytes and buffer")
+c.send("héllo ")
+c.send(b"\x00\xff")
+b = buffer(3)
+b[0] = 65
+b[1] = 66
+b[2] = 67
+c.send(b)
+c.send("")
+got = b""
+while len(got) < 12:
+    got = got + s.recv(100)
+print(got, len(got))
+s.send("pong")
+print(c.recv(1), c.recv(2), c.recv(100))
+
+print("-- a big message arrives whole")
+chunk = "abcdefghij"
+parts = []
+for i in range(100000):
+    parts.append(chunk)
+big = "".join(parts)
+s.send(big)
+n = 0
+same = True
+while n < len(big):
+    p = c.recv(65536)
+    if decode(p) != big[n:n + len(p)]:
+        same = False
+    n += len(p)
+print(n, same)
+
+print("-- shutdown and end of stream")
+c.shutdown()
+c.shutdown()
+print(s.recv(10), s.recv(10))
+s.send("still open")
+print(c.recv(100))
+try:
+    c.send("x")
+except OSError as e:
+    print(e)
+s.close()
+print(c.recv(10))
+c.close()
+c.close()
+print(c.closed, s.closed, c, c.peer_port == srv.port)
+srv.close()
+srv.close()
+print(srv.closed, str(srv) == "<listener 127.0.0.1:" + str(srv.port) + ">")
+
+print("-- host names and every IPv4 address")
+l2 = tcp_listen("", 0)
+print(l2.host)
+x = tcp_connect("localhost", l2.port, 5)
+y = l2.accept()
+print(x.peer_host, x.timeout, y.timeout)
+x.set_timeout(None)
+y.set_timeout(2)
+print(x.timeout, y.timeout)
+y.set_timeout(0.25)
+print(y.timeout)
+x.close()
+y.close()
+l2.close()

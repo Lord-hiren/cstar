@@ -1,0 +1,7 @@
+::1 True
+::1 ::1 ::1 ::1 True
+b"over six"
+::
+::1 ::1
+OSError: cannot connect to 127.0.0.1:<port>: connection refused
+OSError: cannot connect to [::1]:1: connection refused

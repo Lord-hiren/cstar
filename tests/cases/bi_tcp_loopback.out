@@ -1,0 +1,25 @@
+127.0.0.1 True False None
+listener True True
+socket <socket> <socket> False None None
+127.0.0.1 True 127.0.0.1 True
+127.0.0.1 True 127.0.0.1
+True False True True True True
+TypeError: unhashable type: 'socket'
+TypeError: unhashable type: 'listener'
+-- text, bytes and buffer
+b"h\xc3\xa9llo \x00\xffABC" 12
+b"p" b"on" b"g"
+-- a big message arrives whole
+1000000 True
+-- shutdown and end of stream
+b"" b""
+b"still open"
+OSError: send() after shutdown()
+b""
+True True <socket> True
+True True
+-- host names and every IPv4 address
+0.0.0.0
+127.0.0.1 5.0 None
+None 2.0
+0.25

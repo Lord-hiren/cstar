@@ -1,0 +1,6 @@
+// An uncaught TCP error prints file:line: runtime error: with the OSError text and exits 1 (SPEC §5.11.12, §9.3)
+l = tcp_listen("127.0.0.1", 0)
+l.close()
+print("before")
+c = tcp_connect("127.0.0.1", l.port)
+print("not reached")

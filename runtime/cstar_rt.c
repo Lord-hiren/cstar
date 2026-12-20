@@ -40,6 +40,11 @@
 #include <dlfcn.h>  /* dlopen/dlsym: extern libraries (in glibc ≥ 2.34) */
 #include <fcntl.h>  /* open: the proc_open access check (SPEC §15.6) */
 #include <sys/uio.h> /* struct iovec: process_vm_readv/writev */
+#include <arpa/inet.h>   /* inet_ntop: TCP addresses (SPEC §5.11.12) */
+#include <netdb.h>       /* getaddrinfo */
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
 #endif
 
 /* ---- operating-system layer -------------------------------------------- *
@@ -80,6 +85,42 @@ static int cs_os_proc_read(void* h, int64_t pid, uint64_t addr, void* dst, size_
 static int cs_os_proc_write(void* h, int64_t pid, uint64_t addr, const void* src,
                             size_t n);
 static void cs_os_proc_close(void* h);
+/* TCP (SPEC §5.11.12). Handles are fds / SOCKETs as intptr_t, -1 = none.
+ * Every call returns CS_NET_OK or the reason it failed; *oserr receives the
+ * OS's own code, which only CS_NET_OTHER shows. A timeout is in seconds,
+ * < 0 meaning none. Sockets are made non-inheritable, and every wait goes
+ * through poll/select so a timeout bounds it. */
+enum {
+  CS_NET_OK = 0, CS_NET_REFUSED, CS_NET_RESET, CS_NET_TIMEDOUT, CS_NET_NETUNREACH,
+  CS_NET_HOSTUNREACH, CS_NET_INUSE, CS_NET_ADDRNOTAVAIL, CS_NET_ACCES, CS_NET_MFILE,
+  CS_NET_OTHER
+};
+#define CS_NET_MAXADDR 16
+/* The addresses `host` (UTF-8, NUL-terminated, not empty) resolves to, in
+ * the resolver's order; the count (at most max), 0 when it does not resolve. */
+static int cs_os_net_resolve(const char* host, bool passive, cs_netaddr* out, int max);
+static int cs_os_net_connect(const cs_netaddr* a, double timeout, intptr_t* h,
+                             cs_netaddr* local, int* oserr);
+static int cs_os_net_listen(const cs_netaddr* a, int backlog, intptr_t* h,
+                            cs_netaddr* bound, int* oserr);
+static int cs_os_net_accept(intptr_t lh, double timeout, intptr_t* h, cs_netaddr* local,
+                            cs_netaddr* peer, int* oserr);
+/* Sends all n bytes; a timeout bounds the whole call. */
+static int cs_os_net_send(intptr_t h, const char* p, size_t n, double timeout, int* oserr);
+/* 1..n bytes into p, or *got = 0 at the end of the stream. */
+static int cs_os_net_recv(intptr_t h, char* p, size_t n, double timeout, size_t* got,
+                          int* oserr);
+static void cs_os_net_shutdown(intptr_t h);
+static void cs_os_net_close(intptr_t h);
+/* The numeric address as text (IPv6 without brackets); its length. */
+static size_t cs_os_net_ntop(const cs_netaddr* a, char* out, size_t cap);
+/* Shared TCP helpers (defined with the socket methods). */
+static size_t cs_net_fmt_ep(char* out, size_t cap, const cs_netaddr* a);
+static bool cs_net_attr(cs_value obj, const char* name, cs_value* out, int line);
+static cs_value cs_method_socket(cs_value obj, const char* m, const cs_value* args, size_t n,
+                                 int line);
+static cs_value cs_method_listener(cs_value obj, const char* m, const cs_value* args,
+                                   size_t n, int line);
 
 #ifndef _WIN32
 static void cs_os_init(void) {}
@@ -214,6 +255,244 @@ static int cs_os_proc_write(void* h, int64_t pid, uint64_t addr, const void* src
 }
 
 static void cs_os_proc_close(void* h) { (void)h; }
+
+/* ---- TCP (SPEC §5.11.12), POSIX ---- */
+
+static int cs_net_map_errno(int e) {
+  switch (e) {
+    case ECONNREFUSED: return CS_NET_REFUSED;
+    case ECONNRESET:
+    case ECONNABORTED:
+    case EPIPE: return CS_NET_RESET;
+    case ETIMEDOUT: return CS_NET_TIMEDOUT;
+    case ENETUNREACH:
+    case ENETDOWN: return CS_NET_NETUNREACH;
+    case EHOSTUNREACH:
+#ifdef EHOSTDOWN
+    case EHOSTDOWN:
+#endif
+      return CS_NET_HOSTUNREACH;
+    case EADDRINUSE: return CS_NET_INUSE;
+    case EADDRNOTAVAIL: return CS_NET_ADDRNOTAVAIL;
+    case EACCES:
+    case EPERM: return CS_NET_ACCES;
+    case EMFILE:
+    case ENFILE: return CS_NET_MFILE;
+    default: return CS_NET_OTHER;
+  }
+}
+
+static int cs_net_fail(int* oserr) {
+  *oserr = errno;
+  return cs_net_map_errno(errno);
+}
+
+static socklen_t cs_net_to_sa(const cs_netaddr* a, struct sockaddr_storage* ss) {
+  memset(ss, 0, sizeof *ss);
+  if (a->fam == 6) {
+    struct sockaddr_in6* s6 = (struct sockaddr_in6*)ss;
+    s6->sin6_family = AF_INET6;
+    s6->sin6_port = htons(a->port);
+    memcpy(&s6->sin6_addr, a->a, 16u);
+    return (socklen_t)sizeof *s6;
+  } else {
+    struct sockaddr_in* s4 = (struct sockaddr_in*)ss;
+    s4->sin_family = AF_INET;
+    s4->sin_port = htons(a->port);
+    memcpy(&s4->sin_addr, a->a, 4u);
+    return (socklen_t)sizeof *s4;
+  }
+}
+
+static void cs_net_from_sa(const struct sockaddr* sa, cs_netaddr* a) {
+  memset(a, 0, sizeof *a);
+  if (sa->sa_family == AF_INET6) {
+    const struct sockaddr_in6* s6 = (const struct sockaddr_in6*)sa;
+    a->fam = 6;
+    memcpy(a->a, &s6->sin6_addr, 16u);
+    a->port = ntohs(s6->sin6_port);
+  } else if (sa->sa_family == AF_INET) {
+    const struct sockaddr_in* s4 = (const struct sockaddr_in*)sa;
+    a->fam = 4;
+    memcpy(a->a, &s4->sin_addr, 4u);
+    a->port = ntohs(s4->sin_port);
+  }
+}
+
+static void cs_net_name(int fd, bool peer, cs_netaddr* a) {
+  struct sockaddr_storage ss;
+  socklen_t sl = (socklen_t)sizeof ss;
+  memset(a, 0, sizeof *a);
+  if ((peer ? getpeername(fd, (struct sockaddr*)&ss, &sl)
+            : getsockname(fd, (struct sockaddr*)&ss, &sl)) == 0)
+    cs_net_from_sa((const struct sockaddr*)&ss, a);
+}
+
+/* Waits for `ev` on fd until the deadline (cs_os_clock seconds, < 0: none):
+ * 1 ready, 0 timed out. Signals restart the wait with the time left. */
+static int cs_net_wait(int fd, short ev, double deadline) {
+  for (;;) {
+    struct pollfd pf;
+    int ms = -1, r;
+    if (deadline >= 0) {
+      double left = deadline - cs_os_clock();
+      if (left <= 0) return 0;
+      ms = left > 2e9 / 1000.0 ? 2000000000 : (int)(left * 1000.0) + 1;
+    }
+    pf.fd = fd;
+    pf.events = ev;
+    pf.revents = 0;
+    r = poll(&pf, 1, ms);
+    if (r > 0) return 1;
+    if (r < 0 && errno != EINTR) return 1; /* let the operation report it */
+  }
+}
+
+static double cs_net_deadline(double timeout) {
+  return timeout < 0 ? -1.0 : cs_os_clock() + timeout;
+}
+
+static int cs_os_net_resolve(const char* host, bool passive, cs_netaddr* out, int max) {
+  struct addrinfo hints, *res = NULL, *ai;
+  int n = 0;
+  memset(&hints, 0, sizeof hints);
+  hints.ai_family = AF_UNSPEC;
+  hints.ai_socktype = SOCK_STREAM;
+  hints.ai_flags = passive ? AI_PASSIVE : 0;
+  if (getaddrinfo(host, NULL, &hints, &res) != 0) return 0;
+  for (ai = res; ai != NULL && n < max; ai = ai->ai_next)
+    if (ai->ai_family == AF_INET || ai->ai_family == AF_INET6)
+      cs_net_from_sa(ai->ai_addr, &out[n++]);
+  freeaddrinfo(res);
+  return n;
+}
+
+static int cs_net_socket(int fam, int* oserr) {
+  int fd = socket(fam == 6 ? AF_INET6 : AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK,
+                  IPPROTO_TCP);
+  if (fd < 0) *oserr = errno;
+  return fd;
+}
+
+static int cs_os_net_connect(const cs_netaddr* a, double timeout, intptr_t* h,
+                             cs_netaddr* local, int* oserr) {
+  struct sockaddr_storage ss;
+  socklen_t sl = cs_net_to_sa(a, &ss);
+  double deadline = cs_net_deadline(timeout);
+  int fd = cs_net_socket(a->fam, oserr), err = 0;
+  socklen_t el = (socklen_t)sizeof err;
+  if (fd < 0) return cs_net_map_errno(*oserr);
+  if (connect(fd, (struct sockaddr*)&ss, sl) != 0) {
+    if (errno != EINPROGRESS && errno != EINTR) {
+      int r = cs_net_fail(oserr);
+      close(fd);
+      return r;
+    }
+    if (!cs_net_wait(fd, POLLOUT, deadline)) {
+      close(fd);
+      *oserr = ETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) != 0) err = errno;
+    if (err != 0) {
+      close(fd);
+      *oserr = err;
+      return cs_net_map_errno(err);
+    }
+  }
+  cs_net_name(fd, false, local);
+  *h = fd;
+  return CS_NET_OK;
+}
+
+static int cs_os_net_listen(const cs_netaddr* a, int backlog, intptr_t* h,
+                            cs_netaddr* bound, int* oserr) {
+  struct sockaddr_storage ss;
+  socklen_t sl = cs_net_to_sa(a, &ss);
+  int fd = cs_net_socket(a->fam, oserr), one = 1;
+  if (fd < 0) return cs_net_map_errno(*oserr);
+  (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, (socklen_t)sizeof one);
+  if (a->fam == 6) (void)setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, (socklen_t)sizeof one);
+  if (bind(fd, (struct sockaddr*)&ss, sl) != 0 || listen(fd, backlog) != 0) {
+    int r = cs_net_fail(oserr);
+    close(fd);
+    return r;
+  }
+  cs_net_name(fd, false, bound);
+  *h = fd;
+  return CS_NET_OK;
+}
+
+static int cs_os_net_accept(intptr_t lh, double timeout, intptr_t* h, cs_netaddr* local,
+                            cs_netaddr* peer, int* oserr) {
+  double deadline = cs_net_deadline(timeout);
+  for (;;) {
+    int fd = accept((int)lh, NULL, NULL); /* accept4 is GNU-only */
+    if (fd >= 0) {
+      (void)fcntl(fd, F_SETFD, FD_CLOEXEC); /* single-threaded: no race */
+      (void)fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+      cs_net_name(fd, false, local);
+      cs_net_name(fd, true, peer);
+      *h = fd;
+      return CS_NET_OK;
+    }
+    if (errno == EINTR || errno == ECONNABORTED) continue;
+    if (errno != EAGAIN && errno != EWOULDBLOCK) return cs_net_fail(oserr);
+    if (!cs_net_wait((int)lh, POLLIN, deadline)) {
+      *oserr = ETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+  }
+}
+
+static int cs_os_net_send(intptr_t h, const char* p, size_t n, double timeout, int* oserr) {
+  double deadline = cs_net_deadline(timeout);
+  while (n > 0) {
+    ssize_t w = send((int)h, p, n, MSG_NOSIGNAL | MSG_DONTWAIT);
+    if (w >= 0) {
+      p += w;
+      n -= (size_t)w;
+      continue;
+    }
+    if (errno == EINTR) continue;
+    if (errno != EAGAIN && errno != EWOULDBLOCK) return cs_net_fail(oserr);
+    if (!cs_net_wait((int)h, POLLOUT, deadline)) {
+      *oserr = ETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+  }
+  return CS_NET_OK;
+}
+
+static int cs_os_net_recv(intptr_t h, char* p, size_t n, double timeout, size_t* got,
+                          int* oserr) {
+  double deadline = cs_net_deadline(timeout);
+  for (;;) {
+    ssize_t r = recv((int)h, p, n, MSG_DONTWAIT);
+    if (r >= 0) {
+      *got = (size_t)r;
+      return CS_NET_OK;
+    }
+    if (errno == EINTR) continue;
+    if (errno != EAGAIN && errno != EWOULDBLOCK) return cs_net_fail(oserr);
+    if (!cs_net_wait((int)h, POLLIN, deadline)) {
+      *oserr = ETIMEDOUT;
+      return CS_NET_TIMEDOUT;
+    }
+  }
+}
+
+static void cs_os_net_shutdown(intptr_t h) { (void)shutdown((int)h, SHUT_WR); }
+
+static void cs_os_net_close(intptr_t h) { (void)close((int)h); }
+
+static size_t cs_os_net_ntop(const cs_netaddr* a, char* out, size_t cap) {
+  if (a->fam == 0 || inet_ntop(a->fam == 6 ? AF_INET6 : AF_INET, a->a, out, (socklen_t)cap) == NULL) {
+    out[0] = '\0';
+    return 0;
+  }
+  return strlen(out);
+}
 #endif
 
 /* ---- process state --------------------------------------------------- */
@@ -1065,6 +1344,8 @@ const char* cs_type_name(cs_value v) {
     case CS_PTR: return "ptr";           /* SPEC §15.2 */
     case CS_BUFFER: return "buffer";     /* SPEC §15.5 */
     case CS_PROCESS: return "process";   /* SPEC §15.6 */
+    case CS_SOCKET: return "socket";     /* SPEC §5.11.12 */
+    case CS_LISTENER: return "listener"; /* SPEC §5.11.12 */
     case CS_MISSING: return "unset"; /* internal sentinel; never observable */
   }
   return "unset";
@@ -1171,6 +1452,8 @@ static void cs_gc_mark_value(cs_value v) {
     case CS_IVEC:
     case CS_BUFFER: /* SPEC §15.5: leaf payload, storage freed by the sweep */
     case CS_PROCESS: /* SPEC §15.6: leaf payload, handle closed by the sweep */
+    case CS_SOCKET:   /* SPEC §5.11.12: leaf payload, handle closed by the sweep */
+    case CS_LISTENER:
     case CS_ITERATOR: /* SPEC §5.11.5: boxed iteration state — the sweep
                        * frees its source iterator, so a live one that is
                        * never marked dies at the first collection */
@@ -1343,6 +1626,11 @@ static void cs_gc_sweep(void) {
         if (po->as.proc.open) cs_os_proc_close(po->as.proc.h);
         po->as.proc.open = false;
         po->as.proc.h = NULL;
+      } else if (kind == CS_SOCKET || kind == CS_LISTENER) {
+        /* SPEC §5.11.12: the collector closes an unreachable socket */
+        cs_obj* so = (cs_obj*)payload;
+        if (so->as.sock.h != -1) cs_os_net_close(so->as.sock.h);
+        so->as.sock.h = -1;
       }
       if (b->h.prev != NULL) b->h.prev->h.next = next;
       else cs_gc_head = next;
@@ -1758,6 +2046,8 @@ static int cs_value_eq(cs_value a, cs_value b) {
     case CS_ITERATOR:     /* SPEC §5.11.5: iterators/files by identity */
     case CS_FILE:
     case CS_PROCESS:      /* SPEC §15.6 */
+    case CS_SOCKET:       /* SPEC §5.11.12 */
+    case CS_LISTENER:
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: by address */
       return a.as.ptr == b.as.ptr;
@@ -2424,6 +2714,18 @@ static void cs_display_buf(cs_buf* b, cs_value v, int line) {
                   line);
       cs_buf_addn(b, "'>", 2u, line);
       break;
+    case CS_SOCKET: /* SPEC §5.11.12 */
+      cs_buf_addn(b, "<socket>", 8u, line);
+      break;
+    case CS_LISTENER: { /* SPEC §5.11.12: <listener host:port>, also once closed */
+      char t[96];
+      size_t k;
+      memcpy(t, "<listener ", 10u);
+      k = 10u + cs_net_fmt_ep(t + 10, sizeof t - 10u, &v.as.o->as.sock.local);
+      t[k++] = '>';
+      cs_buf_addn(b, t, k, line);
+      break;
+    }
     case CS_PROCESS: { /* SPEC §15.6: <process <pid>>, also once closed */
       char t[40];
       int k = snprintf(t, sizeof t, "<process %" PRId64 ">", v.as.o->as.proc.pid);
@@ -4279,6 +4581,10 @@ cs_value cs_getattr(cs_value obj, const char* name, int line) {
     if (strcmp(name, "name") == 0)
       return cs_str(obj.as.o->as.file.path, strlen(obj.as.o->as.file.path));
   }
+  if (obj.tag == CS_SOCKET || obj.tag == CS_LISTENER) { /* SPEC §5.11.12 */
+    cs_value r;
+    if (cs_net_attr(obj, name, &r, line)) return r;
+  }
   if (obj.tag == CS_PROCESS) { /* SPEC §15.6 */
     if (strcmp(name, "pid") == 0) return cs_int(obj.as.o->as.proc.pid);
     if (strcmp(name, "closed") == 0) return cs_bool(!obj.as.o->as.proc.open);
@@ -4355,6 +4661,8 @@ bool cs_identical(cs_value a, cs_value b, int line) {
     case CS_FILE:
     case CS_BUFFER:       /* SPEC §15.5: a buffer is an object */
     case CS_PROCESS:      /* SPEC §15.6 */
+    case CS_SOCKET:       /* SPEC §5.11.12 */
+    case CS_LISTENER:
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: the same address */
       return a.as.ptr == b.as.ptr;
@@ -6570,6 +6878,8 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
     case CS_FILE: return cs_method_file(obj, name, args, nargs, line);
     case CS_BUFFER: return cs_method_buffer(obj, name, args, nargs, line);
     case CS_PROCESS: return cs_method_process(obj, name, args, nargs, line);
+    case CS_SOCKET: return cs_method_socket(obj, name, args, nargs, line);
+    case CS_LISTENER: return cs_method_listener(obj, name, args, nargs, line);
     default:
       cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'",
                        cs_type_name(obj), name);
@@ -6879,6 +7189,8 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
     case CS_PTR: /* SPEC §15.2: repr == display (`<ptr 0x…>`) */
     case CS_BUFFER: /* SPEC §15.5: repr == display (`<buffer of N bytes>`) */
     case CS_PROCESS: /* SPEC §15.6: repr == display (`<process <pid>>`) */
+    case CS_SOCKET:  /* SPEC §5.11.12: repr == display */
+    case CS_LISTENER:
       cs_display_buf(b, v, line);
       break;
     default: /* CS_UNSET / CS_MISSING are unreachable behind cs_no_missing */
@@ -7537,6 +7849,8 @@ static bool cs_attr_probe(cs_value obj, const char* name, int line) {
   if (obj.tag == CS_PTR) return strcmp(name, "address") == 0; /* §15.2 */
   if (obj.tag == CS_PROCESS) /* §15.6 */
     return strcmp(name, "pid") == 0 || strcmp(name, "closed") == 0;
+  if (obj.tag == CS_SOCKET || obj.tag == CS_LISTENER) /* §5.11.12 */
+    return cs_net_attr(obj, name, NULL, 0);
   return false;
 }
 
@@ -7708,6 +8022,8 @@ cs_value cs_builtin_id(cs_value obj, int line) {
     case CS_FILE:
     case CS_BUFFER:  /* SPEC §15.5 */
     case CS_PROCESS: /* SPEC §15.6 */
+    case CS_SOCKET:  /* SPEC §5.11.12 */
+    case CS_LISTENER:
       /* heap objects: the pointer with bit 63 set (SPEC §5.11.5) — no two
        * live heap objects share one. */
       return cs_int((int64_t)((uint64_t)(uintptr_t)obj.as.o | (1ULL << 63)));
@@ -9639,6 +9955,327 @@ cs_value cs_builtin_url_encode(cs_value text, int line) {
   }
   cs_buf_end(&b, line);
   return cs_text_from_buf(&b, line);
+}
+
+/* ---- TCP sockets (SPEC §5.11.12) ------------------------------------- *
+ * tcp_connect/tcp_listen and the socket/listener methods. The OS work is
+ * in cs_os_net_* (POSIX above, Winsock in cstar_rt_win.c); this part checks
+ * the arguments in SPEC order (closed object, types, values, OS) and turns
+ * an OS failure into its OS-neutral reason text. No GC allocation happens
+ * while a call waits: results are copied into GC memory afterwards. */
+
+static const char* cs_net_reason(int r, int oserr, char* buf, size_t cap) {
+  switch (r) {
+    case CS_NET_REFUSED: return "connection refused";
+    case CS_NET_RESET: return "connection reset by peer";
+    case CS_NET_TIMEDOUT: return "timed out";
+    case CS_NET_NETUNREACH: return "network is unreachable";
+    case CS_NET_HOSTUNREACH: return "host is unreachable";
+    case CS_NET_INUSE: return "address already in use";
+    case CS_NET_ADDRNOTAVAIL: return "address not available";
+    case CS_NET_ACCES: return "permission denied";
+    case CS_NET_MFILE: return "too many open files";
+    default: snprintf(buf, cap, "error %d", oserr); return buf;
+  }
+}
+
+/* host:port, an IPv6 host in brackets. Returns the length written. */
+static size_t cs_net_fmt_hp(char* out, size_t cap, const char* host, size_t hlen,
+                            int64_t port) {
+  bool v6 = memchr(host, ':', hlen) != NULL;
+  int k = snprintf(out, cap, "%s%.*s%s:%" PRId64, v6 ? "[" : "", (int)hlen, host,
+                   v6 ? "]" : "", port);
+  if (k < 0) return 0;
+  return (size_t)k < cap ? (size_t)k : cap - 1u;
+}
+
+static size_t cs_net_fmt_ep(char* out, size_t cap, const cs_netaddr* a) {
+  char h[64];
+  size_t hl = cs_os_net_ntop(a, h, sizeof h);
+  return cs_net_fmt_hp(out, cap, h, hl, (int64_t)a->port);
+}
+
+/* A timeout argument's type: CS_MISSING/None → < 0 (none). */
+static void cs_net_timeout_type(cs_value v, const char* f, const char* p, int line) {
+  if (v.tag != CS_MISSING && v.tag != CS_NONE && v.tag != CS_INT && v.tag != CS_FLOAT)
+    cs_runtime_error_as("TypeError", line,
+                        "%s() argument '%s' must be int, float or None, got %s", f, p,
+                        cs_type_name(v));
+}
+
+static double cs_net_timeout_value(cs_value v, const char* f, int line) {
+  double t;
+  if (v.tag == CS_MISSING || v.tag == CS_NONE) return -1.0;
+  t = v.tag == CS_FLOAT ? v.as.d : (double)v.as.i;
+  if (!(t > 0) || !isfinite(t)) {
+    cs_value d = cs_builtin_str(v, line);
+    cs_runtime_error_as("ValueError", line, "%s() timeout must be a positive number, got %.*s",
+                        f, (int)d.as.s.len, d.as.s.p);
+  }
+  return t;
+}
+
+/* The host as a C string for the resolver: false when it cannot be one
+ * (empty, an embedded NUL, longer than any host name). */
+static bool cs_net_host_c(cs_value host, char* out, size_t cap) {
+  size_t n = host.as.s.len;
+  if (n == 0u || n >= cap || memchr(host.as.s.p, '\0', n) != NULL) return false;
+  memcpy(out, host.as.s.p, n);
+  out[n] = '\0';
+  return true;
+}
+
+static cs_value cs_net_new(cs_tag kind, intptr_t h, double timeout, const cs_netaddr* local,
+                           const cs_netaddr* peer, int line) {
+  cs_obj* o = cs_obj_new(kind, line); /* may collect: h is not yet owned */
+  o->as.sock.h = h;
+  o->as.sock.timeout = timeout;
+  o->as.sock.local = *local;
+  if (peer != NULL)
+    o->as.sock.peer = *peer;
+  else
+    memset(&o->as.sock.peer, 0, sizeof o->as.sock.peer);
+  o->as.sock.shut = false;
+  return cs_obj_value(o, kind);
+}
+
+CS_NORETURN static void cs_net_raise_addr(const char* what, cs_value host, int64_t port,
+                                          int r, int oserr, int line) {
+  char hp[1100], rb[32];
+  (void)cs_net_fmt_hp(hp, sizeof hp, host.as.s.p, host.as.s.len, port);
+  cs_runtime_error_as("OSError", line, "cannot %s %s: %s", what, hp,
+                      cs_net_reason(r, oserr, rb, sizeof rb));
+}
+
+CS_NORETURN static void cs_net_raise_op(const char* m, int r, int oserr, int line) {
+  char rb[32];
+  if (r == CS_NET_TIMEDOUT) cs_runtime_error_as("OSError", line, "%s() timed out", m);
+  cs_runtime_error_as("OSError", line, "%s() failed: %s", m,
+                      cs_net_reason(r, oserr, rb, sizeof rb));
+}
+
+cs_value cs_builtin_tcp_connect(cs_value host, cs_value port, cs_value timeout, int line) {
+  static const char* F = "tcp_connect";
+  cs_netaddr addrs[CS_NET_MAXADDR], local;
+  char hc[1024];
+  double t;
+  int n, i, r = CS_NET_OTHER, oserr = 0;
+  intptr_t h = -1;
+  cs_no_missing2(host, port, line);
+  if (host.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "%s() argument 'host' must be text, got %s", F,
+                        cs_type_name(host));
+  if (port.tag != CS_INT) /* bool is not int (SPEC §5.3) */
+    cs_runtime_error_as("TypeError", line, "%s() argument 'port' must be int, got %s", F,
+                        cs_type_name(port));
+  cs_net_timeout_type(timeout, F, "timeout", line);
+  if (port.as.i < 1 || port.as.i > 65535)
+    cs_runtime_error_as("ValueError", line,
+                        "%s() port must be in range 1..65535, got %" PRId64, F, port.as.i);
+  t = cs_net_timeout_value(timeout, F, line);
+  n = cs_net_host_c(host, hc, sizeof hc) ? cs_os_net_resolve(hc, false, addrs, CS_NET_MAXADDR)
+                                         : 0;
+  if (n == 0)
+    cs_runtime_error_as("OSError", line, "cannot resolve host '%.*s'", (int)host.as.s.len,
+                        host.as.s.p);
+  for (i = 0; i < n; i++) { /* every address in turn (create_connection) */
+    addrs[i].port = (uint16_t)port.as.i;
+    r = cs_os_net_connect(&addrs[i], t, &h, &local, &oserr);
+    if (r == CS_NET_OK) return cs_net_new(CS_SOCKET, h, t, &local, &addrs[i], line);
+  }
+  cs_net_raise_addr("connect to", host, port.as.i, r, oserr, line);
+}
+
+cs_value cs_builtin_tcp_listen(cs_value host, cs_value port, cs_value backlog, int line) {
+  static const char* F = "tcp_listen";
+  cs_netaddr a, bound;
+  char hc[1024];
+  int64_t bl = 128;
+  int r, oserr = 0;
+  intptr_t h = -1;
+  cs_no_missing2(host, port, line);
+  if (host.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "%s() argument 'host' must be text, got %s", F,
+                        cs_type_name(host));
+  if (port.tag != CS_INT)
+    cs_runtime_error_as("TypeError", line, "%s() argument 'port' must be int, got %s", F,
+                        cs_type_name(port));
+  if (backlog.tag != CS_MISSING && backlog.tag != CS_INT)
+    cs_runtime_error_as("TypeError", line, "%s() argument 'backlog' must be int, got %s", F,
+                        cs_type_name(backlog));
+  if (port.as.i < 0 || port.as.i > 65535)
+    cs_runtime_error_as("ValueError", line,
+                        "%s() port must be in range 0..65535, got %" PRId64, F, port.as.i);
+  if (backlog.tag == CS_INT) {
+    bl = backlog.as.i;
+    if (bl < 0)
+      cs_runtime_error_as("ValueError", line,
+                          "%s() backlog must not be negative, got %" PRId64, F, bl);
+    if (bl > 65535) bl = 65535; /* every OS caps it lower anyway */
+  }
+  if (host.as.s.len == 0u) { /* "" = every IPv4 address */
+    memcpy(hc, "0.0.0.0", 8u);
+  } else if (!cs_net_host_c(host, hc, sizeof hc)) {
+    hc[0] = '\0';
+  }
+  if (hc[0] == '\0' || cs_os_net_resolve(hc, true, &a, 1) == 0)
+    cs_runtime_error_as("OSError", line, "cannot resolve host '%.*s'", (int)host.as.s.len,
+                        host.as.s.p);
+  a.port = (uint16_t)port.as.i;
+  r = cs_os_net_listen(&a, (int)bl, &h, &bound, &oserr);
+  if (r != CS_NET_OK) cs_net_raise_addr("listen on", host, port.as.i, r, oserr, line);
+  return cs_net_new(CS_LISTENER, h, -1.0, &bound, NULL, line);
+}
+
+static cs_value cs_net_host_text(const cs_netaddr* a, int line) {
+  char h[64];
+  size_t n = cs_os_net_ntop(a, h, sizeof h);
+  char* p = cs_gc_buf(CS_GC_TEXT, n, line);
+  memcpy(p, h, n);
+  return cs_str(p, n);
+}
+
+/* The attributes (SPEC §5.11.12). With out == NULL only says whether
+ * `name` is one (hasattr). */
+static bool cs_net_attr(cs_value obj, const char* name, cs_value* out, int line) {
+  cs_obj* o = obj.as.o;
+  bool lis = obj.tag == CS_LISTENER;
+  if (strcmp(name, "closed") == 0) {
+    if (out) *out = cs_bool(o->as.sock.h == -1);
+  } else if (strcmp(name, "timeout") == 0) {
+    if (out) *out = o->as.sock.timeout < 0 ? cs_none() : cs_float(o->as.sock.timeout);
+  } else if (strcmp(name, lis ? "host" : "local_host") == 0) {
+    if (out) *out = cs_net_host_text(&o->as.sock.local, line);
+  } else if (strcmp(name, lis ? "port" : "local_port") == 0) {
+    if (out) *out = cs_int((int64_t)o->as.sock.local.port);
+  } else if (!lis && strcmp(name, "peer_host") == 0) {
+    if (out) *out = cs_net_host_text(&o->as.sock.peer, line);
+  } else if (!lis && strcmp(name, "peer_port") == 0) {
+    if (out) *out = cs_int((int64_t)o->as.sock.peer.port);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+static void cs_net_check_open(cs_obj* o, const char* m, const char* t, int line) {
+  if (o->as.sock.h == -1)
+    cs_runtime_error_as("OSError", line, "%s() on a closed %s", m, t);
+}
+
+static void cs_net_close(cs_obj* o) {
+  if (o->as.sock.h != -1) cs_os_net_close(o->as.sock.h);
+  o->as.sock.h = -1;
+}
+
+static void cs_net_set_timeout(cs_obj* o, const char* m, const char* t, const cs_value* args,
+                               size_t n, int line) {
+  cs_arity_fixed(t, m, 1u, n, line);
+  cs_net_check_open(o, m, t, line);
+  cs_net_timeout_type(args[0], m, "t", line);
+  o->as.sock.timeout = cs_net_timeout_value(args[0], m, line);
+}
+
+/* recv scratch: reused, at most CS_NET_RECV_MAX bytes (recv may return
+ * fewer bytes than asked; SPEC §5.11.12). */
+#define CS_NET_RECV_MAX ((size_t)1 << 20)
+static char* cs_net_rbuf = NULL;
+static size_t cs_net_rcap = 0;
+
+static cs_value cs_method_socket(cs_value obj, const char* m, const cs_value* args, size_t n,
+                                 int line) {
+  static const char* T = "socket";
+  cs_obj* o = obj.as.o;
+  int r, oserr = 0;
+  if (strcmp(m, "close") == 0) {
+    cs_arity_fixed(T, m, 0u, n, line);
+    cs_net_close(o);
+    return cs_none();
+  }
+  if (strcmp(m, "send") == 0) {
+    const char* p;
+    size_t len;
+    cs_arity_fixed(T, m, 1u, n, line);
+    cs_net_check_open(o, m, T, line);
+    if (args[0].tag == CS_STRING || args[0].tag == CS_BYTES) {
+      p = args[0].as.s.p;
+      len = args[0].as.s.len;
+    } else if (args[0].tag == CS_BUFFER) {
+      p = (const char*)args[0].as.o->as.vec.data;
+      len = args[0].as.o->as.vec.len;
+    } else {
+      cs_runtime_error_as("TypeError", line,
+                          "send() argument 'data' must be text, bytes or buffer, got %s",
+                          cs_type_name(args[0]));
+    }
+    if (o->as.sock.shut) cs_runtime_error_as("OSError", line, "send() after shutdown()");
+    if (len == 0u) return cs_none();
+    r = cs_os_net_send(o->as.sock.h, p, len, o->as.sock.timeout, &oserr);
+    if (r != CS_NET_OK) cs_net_raise_op(m, r, oserr, line);
+    return cs_none();
+  }
+  if (strcmp(m, "recv") == 0) {
+    int64_t want;
+    size_t cap, got = 0;
+    char* p;
+    cs_arity_fixed(T, m, 1u, n, line);
+    cs_net_check_open(o, m, T, line);
+    want = cs_bm_int(args[0], m, "n", line);
+    if (want < 1)
+      cs_runtime_error_as("ValueError", line, "recv() size must be positive, got %" PRId64,
+                          want);
+    cap = (uint64_t)want < CS_NET_RECV_MAX ? (size_t)want : CS_NET_RECV_MAX;
+    if (cs_net_rcap < cap) {
+      char* nb = (char*)realloc(cs_net_rbuf, cap);
+      if (nb == NULL) cs_runtime_error(line, "out of memory");
+      cs_net_rbuf = nb;
+      cs_net_rcap = cap;
+    }
+    r = cs_os_net_recv(o->as.sock.h, cs_net_rbuf, cap, o->as.sock.timeout, &got, &oserr);
+    if (r != CS_NET_OK) cs_net_raise_op(m, r, oserr, line);
+    if (got == 0u) return cs_bytes_of(NULL, 0u);
+    p = cs_gc_buf(CS_GC_BYTES, got, line);
+    memcpy(p, cs_net_rbuf, got);
+    return cs_bytes_of(p, got);
+  }
+  if (strcmp(m, "shutdown") == 0) {
+    cs_arity_fixed(T, m, 0u, n, line);
+    cs_net_check_open(o, m, T, line);
+    if (!o->as.sock.shut) cs_os_net_shutdown(o->as.sock.h);
+    o->as.sock.shut = true;
+    return cs_none();
+  }
+  if (strcmp(m, "set_timeout") == 0) {
+    cs_net_set_timeout(o, m, T, args, n, line);
+    return cs_none();
+  }
+  cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
+}
+
+static cs_value cs_method_listener(cs_value obj, const char* m, const cs_value* args,
+                                   size_t n, int line) {
+  static const char* T = "listener";
+  cs_obj* o = obj.as.o;
+  if (strcmp(m, "close") == 0) {
+    cs_arity_fixed(T, m, 0u, n, line);
+    cs_net_close(o);
+    return cs_none();
+  }
+  if (strcmp(m, "accept") == 0) {
+    cs_netaddr local, peer;
+    intptr_t h = -1;
+    int r, oserr = 0;
+    cs_arity_fixed(T, m, 0u, n, line);
+    cs_net_check_open(o, m, T, line);
+    r = cs_os_net_accept(o->as.sock.h, o->as.sock.timeout, &h, &local, &peer, &oserr);
+    if (r != CS_NET_OK) cs_net_raise_op(m, r, oserr, line);
+    return cs_net_new(CS_SOCKET, h, -1.0, &local, &peer, line);
+  }
+  if (strcmp(m, "set_timeout") == 0) {
+    cs_net_set_timeout(o, m, T, args, n, line);
+    return cs_none();
+  }
+  cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
 }
 
 /* ---- SPEC §5.11.11: json_text ------------------------------------------ *

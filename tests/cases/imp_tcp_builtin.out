@@ -1,0 +1,4 @@
+b"through the module"
+entry tcp_listen h 1
+entry tcp_connect h 3
+42 [1, 2]

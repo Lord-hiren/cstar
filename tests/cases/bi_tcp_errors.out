@@ -1,0 +1,73 @@
+-- argument types
+TypeError: tcp_connect() argument 'host' must be text, got int
+TypeError: tcp_connect() argument 'port' must be int, got text
+TypeError: tcp_connect() argument 'port' must be int, got bool
+TypeError: tcp_connect() argument 'port' must be int, got float
+TypeError: tcp_connect() argument 'timeout' must be int, float or None, got text
+TypeError: tcp_connect() argument 'timeout' must be int, float or None, got bool
+TypeError: tcp_connect() argument 'host' must be text, got None
+TypeError: tcp_listen() argument 'host' must be text, got bytes
+TypeError: tcp_listen() argument 'port' must be int, got None
+TypeError: tcp_listen() argument 'backlog' must be int, got float
+TypeError: tcp_listen() argument 'backlog' must be int, got bool
+-- argument values
+ValueError: tcp_connect() port must be in range 1..65535, got 0
+ValueError: tcp_connect() port must be in range 1..65535, got 65536
+ValueError: tcp_connect() port must be in range 1..65535, got -1
+ValueError: tcp_connect() timeout must be a positive number, got 0
+ValueError: tcp_connect() timeout must be a positive number, got -2.5
+ValueError: tcp_connect() timeout must be a positive number, got nan
+ValueError: tcp_connect() timeout must be a positive number, got inf
+ValueError: tcp_connect() port must be in range 1..65535, got 0
+ValueError: tcp_listen() port must be in range 0..65535, got 65536
+ValueError: tcp_listen() port must be in range 0..65535, got -5
+ValueError: tcp_listen() backlog must not be negative, got -1
+-- hosts that do not resolve
+OSError: cannot resolve host ''
+OSError: cannot resolve host 'a..b'
+OSError: cannot resolve host 'no such host'
+OSError: cannot resolve host 'local'
+OSError: cannot resolve host 'a..b'
+OSError: cannot resolve host ''
+-- the OS refuses
+OSError: cannot connect to 127.0.0.1:<gone>: connection refused
+OSError: cannot connect to [::1]:<gone>: connection refused
+OSError: cannot listen on 127.0.0.1:<busy>: address already in use
+-- timeouts
+OSError: recv() timed out
+OSError: accept() timed out
+OSError: send() timed out
+-- the other side went away
+OSError: recv() failed: connection reset by peer
+OSError: send() failed: connection reset by peer
+-- methods: arity, types, values
+TypeError: 'socket.recv() takes 1 argument(s), got 0
+TypeError: 'socket.recv() takes 1 argument(s), got 2
+TypeError: recv() argument 'n' must be int, got text
+TypeError: recv() argument 'n' must be int, got bool
+ValueError: recv() size must be positive, got 0
+ValueError: recv() size must be positive, got -3
+TypeError: send() argument 'data' must be text, bytes or buffer, got int
+TypeError: send() argument 'data' must be text, bytes or buffer, got None
+TypeError: set_timeout() argument 't' must be int, float or None, got text
+ValueError: set_timeout() timeout must be a positive number, got 0
+TypeError: 'socket.set_timeout() takes 1 argument(s), got 0
+TypeError: 'socket.close() takes 0 argument(s), got 1
+TypeError: 'listener.accept() takes 0 argument(s), got 1
+ValueError: set_timeout() timeout must be a positive number, got -1
+TypeError: 'socket' object has no method 'listen'
+TypeError: 'listener' object has no method 'send'
+AttributeError: 'socket' object has no attribute 'port'
+AttributeError: 'listener' object has no attribute 'peer_host'
+-- use after close
+OSError: send() on a closed socket
+OSError: send() on a closed socket
+OSError: recv() on a closed socket
+OSError: shutdown() on a closed socket
+OSError: set_timeout() on a closed socket
+OSError: accept() on a closed listener
+OSError: set_timeout() on a closed listener
+no error: None
+no error: None
+True False True False
+done
