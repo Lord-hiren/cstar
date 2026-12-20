@@ -17,19 +17,17 @@ phases = 5
 [phase]
 number = 15
 name = "JSON parse and stringify"
-status = "planning"
-plans_completed = 0
+status = "in_progress"
+plans_completed = 1
 
 [loop]
-position = "APPLY"
-plan = "15-01"
-plan_path = "phases/15-json/15-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 33
+total_plans = 34
 total_phases = 37
 phases_completed = 14
-last_activity = "2026-12-20T11:05:00Z"
+last_activity = "2026-12-20T11:20:00Z"

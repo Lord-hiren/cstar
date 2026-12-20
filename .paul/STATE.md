@@ -11,29 +11,29 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-19 — after Phase 14)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.5 Native Interop code-complete (all of SPEC §15). Open: push for the first Windows CI run of Phases 11–14, publish 0.4.0, then /paul:complete-milestone for v0.4 and v0.5
+**Current focus:** v0.6 Built-in Server & JSON — Phase 15 (JSON): json_text done (15-01), json_parse next (15-02). Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 15 of 19 — 1st of 5 in v0.6 (JSON parse and stringify) — Applying
-Plan: 15-01 applied (3 of 3 tasks), awaiting UNIFY
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-20 — Applied 15-01 (864e3a6, 89f19c5, 0c771ef): SPEC §5.11.11, json_text, editor/docs; make test 496/0, smoke 1639/0, check_docs 65 samples + 373 links, differential 0/480 000, A/B 463 cases 0 diffs
+Phase: 15 of 19 — 1st of 5 in v0.6 (JSON parse and stringify) — In progress (1 of 2 plans)
+Plan: 15-01 complete (unified); 15-02 (json_parse) not yet planned
+Status: Loop closed, ready for the next PLAN
+Last activity: 2026-12-20 — Unified 15-01 (SUMMARY); applied earlier (864e3a6, 89f19c5, 0c771ef): SPEC §5.11.11, json_text, editor/docs; make test 496/0, smoke 1639/0, check_docs 65 samples + 373 links, differential 0/480 000, A/B 463 cases 0 diffs
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed in linux Build on a compiler warning — log not yet seen)
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
-- v0.6 Built-in Server & JSON: [░░░░░░░░░░] 0%
-- Phase 15: [█████░░░░░] 50% (15-01 applied)
+- v0.6 Built-in Server & JSON: [█░░░░░░░░░] 10% (Phase 15: 1 of 2 plans)
+- Phase 15: [█████░░░░░] 50% (15-01 ✓, 15-02 json_parse next)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [15-01 applied, awaiting UNIFY]
+  ✓        ✓        ✓     [Loop complete — ready for the next PLAN (15-02)]
 ```
 
 ## Accumulated Context
@@ -42,6 +42,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-20 (15-01 unify): 15-01 complete. json_text = Python json.dumps byte for byte (0 diffs / 480 000; tests/json/differential.py, stdin-fed); its own Python-repr float writer (shortest %.*e + same-length neighbour), cstar display unchanged; GC-block output + frame stack in protect slots (leak-free raise, gc_json_text); depth limit 10 000 counts empty containers; no named args; guides say 84 builtins until json_parse lands (SPEC 85) | Phase 15 | 15-02 implements SPEC §5.11.11 json_parse unchanged and extends the differential to json.loads |
 | 2026-12-20 (15-01 planning, your answers): JSON as two flat shadowable builtins `json_parse(text)` and `json_text(value[, indent])`; output byte-identical to Python json.dumps (tested by a Python differential); v0.6 starts now on phase-15-json from main, v0.4/v0.5 closes later. Phase 15 = 15-01 (SPEC §5.11.11 for both + json_text) and 15-02 (json_parse) | Phase 15 | Builtins 83 → 85 |
 | 2026-12-19 (CI fix round): first CI on main a3aa34e red in windows-test (3 CR cases, gc_cfn_text), linux-install 22.04/debian 12 (MAP_ANONYMOUS), windows-install (extension_finds_cli, red since the Phase 11 push, so the local v0.4.0 tag 2c5a001 has it too). Fixed on phase-14-memory, not pushed, main unchanged | Phase 14 | Push phase-14-memory for a CI run; v0.4.0 tag's windows-install would fail the release job |
 | 2026-12-19 (your request "merge all with main"): local `main` fast-forwarded to phase-14-memory 09e87c4 (43 commits over 22319e2, Phases 11–14, no merge commit); every phase branch is contained; nothing pushed. main was fast-forwarded again after the Phase 14 transition commit | Phase 14 | You push main + the phase branches |
@@ -109,6 +110,7 @@ Full decision log: PROJECT.md → Key Decisions.
 
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
+| cstar's float display (print/str/repr, SPEC §5.6: %.15g→%.17g) differs from Python repr for some values (`1e15` → `1e+15`; `5e-324` → `4.94065645841247e-324`); json_text has its own repr writer. Moving display to Python repr changes print output (SPEC decision) | 15-01 | S | When convenient (decide) |
 | D-10: keep the real-VS-Code end-to-end test (45 checks) in the repo as a local-only check | 02-03 | S | Optional; any editor plan |
 | D-13: format error parity — cstar accepts a sign/`=`/`,` on text specs and a sign on `c` (Python raises), and rejects `,` with `e`/`g`/`%` (Python allows); documented as SPEC §5.11.5 item 16 (with bool/None-as-text and the shorter malformed-spec messages) | 03-02 | S | When convenient (decide: match Python or keep) |
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
@@ -140,7 +142,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 14 transition commit (14-02: 25fb2fe plan, 340ea3c, a509449, 28b8572, 8d79443, 09e87c4; local only). Before: the 14-01 UNIFY commit (14-01: 4a81687 plan, eeedcdb, c9fc3ce, 20a5bf3, 859c180; local only). Before: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-14-memory (from phase-13-ffi-extern b0f52ca; local only) — Phase 14 complete
+Branch: phase-15-json (from main 96bd795; local only) — 15-01 complete (158133a plan, 864e3a6, 89f19c5, 0c771ef, 9b86fba, + unify commit)
+phase-14-memory: Phase 14 complete (local only)
 main — fast-forwarded locally to phase-14-memory on 2026-12-19 (your request; no merge commit), including the Phase 14 transition commit; main = phase-14-memory. On GitHub main is still 755837f
 phase-13-ffi-extern: Phase 13 complete at b0f52ca (local only) — ready to push (carries Phases 11–12)
 phase-12-c-functions: Phase 12 complete at 0a60ef3 (12-01 + 12-02; local only)
@@ -159,9 +162,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: 15-01 applied
-Next action: /paul:unify .paul/phases/15-json/15-01-PLAN.md
-Resume file: .paul/phases/15-json/15-01-PLAN.md
+Stopped at: 15-01 unified (loop closed)
+Next action: /paul:plan for 15-02 (json_parse, SPEC §5.11.11)
+Resume file: .paul/phases/15-json/15-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*

@@ -227,7 +227,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 15 | 🚧 Planning — JSON parse and stringify: 15-01 SPEC §5.11.11 + `json_text(value[, indent])` byte-identical to Python `json.dumps`; 15-02 `json_parse(text)` with Python's error texts | Unlikely |
+| 15 | 🚧 In progress (1/2 plans) — JSON parse and stringify: 15-01 (✅ 2026-12-20) SPEC §5.11.11 + `json_text(value[, indent])`, byte-identical to Python `json.dumps` (0 diffs / 480 000 values); 15-02 `json_parse(text)` with Python's error texts | Unlikely |
 | 16 | Cross-platform TCP sockets | Likely |
 | 17 | Event loop (epoll/IOCP vs libuv) | Likely |
 | 18 | HTTP server API: routes, request/response, static files | Unlikely |
