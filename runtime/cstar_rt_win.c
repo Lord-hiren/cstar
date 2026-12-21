@@ -185,6 +185,72 @@ static FILE* cs_os_fopen(const char* utf8_path, const char* mode) {
   return f;
 }
 
+/* GetFinalPathNameByHandleW gives every part its on-disk case, so two real
+ * paths compare byte for byte. Only disk files and folders have one: a
+ * device name (CON, NUL, …) fails here. */
+static char* cs_os_realpath(const char* utf8_path) {
+  wchar_t* wpath = cs_win_widen(utf8_path);
+  wchar_t* buf = NULL;
+  HANDLE h;
+  DWORD n, cap = MAX_PATH, err = 0;
+  char* out = NULL;
+  size_t skip = 0;
+  if (wpath == NULL) {
+    errno = ENOENT;
+    return NULL;
+  }
+  h = CreateFileW(wpath, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                  OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  free(wpath);
+  if (h == INVALID_HANDLE_VALUE) {
+    err = GetLastError();
+    errno = err == ERROR_ACCESS_DENIED ? EACCES : ENOENT;
+    return NULL;
+  }
+  if (GetFileType(h) != FILE_TYPE_DISK) {
+    CloseHandle(h);
+    errno = ENOENT;
+    return NULL;
+  }
+  for (;;) {
+    wchar_t* nb = (wchar_t*)realloc(buf, (size_t)cap * sizeof *buf);
+    if (nb == NULL) break;
+    buf = nb;
+    n = GetFinalPathNameByHandleW(h, buf, cap, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (n == 0) break;
+    if (n < cap) {
+      if (n >= 8u && wcsncmp(buf, L"\\\\?\\UNC\\", 8u) == 0) {
+        skip = 6u; /* \\?\UNC\server\share → \\server\share */
+        buf[6] = L'\\';
+      } else if (n >= 4u && wcsncmp(buf, L"\\\\?\\", 4u) == 0) {
+        skip = 4u;
+      }
+      out = cs_win_narrow(buf + skip, (size_t)n - skip, NULL);
+      break;
+    }
+    cap = n + 1u;
+  }
+  CloseHandle(h);
+  free(buf);
+  if (out == NULL) errno = ENOENT;
+  return out;
+}
+
+static int cs_os_file_info(const char* utf8_path, int64_t* size, int64_t* mtime) {
+  struct _stat64 st;
+  wchar_t* wpath = cs_win_widen(utf8_path);
+  int r;
+  if (wpath == NULL) return 0;
+  r = _wstat64(wpath, &st);
+  free(wpath);
+  if (r != 0) return 0;
+  if ((st.st_mode & _S_IFMT) == _S_IFDIR) return 2;
+  if ((st.st_mode & _S_IFMT) != _S_IFREG) return 3;
+  *size = (int64_t)st.st_size;
+  *mtime = (int64_t)st.st_mtime;
+  return 1;
+}
+
 static long long cs_os_file_remaining(FILE* f) {
   struct _stat64 st;
   __int64 pos;

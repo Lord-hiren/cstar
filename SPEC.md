@@ -2135,7 +2135,8 @@ hi there
   `Connection`); a value in any other form is ignored. The file is read
   whole when the request is answered; a file over 1 GiB gets a 500 with
   `static file '<path>' is too large` on stderr as for a handler (at the
-  `static()` call's line, `<path>` as requested). The 301, 403, 404 and
+  `static()` call's line, `<path>` as requested), and one that cannot be
+  read to its end, `static file '<path>' could not be read`. The 301, 403, 404 and
   405 replies are automatic replies (below), the 301 with `Location`
   after `Content-Length`.
 - **Content types**, by the file's extension (after its last `.`, any

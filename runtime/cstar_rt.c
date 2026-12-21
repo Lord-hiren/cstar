@@ -60,6 +60,20 @@ static FILE* cs_os_fopen(const char* utf8_path, const char* mode);
 static long long cs_os_file_remaining(FILE* f); /* -1: not a regular file */
 static int cs_os_fseek(FILE* f, int64_t off, int whence); /* 0 on success */
 static int64_t cs_os_ftell(FILE* f);                      /* -1 on error */
+/* Static files (SPEC §5.11.14). The real absolute path of utf8_path
+ * (links and `..` resolved) as a malloc'd UTF-8 string without a trailing
+ * separator (except a root), or NULL with errno set (ENOENT when missing).
+ * CS_OS_SEP separates its parts. */
+static char* cs_os_realpath(const char* utf8_path);
+#ifdef _WIN32
+#define CS_OS_SEP '\\'
+#else
+#define CS_OS_SEP '/'
+#endif
+/* What utf8_path is, links followed: 0 missing or unreadable, 1 a regular
+ * file, 2 a folder, 3 anything else; *size and *mtime (whole seconds since
+ * the epoch) for a regular file. */
+static int cs_os_file_info(const char* utf8_path, int64_t* size, int64_t* mtime);
 /* One line through its '\n' (included) into the growing buffer *lb, as
  * POSIX getdelim: the byte count (NUL bytes inside count), or -1 at EOF
  * with nothing read. */
@@ -218,6 +232,27 @@ static double cs_os_clock(void) {
 
 static FILE* cs_os_fopen(const char* utf8_path, const char* mode) {
   return fopen(utf8_path, mode);
+}
+
+/* POSIX.1-2008 has it, but glibc declares it only for _XOPEN_SOURCE or
+ * _DEFAULT_SOURCE, and widening the feature macros would change every
+ * other declaration the runtime sees. */
+extern char* realpath(const char* restrict path, char* restrict resolved);
+
+static char* cs_os_realpath(const char* utf8_path) {
+  char* r = realpath(utf8_path, NULL);
+  if (r == NULL && errno == ENOTDIR) errno = ENOENT;
+  return r;
+}
+
+static int cs_os_file_info(const char* utf8_path, int64_t* size, int64_t* mtime) {
+  struct stat st;
+  if (stat(utf8_path, &st) != 0) return 0;
+  if (S_ISDIR(st.st_mode)) return 2;
+  if (!S_ISREG(st.st_mode)) return 3;
+  *size = (int64_t)st.st_size;
+  *mtime = (int64_t)st.st_mtime;
+  return 1;
 }
 
 static long long cs_os_file_remaining(FILE* f) {
@@ -11079,9 +11114,19 @@ typedef struct {
   int line;      /* the route() call: a bad return value is reported there */
 } cs_hroute;
 
+typedef struct {
+  char* prefix; /* "/" or "/a/b", NUL-terminated */
+  size_t plen;
+  char* dir;    /* the folder's real path, NUL-terminated */
+  size_t dlen;
+  int line;     /* the static() call: a 500 is reported there */
+} cs_hmount;
+
 typedef struct cs_happ {
   cs_hroute* r;
   size_t n, cap;
+  cs_hmount* m; /* static() mounts */
+  size_t nm, mcap;
   cs_obj* lis;   /* the listener after listen(), else NULL */
   bool closed;
 } cs_happ;
@@ -11326,6 +11371,11 @@ static void cs_http_free(cs_happ* a) {
     free(a->r[i].segs);
   }
   free(a->r);
+  for (i = 0; i < a->nm; i++) {
+    free(a->m[i].prefix);
+    free(a->m[i].dir);
+  }
+  free(a->m);
   free(a);
 }
 
@@ -11600,9 +11650,89 @@ static cs_value cs_http_close(cs_value appv, size_t n, int line) {
   return cs_none();
 }
 
+/* static(prefix, folder): mount a folder (SPEC §5.11.14 Static files). */
+static cs_value cs_http_static(cs_value appv, const cs_value* args, size_t n, int line) {
+  cs_happ* a = appv.as.o->as.app.a;
+  cs_value pv, fv;
+  cs_hmount mt;
+  char* fc;
+  size_t i;
+  int64_t sz, mt_s;
+  int kind, err;
+  cs_arity_fixed("app", "static", 2u, n, line);
+  if (a->closed) cs_runtime_error_as("OSError", line, "static() on a closed app");
+  pv = args[0];
+  fv = args[1];
+  if (pv.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "static() argument 'prefix' must be text, got %s",
+                        cs_type_name(pv));
+  if (fv.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "static() argument 'folder' must be text, got %s",
+                        cs_type_name(fv));
+  if (pv.as.s.len == 0u || pv.as.s.p[0] != '/')
+    cs_runtime_error_as("ValueError", line, "static() prefix must start with '/', got '%.*s'",
+                        (int)pv.as.s.len, pv.as.s.p);
+  if (pv.as.s.len > 1u) {
+    bool bad = pv.as.s.p[pv.as.s.len - 1u] == '/';
+    for (i = 1; i < pv.as.s.len && !bad; i++)
+      if (pv.as.s.p[i] == '/' && pv.as.s.p[i - 1u] == '/') bad = true;
+    if (bad)
+      cs_runtime_error_as("ValueError", line, "static() prefix has an empty segment: '%.*s'",
+                          (int)pv.as.s.len, pv.as.s.p);
+  }
+  for (i = 0; i < a->nm; i++)
+    if (a->m[i].plen == pv.as.s.len && memcmp(a->m[i].prefix, pv.as.s.p, pv.as.s.len) == 0)
+      cs_runtime_error_as("ValueError", line, "static() %.*s is already mounted",
+                          (int)pv.as.s.len, pv.as.s.p);
+  if (memchr(fv.as.s.p, '\0', fv.as.s.len) != NULL || fv.as.s.len == 0u)
+    cs_runtime_error_as("OSError", line, "static() folder '%.*s' does not exist",
+                        (int)fv.as.s.len, fv.as.s.p);
+  fc = (char*)malloc(fv.as.s.len + 1u);
+  if (fc == NULL) cs_runtime_error(line, "out of memory");
+  memcpy(fc, fv.as.s.p, fv.as.s.len);
+  fc[fv.as.s.len] = '\0';
+  mt.dir = cs_os_realpath(fc);
+  free(fc);
+  if (mt.dir == NULL)
+    cs_runtime_error_as("OSError", line, "static() folder '%.*s' does not exist",
+                        (int)fv.as.s.len, fv.as.s.p);
+  kind = cs_os_file_info(mt.dir, &sz, &mt_s);
+  if (kind != 2) {
+    free(mt.dir);
+    err = kind == 0;
+    cs_runtime_error_as("OSError", line, err ? "static() folder '%.*s' does not exist"
+                                             : "static() folder '%.*s' is not a folder",
+                        (int)fv.as.s.len, fv.as.s.p);
+  }
+  mt.dlen = strlen(mt.dir);
+  mt.prefix = (char*)malloc(pv.as.s.len + 1u);
+  if (mt.prefix == NULL) {
+    free(mt.dir);
+    cs_runtime_error(line, "out of memory");
+  }
+  memcpy(mt.prefix, pv.as.s.p, pv.as.s.len);
+  mt.prefix[pv.as.s.len] = '\0';
+  mt.plen = pv.as.s.len;
+  mt.line = line;
+  if (a->nm == a->mcap) {
+    size_t c = a->mcap ? a->mcap * 2u : 4u;
+    cs_hmount* nmv = (cs_hmount*)realloc(a->m, c * sizeof *nmv);
+    if (nmv == NULL) {
+      free(mt.dir);
+      free(mt.prefix);
+      cs_runtime_error(line, "out of memory");
+    }
+    a->m = nmv;
+    a->mcap = c;
+  }
+  a->m[a->nm++] = mt;
+  return cs_none();
+}
+
 static cs_value cs_method_app(cs_value obj, const char* m, const cs_value* args, size_t n,
                               int line) {
   if (strcmp(m, "route") == 0) return cs_http_route(obj, args, n, line);
+  if (strcmp(m, "static") == 0) return cs_http_static(obj, args, n, line);
   if (strcmp(m, "listen") == 0) return cs_http_listen(obj, args, n, line);
   if (strcmp(m, "close") == 0) return cs_http_close(obj, n, line);
   cs_runtime_error_as("TypeError", line, "'app' object has no method '%s'", m);
@@ -11816,20 +11946,27 @@ static void cs_hc_clen(size_t n, int line) {
   cs_hc_out(t, (size_t)k, line);
 }
 
-/* An automatic reply: the reason phrase as text/plain. */
-static void cs_hc_auto(int status, bool head, bool close, bool keep10, const char* allow,
-                       int line) {
+/* An automatic reply: the reason phrase as text/plain, with one more
+ * header hname: hval when hval is not NULL. */
+static void cs_hc_auto_h(int status, bool head, bool close, bool keep10, const char* hname,
+                         const char* hval, int line) {
   const char* rs = cs_http_reason(status);
   cs_hc_status(status, line);
   cs_hc_outs("Content-Type: text/plain; charset=utf-8\r\n", line);
   cs_hc_clen(strlen(rs), line);
-  if (allow != NULL) {
-    cs_hc_outs("Allow: ", line);
-    cs_hc_outs(allow, line);
+  if (hval != NULL) {
+    cs_hc_outs(hname, line);
+    cs_hc_out(": ", 2u, line);
+    cs_hc_outs(hval, line);
     cs_hc_out("\r\n", 2u, line);
   }
   cs_hc_end_head(close, keep10, line);
   if (!head) cs_hc_outs(rs, line);
+}
+
+static void cs_hc_auto(int status, bool head, bool close, bool keep10, const char* allow,
+                       int line) {
+  cs_hc_auto_h(status, head, close, keep10, "Allow", allow, line);
 }
 
 /* The reply to a handler's return value v (SPEC §5.11.14); raises the
@@ -11990,6 +12127,338 @@ static int cs_hc_strcmp(const void* a, const void* b) {
   return strcmp(*(const char* const*)a, *(const char* const*)b);
 }
 
+/* ---- static files (SPEC §5.11.14) ---- */
+
+#define CS_HC_FILE_MAX ((int64_t)1 << 30)
+
+static const char* const cs_hc_days[7] = {"Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"};
+static const char* const cs_hc_mons[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+/* Days since 1970-01-01 of a proleptic Gregorian date, and back. */
+static int64_t cs_hc_days_from(int64_t y, int64_t m, int64_t d) {
+  int64_t era, yoe, doy, doe;
+  y -= m <= 2;
+  era = (y >= 0 ? y : y - 399) / 400;
+  yoe = y - era * 400;
+  doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 719468;
+}
+
+static void cs_hc_civil(int64_t z, int64_t* y, int64_t* m, int64_t* d) {
+  int64_t era, doe, yoe, doy, mp;
+  z += 719468;
+  era = (z >= 0 ? z : z - 146096) / 146097;
+  doe = z - era * 146097;
+  yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  mp = (5 * doy + 2) / 153;
+  *d = doy - (153 * mp + 2) / 5 + 1;
+  *m = mp < 10 ? mp + 3 : mp - 9;
+  *y = yoe + era * 400 + (*m <= 2);
+}
+
+/* IMF-fixdate of t (seconds since the epoch) into out[30]. */
+static void cs_hc_date(int64_t t, char* out) {
+  int64_t days = t >= 0 ? t / 86400 : -((-t + 86399) / 86400);
+  int64_t sec = t - days * 86400, y, m, d;
+  int64_t wd = days % 7;
+  if (wd < 0) wd += 7;
+  cs_hc_civil(days, &y, &m, &d);
+  if (y < 0) y = 0;
+  if (y > 9999) y = 9999;
+  snprintf(out, 30u, "%s, %02d %s %04d %02d:%02d:%02d GMT", cs_hc_days[wd], (int)d,
+           cs_hc_mons[m - 1], (int)y, (int)(sec / 3600), (int)(sec / 60 % 60), (int)(sec % 60));
+}
+
+static int cs_hc_num(const char* p, size_t n) {
+  int v = 0;
+  size_t i;
+  for (i = 0; i < n; i++) {
+    if (!CS_HC_DIGIT(p[i])) return -1;
+    v = v * 10 + (p[i] - '0');
+  }
+  return v;
+}
+
+/* An IMF-fixdate ("Sun, 06 Nov 1994 08:49:37 GMT") → seconds; false when
+ * p[0..n) is in any other form. */
+static bool cs_hc_parse_date(const char* p, size_t n, int64_t* t) {
+  int i, mon = -1, d, y, hh, mm, ss;
+  bool day = false;
+  if (n != 29u || memcmp(p + 3, ", ", 2u) != 0 || p[7] != ' ' || p[11] != ' ' ||
+      p[16] != ' ' || p[19] != ':' || p[22] != ':' || memcmp(p + 25, " GMT", 4u) != 0)
+    return false;
+  for (i = 0; i < 7; i++)
+    if (memcmp(p, cs_hc_days[i], 3u) == 0) day = true;
+  for (i = 0; i < 12; i++)
+    if (memcmp(p + 8, cs_hc_mons[i], 3u) == 0) mon = i + 1;
+  d = cs_hc_num(p + 5, 2u);
+  y = cs_hc_num(p + 12, 4u);
+  hh = cs_hc_num(p + 17, 2u);
+  mm = cs_hc_num(p + 20, 2u);
+  ss = cs_hc_num(p + 23, 2u);
+  if (!day || mon < 0 || d < 1 || d > 31 || y < 0 || hh < 0 || hh > 23 || mm < 0 ||
+      mm > 59 || ss < 0 || ss > 59)
+    return false;
+  *t = cs_hc_days_from(y, mon, d) * 86400 + hh * 3600 + mm * 60 + ss;
+  return true;
+}
+
+static const char* cs_hc_ctype(const char* name, size_t n) {
+  static const char* const tab[][2] = {
+      {"html", "text/html; charset=utf-8"}, {"htm", "text/html; charset=utf-8"},
+      {"css", "text/css; charset=utf-8"}, {"js", "text/javascript; charset=utf-8"},
+      {"mjs", "text/javascript; charset=utf-8"}, {"json", "application/json"},
+      {"txt", "text/plain; charset=utf-8"}, {"md", "text/markdown; charset=utf-8"},
+      {"csv", "text/csv; charset=utf-8"}, {"xml", "application/xml"},
+      {"svg", "image/svg+xml"}, {"png", "image/png"}, {"gif", "image/gif"},
+      {"webp", "image/webp"}, {"avif", "image/avif"}, {"bmp", "image/bmp"},
+      {"jpg", "image/jpeg"}, {"jpeg", "image/jpeg"}, {"ico", "image/vnd.microsoft.icon"},
+      {"woff", "font/woff"}, {"woff2", "font/woff2"}, {"ttf", "font/ttf"},
+      {"otf", "font/otf"}, {"pdf", "application/pdf"}, {"wasm", "application/wasm"},
+      {"mp3", "audio/mpeg"}, {"wav", "audio/wav"}, {"ogg", "audio/ogg"},
+      {"mp4", "video/mp4"}, {"webm", "video/webm"}, {"zip", "application/zip"},
+      {"gz", "application/gzip"}, {"tar", "application/x-tar"}};
+  size_t i, dot = n;
+  for (i = n; i > 0; i--)
+    if (name[i - 1u] == '.') {
+      dot = i - 1u;
+      break;
+    }
+  if (dot < n)
+    for (i = 0; i < sizeof tab / sizeof tab[0]; i++)
+      if (cs_hc_ieq(name + dot + 1u, n - dot - 1u, tab[i][0])) return tab[i][1];
+  return "application/octet-stream";
+}
+
+/* real is inside (or is) the folder dir. */
+static bool cs_hc_inside(const char* real, const char* dir, size_t dlen) {
+  if (strncmp(real, dir, dlen) != 0) return false;
+  if (real[dlen] == '\0') return true;
+  if (dlen > 0 && dir[dlen - 1u] == CS_OS_SEP) return true; /* a root */
+  return real[dlen] == CS_OS_SEP;
+}
+
+/* The real path of dir/rel when it lies inside dir, else NULL. */
+static char* cs_hc_resolve(const cs_hmount* mt, const char* rel, size_t rn, int line) {
+  char* full = (char*)malloc(mt->dlen + rn + 2u);
+  char* real;
+  size_t k = mt->dlen;
+  if (full == NULL) cs_runtime_error(line, "out of memory");
+  memcpy(full, mt->dir, k);
+  if (rn > 0) {
+    if (k == 0 || full[k - 1u] != CS_OS_SEP) full[k++] = CS_OS_SEP;
+    memcpy(full + k, rel, rn);
+    k += rn;
+  }
+  full[k] = '\0';
+  real = cs_os_realpath(full);
+  free(full);
+  if (real != NULL && !cs_hc_inside(real, mt->dir, mt->dlen)) {
+    free(real);
+    real = NULL;
+  }
+  return real;
+}
+
+/* Answers a request no route matched from a mount, building the reply in
+ * cs_hc_ob; what to send is *op[0 .. *on), *op NULL meaning cs_hc_ob (read
+ * after the call: building the reply may move it). False when no mount
+ * takes the path. */
+static bool cs_hc_static(const cs_happ* a, const char* p, const cs_hreq* q, cs_value pathv,
+                         bool head, bool close, bool keep10, const char** op, size_t* on,
+                         int line) {
+  const char* path = pathv.as.s.p;
+  size_t pn = pathv.as.s.len, i, best = (size_t)-1, rs, k, sn, nh;
+  const cs_hmount* mt;
+  const char* tgt = p + q->toff;
+  char* rel = NULL;
+  char* real = NULL;
+  size_t rn = 0, ns = 0;
+  const char* name = NULL;
+  size_t namen = 0;
+  bool dir_req = false;
+  int64_t size = 0, mtime = 0, ims;
+  int kind;
+  char date[32], hb[512];
+  FILE* f;
+  for (i = 0; i < a->nm; i++) {
+    const cs_hmount* c = &a->m[i];
+    bool hit = c->plen == 1u ||
+               (pn >= c->plen && memcmp(path, c->prefix, c->plen) == 0 &&
+                (pn == c->plen || path[c->plen] == '/'));
+    if (hit && (best == (size_t)-1 || c->plen > a->m[best].plen)) best = i;
+  }
+  if (best == (size_t)-1) return false;
+  mt = &a->m[best];
+  *op = NULL; /* send cs_hc_ob[0 .. *on), unless the body case says otherwise */
+  if (!cs_hc_meq("GET", p, q->mlen) && !head) {
+    cs_hc_auto(405, false, close, keep10, "GET, HEAD", line);
+    *on = cs_hc_on;
+    return true;
+  }
+  rs = mt->plen == 1u ? 0u : mt->plen; /* the rest starts at path[rs] */
+  if (rs == pn) goto redirect;         /* the mount itself, without its "/" */
+  /* the segments of path[rs+1 ..): checked, joined with the OS separator */
+  rel = (char*)malloc(pn - rs + 1u);
+  if (rel == NULL) cs_runtime_error(line, "out of memory");
+  for (k = rs + 1u; k <= pn; k = k + sn + 1u) {
+    const char* sg = path + k;
+    const char* sl = (const char*)memchr(sg, '/', pn - k);
+    sn = sl != NULL ? (size_t)(sl - sg) : pn - k;
+    if (sn == 0u) {
+      if (sl == NULL) {
+        dir_req = true; /* a trailing "/" */
+        break;
+      }
+      goto not_found; /* an empty segment */
+    }
+    if (sg[0] == '.' || memchr(sg, '\\', sn) != NULL || memchr(sg, ':', sn) != NULL ||
+        memchr(sg, '\0', sn) != NULL)
+      goto not_found;
+    if (ns++ > 0) rel[rn++] = CS_OS_SEP;
+    memcpy(rel + rn, sg, sn);
+    rn += sn;
+    name = sg;
+    namen = sn;
+    if (sl == NULL) break;
+  }
+  real = cs_hc_resolve(mt, rel, rn, line);
+  if (real == NULL) goto not_found;
+  kind = cs_os_file_info(real, &size, &mtime);
+  if (kind == 2) {
+    if (!dir_req) goto redirect;
+    free(real);
+    rel = (char*)realloc(rel, rn + 12u);
+    if (rel == NULL) cs_runtime_error(line, "out of memory");
+    if (rn > 0) rel[rn++] = CS_OS_SEP;
+    memcpy(rel + rn, "index.html", 10u);
+    rn += 10u;
+    name = "index.html";
+    namen = 10u;
+    real = cs_hc_resolve(mt, rel, rn, line);
+    if (real == NULL) goto not_found;
+    kind = cs_os_file_info(real, &size, &mtime);
+  } else if (dir_req) {
+    goto not_found;
+  }
+  if (kind != 1) goto not_found;
+  free(rel);
+  rel = NULL;
+  f = cs_os_fopen(real, "rb");
+  if (f == NULL) {
+    int e = errno;
+    free(real);
+    cs_hc_auto(e == EACCES ? 403 : 404, head, close, keep10, NULL, line);
+    *on = cs_hc_on;
+    return true;
+  }
+  free(real);
+  real = NULL;
+  cs_hc_date(mtime, date);
+  nh = cs_hc_headers(p, q, line);
+  for (i = 0; i < nh; i++) {
+    const cs_hh* hi = &cs_hc_hh[i];
+    if (!cs_hc_ieq(p + hi->no, hi->nl, "if-modified-since")) continue;
+    if (cs_hc_parse_date(p + hi->vo, hi->vl, &ims) && mtime <= ims) {
+      fclose(f);
+      cs_hc_status(304, line);
+      cs_hc_outs("Last-Modified: ", line);
+      cs_hc_outs(date, line);
+      cs_hc_out("\r\n", 2u, line);
+      cs_hc_end_head(close, keep10, line);
+      *on = cs_hc_on;
+      return true;
+    }
+    break;
+  }
+  if (size > CS_HC_FILE_MAX) {
+    fclose(f);
+    goto too_large;
+  }
+  { /* the body goes after room for the head, which is then put before it */
+    size_t got = 0, hn;
+    const size_t room = sizeof hb;
+    int w;
+    if (!head) {
+      cs_hc_ob = (char*)cs_hc_grow(cs_hc_ob, &cs_hc_ocap, room + (size_t)size + 1u, 1u, line);
+      for (;;) {
+        size_t want = (size_t)size + 1u - got, r;
+        r = fread(cs_hc_ob + room + got, 1u, want, f);
+        got += r;
+        if (r < want) break;
+        if (got > (size_t)size) { /* it grew: read the rest, within the limit */
+          if (got > (size_t)CS_HC_FILE_MAX) {
+            fclose(f);
+            goto too_large;
+          }
+          size = (int64_t)got * 2;
+          cs_hc_ob =
+              (char*)cs_hc_grow(cs_hc_ob, &cs_hc_ocap, room + (size_t)size + 1u, 1u, line);
+        }
+      }
+      if (ferror(f)) {
+        fclose(f);
+        goto unreadable;
+      }
+    } else {
+      got = (size_t)size;
+    }
+    fclose(f);
+    w = snprintf(hb, sizeof hb,
+                 "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
+                 "Last-Modified: %s\r\n%s\r\n",
+                 cs_hc_ctype(name, namen), got, date,
+                 close ? "Connection: close\r\n" : keep10 ? "Connection: keep-alive\r\n" : "");
+    hn = (size_t)w;
+    if (head) {
+      cs_hc_on = 0;
+      cs_hc_out(hb, hn, line);
+      *on = cs_hc_on;
+    } else {
+      memcpy(cs_hc_ob + room - hn, hb, hn);
+      *op = cs_hc_ob + room - hn;
+      *on = hn + got;
+    }
+    return true;
+  }
+redirect: {
+    const char* qm = (const char*)memchr(tgt, '?', q->tlen);
+    size_t rawn = qm != NULL ? (size_t)(qm - tgt) : q->tlen;
+    char* loc = (char*)malloc(q->tlen + 2u);
+    free(rel);
+    free(real);
+    if (loc == NULL) cs_runtime_error(line, "out of memory");
+    memcpy(loc, tgt, rawn);
+    loc[rawn] = '/';
+    memcpy(loc + rawn + 1u, tgt + rawn, q->tlen - rawn);
+    loc[q->tlen + 1u] = '\0';
+    cs_hc_auto_h(301, head, close, keep10, "Location", loc, line);
+    free(loc);
+    *on = cs_hc_on;
+    return true;
+  }
+not_found:
+  free(rel);
+  free(real);
+  cs_hc_auto(404, head, close, keep10, NULL, line);
+  *on = cs_hc_on;
+  return true;
+too_large:
+unreadable: {
+    bool big = size > CS_HC_FILE_MAX;
+    cs_out_flush();
+    fprintf(stderr, "%s:%d: runtime error: static file '%.*s' %s\n", cs_state_path, mt->line,
+            (int)pn, path, big ? "is too large" : "could not be read");
+    fflush(stderr);
+    cs_hc_auto(500, head, close, keep10, NULL, line);
+    *on = cs_hc_on;
+    return true;
+  }
+}
+
 /* Answers the complete request at head p (q parsed), body after it. */
 static void cs_hc_answer(cs_loop_ent* e, const char* p, const cs_hreq* q, bool keep) {
   cs_obj* appo = e->app;
@@ -12018,8 +12487,10 @@ static void cs_hc_answer(cs_loop_ent* e, const char* p, const cs_hreq* q, bool k
     if (viaget == (size_t)-1 && head && strcmp(r->method, "GET") == 0) viaget = i;
   }
   if (chosen == (size_t)-1) chosen = viaget;
-  if (chosen == (size_t)-1) { /* 404, or 405 with Allow */
+  if (chosen == (size_t)-1) { /* 404, or 405 with Allow, or a mount */
     char* allow = NULL;
+    const char* sop = NULL;
+    size_t son = 0;
     if (any) {
       const char** ms = (const char**)malloc((a->n + 1u) * sizeof *ms);
       size_t nm = 0, len = 1;
@@ -12049,9 +12520,18 @@ static void cs_hc_answer(cs_loop_ent* e, const char* p, const cs_hreq* q, bool k
       }
       free(ms);
     }
-    cs_hc_auto(any ? 405 : 404, head, !keep, keep && q->v10, allow, line);
+    if (any || !cs_hc_static(a, p, q, pathv, head, !keep, keep && q->v10, &sop, &son, line)) {
+      cs_hc_auto(any ? 405 : 404, head, !keep, keep && q->v10, allow, line);
+      son = cs_hc_on;
+    }
+    if (sop == NULL) sop = cs_hc_ob;
     free(allow);
-    cs_hc_send(e, cs_hc_ob, cs_hc_on, line);
+    cs_hc_send(e, sop, son, line);
+    if (cs_hc_ocap > ((size_t)4 << 20)) { /* a big file: give the memory back */
+      free(cs_hc_ob);
+      cs_hc_ob = NULL;
+      cs_hc_ocap = cs_hc_on = 0;
+    }
     if (!keep && !e->dead) e->hc->close_after = true;
     cs_gc_unprotect(11u);
     return;
