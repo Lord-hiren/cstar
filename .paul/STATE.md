@@ -11,15 +11,15 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) planning: 17-01 awaiting approval. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
+**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop): 17-01 done (Linux, epoll; WSAPoll cross-compiled), 17-02 (Windows parity) next. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 17 of 19 — 3rd of 5 in v0.6 (Event loop) — Applying
-Plan: 17-01 applied, awaiting UNIFY
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-21 — Applied 17-01 in 3 commits (e1b9d92 builtins/SPEC/editor/docs, d316c15 runtime: epoll + WSAPoll, 937ee9a cases + loop_python/loop_winsock). Gates: make 0 warnings, CI=true make test 519/0 (493 cases + 26 extra, loop_python 50 ok), make windows sdk 0 warnings (runtime also -Wall -Wextra clean for both OSes), smoke 1744/0, check_docs links 375/0 samples 69/0; a planted reversed timer order fails bi_loop_timers. Windows loop not run yet (no Windows here): windows-test runs every bi_loop_ case and loop_winsock on the next push. Before 17-01: Phase 16 complete. 16-02 unified: CI run 50658706763 (c24687c) green except windows-test 484/1 (bi_tcp_errors: a 64 MiB send to a non-reading peer never timed out) + 16/16 e2e; fixed in d6afe32 (Winsock send calls ≤ 64 KiB; local gates 510/0, smoke 1688/0, make windows sdk 0 warnings); SPEC §10 note on the ~2 s refused connect (8a0aeee, docs 374/67). Push checkpoint answered "next" → later: the fix's Windows run is deferred
+Phase: 17 of 19 — 3rd of 5 in v0.6 (Event loop) — In progress
+Plan: 17-01 complete (SUMMARY written); 17-02 not planned yet
+Status: Loop closed, ready for the next PLAN
+Last activity: 2026-12-21 — 17-01 unified (.paul/phases/17-event-loop/17-01-SUMMARY.md); gc_loop topped up to 1 000 000 created/cancelled timers for AC-2 (73cd62a, 519/0); connections stay 2 000 echo rounds (100 000 would exhaust loopback ports). Before: applied 17-01 in 3 commits (e1b9d92 builtins/SPEC/editor/docs, d316c15 runtime: epoll + WSAPoll, 937ee9a cases + loop_python/loop_winsock). Gates: make 0 warnings, CI=true make test 519/0 (493 cases + 26 extra, loop_python 50 ok), make windows sdk 0 warnings (runtime also -Wall -Wextra clean for both OSes), smoke 1744/0, check_docs links 375/0 samples 69/0; a planted reversed timer order fails bi_loop_timers. Windows loop not run yet (no Windows here): windows-test runs every bi_loop_ case and loop_winsock on the next push. Before 17-01: Phase 16 complete. 16-02 unified: CI run 50658706763 (c24687c) green except windows-test 484/1 (bi_tcp_errors: a 64 MiB send to a non-reading peer never timed out) + 16/16 e2e; fixed in d6afe32 (Winsock send calls ≤ 64 KiB; local gates 510/0, smoke 1688/0, make windows sdk 0 warnings); SPEC §10 note on the ~2 s refused connect (8a0aeee, docs 374/67). Push checkpoint answered "next" → later: the fix's Windows run is deferred
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -27,7 +27,7 @@ Progress:
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [████░░░░░░] 40% (2 of 5 phases)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
-- Phase 17: [█████░░░░░] 50% (17-01 applied, awaiting UNIFY; 17-02 next)
+- Phase 17: [█████░░░░░] 50% (17-01 complete; 17-02 Windows parity next)
 - Phase 16: [██████████] 100% ✓ (16-01 Linux TCP, 16-02 Windows parity; fix d6afe32's Windows run pending a push)
 
 ## Loop Position
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [Plan 17-01 applied, ready for UNIFY]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN (17-02)]
 ```
 
 ## Accumulated Context
@@ -44,6 +44,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-21 (17-01 unify): 17-01 complete. Loop entries hang off `sock.le`; timers are a (due, seq) min-heap with a per-turn creation limit; released entries are freed after the turn; reads ≤ 64 KiB and accepts ≤ 16 per event. SPEC settled during APPLY: callback errors say `callable or None`; a listener has no on_error (accept errors raise from run_loop, listener stays open); `end()` on a closed socket does nothing; WSAPoll array rebuilt each wait. Added loop_winsock to the Windows harness | Phase 17 | 17-02 runs it all on Windows |
 | 2026-12-21 (17-01 planning, your answers): the event loop is Node-style callbacks (`l.on_accept`, `s.on_data`/`on_error`, `s.write`/`end`/`pending`, `after`/`every` → `timer`, `run_loop`/`stop_loop`; 87 → 91 shadowable builtins), not async/await or a `wait()` builtin; own epoll (Linux) + WSAPoll (Windows), nothing shipped, IOCP possible later behind the same layer; Phase 17 = 17-01 (SPEC §5.11.13 + Linux, WSAPoll cross-compiled) and 17-02 (Windows parity + CI). Planned: a socket error without on_error raises from run_loop (Node's crash-on-unhandled-error); an exception in a callback leaves run_loop, watchers kept; blocking recv/accept on a watched object is an OSError. Branch phase-17-event-loop from phase-16-tcp-sockets | Phase 17 | 17-01 executable |
 | 2026-12-21 (16-02 unify): Phase 16 complete. Winsock ran on real Windows (run 50658706763: 484/485, tcp_winsock and tcp_localhost_win pass; linux-install ::1 green in all containers). Winsock accepts a whole non-blocking send while its queue is under SO_SNDBUF, so send calls are capped at 64 KiB (d6afe32; bi_tcp_errors is the regression case, `.out` unchanged). Refused connect ≈ 2 s on Windows (::1 2013 ms, localhost → 127.0.0.1 2033 ms), documented in SPEC §10 like Python. Push checkpoint answered "next" → later | Phase 16 | The next push must show windows-test green; Phase 17 drives these handles |
 | 2026-12-20 (16-02, your answer "yes, add the fix first"): clang 18's `invalid feature combination` warning (`-march=native` on a CPU reporting AVX10 next to AVX-512, Intel Xeon 6) fixed before the push, outside the plan's scope (d6508d4): both driver clang commands start from `clang_command()` (one flag list `kClangFlags`, which also keys the runtime object; self_identity re-keys after any rebuild anyway) and RT_CFLAGS gets the same `-Wno-unknown-warning-option -Wno-invalid-feature-combination` (SPEC §10 first; §15.3: an unknown warning name in a C body's pragma is no longer reported). Regression check clang_avx10_quiet (25 CLI checks): a clang shim makes any x86-64 host an AVX10 CPU to clang 18; a clang without the warning (14) passes without the build | Phase 16 | The v0.4.0 tag's commit still has the bug: publishing 0.4.0 means re-running its failed job (on another runner) or tagging a fixed release |
@@ -175,9 +176,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: Plan 17-01 applied (937ee9a)
-Next action: /paul:unify .paul/phases/17-event-loop/17-01-PLAN.md (still open: push phase-16-tcp-sockets and phase-17-event-loop so windows-test can prove d6afe32 and the WSAPoll loop)
-Resume file: .paul/phases/17-event-loop/17-01-PLAN.md
+Stopped at: 17-01 unified
+Next action: /paul:plan for 17-02 (Windows parity + CI for the event loop); its proof needs you to push phase-16-tcp-sockets and phase-17-event-loop
+Resume file: .paul/phases/17-event-loop/17-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
