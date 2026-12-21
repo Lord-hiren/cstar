@@ -34,7 +34,7 @@ unlocks the next:
 ## Current Milestone
 
 **v0.6 Built-in Server & JSON** (v0.6.0)
-Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 ✅ (2026-12-21); Phase 18 planning (18-01)
+Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 ✅ (2026-12-21); Phase 18 in progress (18-01 ✅, 18-02 planned)
 Phases: 3 of 5 complete (details under Planned Milestones → v0.6)
 
 v0.4 and v0.5 are code-complete; their milestone closes wait on publishing 0.4.0 (below: the v0.4 record).
@@ -236,7 +236,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 | 15 | ✅ Complete 2026-12-20 (2/2 plans; Windows CI pending push) — JSON parse and stringify: 15-01 SPEC §5.11.11 + `json_text(value[, indent])`, byte-identical to Python `json.dumps` (0 diffs / 480 000 values); 15-02 `json_parse(source)` with Python 3.12 `json.loads` values, messages and positions (0 diffs / 300 000 documents); 85 builtins | Done in 15-01/15-02 |
 | 16 | ✅ Complete 2026-12-21 (2/2 plans) — Cross-platform TCP sockets: 16-01 (✅ 2026-12-20) SPEC §5.11.12 + Linux (`tcp_connect`/`tcp_listen` → socket/listener objects, blocking + timeouts, IPv4/IPv6, DNS; Winsock cross-compiled; 4 MiB both ways vs Python; 87 builtins); 16-02 (✅ 2026-12-21) Windows parity: tcp_winsock/tcp_localhost_win in the Windows harness, CI run 50658706763 484/485 + 16/16 e2e, linux-install ::1 green; the send-timeout fix (64 KiB Winsock calls) awaits its Windows run; ~2 s refused connect in SPEC §10 | Done in 16-01/16-02 |
 | 17 | ✅ Complete 2026-12-21 (2/2 plans; Windows CI pending push) — Event loop: Node-style callbacks on sockets/listeners, timers (`after`/`every`), `run_loop`/`stop_loop`; own epoll + WSAPoll (no libuv); 17-01 (✅) SPEC §5.11.13 + Linux (519/0, loop_python 50 clients; loop_winsock written); 17-02 (✅) a failing wait raises `run_loop() failed:`, local gates green, the real-Windows run waits on a push; 91 builtins | Done in 17-01/17-02 |
-| 18 | 📝 Planning — HTTP server API: `http_app()` with routes and path parameters, request objects, Flask-style return values, HTTP/1.1 keep-alive in the C runtime on the event loop; 18-01 SPEC §5.11.14 + core (Linux, planned 2026-12-21), 18-02 static files + Windows parity/CI | Decided in planning (2026-12-21) |
+| 18 | 📝 Planning — HTTP server API: `http_app()` with routes and path parameters, request objects, Flask-style return values, HTTP/1.1 keep-alive in the C runtime on the event loop; 18-01 (✅ 2026-12-21) SPEC §5.11.14 + core on Linux (529/0, http_python), 18-02 (planned) `app.static(prefix, folder)` with caching + Windows http_winsock | Decided in planning (2026-12-21) |
 | 19 | Object- and text-heavy speed (the `ptrlist` 0.35× gap); benchmarks vs Node.js and Flask | Likely |
 
 ### v0.7 Package Manager
