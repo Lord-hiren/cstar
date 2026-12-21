@@ -111,6 +111,11 @@ typedef enum cs_tag {
   /* ---- SPEC §5.11.13 (0.6): the event loop ---- */
   CS_TIMER,    /* heap object: an after()/every() timer; traces its callback.
                 * The loop holds it while it is active. */
+  /* ---- SPEC §5.11.14 (0.6): the HTTP server ---- */
+  CS_APP,      /* heap object: an http_app(); traces its handlers and its
+                * listener, frees its routes in the sweep */
+  CS_REQUEST,  /* heap object: a request given to a handler; traces the
+                * tuple that holds its attributes */
   CS_MISSING   /* §13 binder sentinel: omitted parameter slot. MUST NEVER
                 * escape into user operations; ops hitting it report
                 * `internal error: missing argument`. */
@@ -940,6 +945,7 @@ cs_value cs_builtin_after(cs_value seconds, cs_value fn, int line);
 cs_value cs_builtin_every(cs_value seconds, cs_value fn, int line);
 cs_value cs_builtin_run_loop(int line);
 cs_value cs_builtin_stop_loop(int line);
+cs_value cs_builtin_http_app(int line); /* SPEC §5.11.14 */
 cs_value cs_builtin_zip(const cs_value* pos, size_t npos, int line);
 
 /* Attribute deletion (SPEC §5.11.5 delattr): removes a dynamic instance
@@ -1084,6 +1090,13 @@ struct cs_obj {
       size_t hidx;     /* index in the loop's timer heap while active */
       bool active;
     } tmr; /* CS_TIMER (SPEC §5.11.13) */
+    struct {
+      struct cs_happ* a; /* routes and listener (runtime/cstar_rt.c) */
+    } app; /* CS_APP (SPEC §5.11.14) */
+    struct {
+      struct cs_obj* t; /* tuple: method, path, params, query, headers,
+                         * body, remote_host, remote_port */
+    } req; /* CS_REQUEST (SPEC §5.11.14) */
   } as;
 };
 
@@ -1910,6 +1923,8 @@ static inline bool cs_truthy(cs_value v, int line) {
     case CS_SOCKET:
     case CS_LISTENER: return true; /* SPEC §5.11.12: always truthy */
     case CS_TIMER: return true;    /* SPEC §5.11.13: always truthy */
+    case CS_APP:
+    case CS_REQUEST: return true;  /* SPEC §5.11.14: always truthy */
     case CS_RANGE:
       /* Exact emptiness for any int64 bounds — this test never overflows:
        * step>0 → start < stop; step<0 → start > stop. */

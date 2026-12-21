@@ -131,6 +131,8 @@ typedef struct cs_loop_ent {
   bool ending;                           /* end(): close once flushed */
   bool eof;                              /* on_data has had its b'' */
   bool dead;                             /* released (freed after the turn) */
+  cs_obj* app;           /* SPEC §5.11.14: the app a listener or connection serves */
+  struct cs_hconn* hc;   /* SPEC §5.11.14: a connection's HTTP state, else NULL */
 } cs_loop_ent;
 typedef struct {
   cs_loop_ent* e;
@@ -161,11 +163,30 @@ static cs_value cs_method_listener(cs_value obj, const char* m, const cs_value* 
 static cs_value cs_method_timer(cs_value obj, const char* m, const cs_value* args, size_t n,
                                 int line);
 static void cs_loop_mark(void);
+/* The HTTP server (SPEC §5.11.14; defined after the event loop). */
+struct cs_happ;
+struct cs_hconn;
+struct cs_buf;
+static void cs_http_mark(struct cs_happ* a);
+static void cs_http_free(struct cs_happ* a);
+static void cs_http_display(struct cs_buf* b, cs_value v, int line);
+static void cs_hc_read(cs_loop_ent* e);
+static void cs_hc_open(cs_obj* sock, cs_obj* app, int line);
+static void cs_hc_drop(struct cs_hconn* c);
+static bool cs_http_attr(cs_value obj, const char* name, cs_value* out, int line);
+static cs_value cs_method_app(cs_value obj, const char* m, const cs_value* args, size_t n,
+                              int line);
+static cs_value cs_method_request(cs_value obj, const char* m, const cs_value* args, size_t n,
+                                  int line);
 static void cs_lp_release(cs_loop_ent* e);
 static size_t cs_lp_pending(const cs_obj* o);
 static cs_value cs_lp_on(cs_obj* o, bool lis, const char* m, const char* T,
                          const cs_value* args, size_t n, int line);
 static cs_value cs_lp_write_method(cs_obj* o, const cs_value* args, size_t n, int line);
+static void cs_lp_enqueue(cs_loop_ent* e, const char* p, size_t len, int line);
+static cs_value cs_net_listen(const char* F, cs_value host, cs_value port, cs_value backlog,
+                              int line);
+#define CS_HC_WQ_MAX ((size_t)1 << 20) /* SPEC §5.11.14: stop reading past 1 MiB of replies */
 static cs_value cs_lp_end_method(cs_obj* o, size_t n, int line);
 
 #ifndef _WIN32
@@ -1463,6 +1484,8 @@ const char* cs_type_name(cs_value v) {
     case CS_SOCKET: return "socket";     /* SPEC §5.11.12 */
     case CS_LISTENER: return "listener"; /* SPEC §5.11.12 */
     case CS_TIMER: return "timer";       /* SPEC §5.11.13 */
+    case CS_APP: return "app";           /* SPEC §5.11.14 */
+    case CS_REQUEST: return "request";   /* SPEC §5.11.14 */
     case CS_MISSING: return "unset"; /* internal sentinel; never observable */
   }
   return "unset";
@@ -1572,6 +1595,8 @@ static void cs_gc_mark_value(cs_value v) {
     case CS_SOCKET:   /* SPEC §5.11.12: leaf payload, handle closed by the sweep */
     case CS_LISTENER:
     case CS_TIMER:    /* SPEC §5.11.13: traces its callback */
+    case CS_APP:      /* SPEC §5.11.14: traces handlers and listener */
+    case CS_REQUEST:  /* SPEC §5.11.14: traces its attribute tuple */
     case CS_ITERATOR: /* SPEC §5.11.5: boxed iteration state — the sweep
                        * frees its source iterator, so a live one that is
                        * never marked dies at the first collection */
@@ -1750,6 +1775,10 @@ static void cs_gc_sweep(void) {
         if (so->as.sock.h != -1) cs_os_net_close(so->as.sock.h);
         so->as.sock.h = -1;
         so->as.sock.le = NULL; /* never set here: the loop roots its objects */
+      } else if (kind == CS_APP) {
+        /* SPEC §5.11.14: the routes (the listener is an object of its own) */
+        cs_http_free(((cs_obj*)payload)->as.app.a);
+        ((cs_obj*)payload)->as.app.a = NULL;
       }
       if (b->h.prev != NULL) b->h.prev->h.next = next;
       else cs_gc_head = next;
@@ -1888,6 +1917,14 @@ void cs_gc_collect_full(void) {
       case CS_TIMER: /* SPEC §5.11.13: its callback */
         cs_gc_mark_value(((cs_obj*)payload)->as.tmr.fn);
         break;
+      case CS_APP: /* SPEC §5.11.14: handlers and the listener */
+        cs_http_mark(((cs_obj*)payload)->as.app.a);
+        break;
+      case CS_REQUEST: { /* SPEC §5.11.14: the attribute tuple */
+        cs_obj* t = ((cs_obj*)payload)->as.req.t;
+        if (t != NULL) cs_gc_push(cs_gc_blk_of(t));
+        break;
+      }
       case CS_ITERATOR: { /* SPEC §5.11.5: the iterated source (a BOXED
                            * iterator's src IS the inner iterator obj) */
         cs_obj* o = (cs_obj*)payload;
@@ -2172,6 +2209,8 @@ static int cs_value_eq(cs_value a, cs_value b) {
     case CS_SOCKET:       /* SPEC §5.11.12 */
     case CS_LISTENER:
     case CS_TIMER:        /* SPEC §5.11.13 */
+    case CS_APP:          /* SPEC §5.11.14 */
+    case CS_REQUEST:
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: by address */
       return a.as.ptr == b.as.ptr;
@@ -2843,6 +2882,10 @@ static void cs_display_buf(cs_buf* b, cs_value v, int line) {
       break;
     case CS_TIMER: /* SPEC §5.11.13 */
       cs_buf_addn(b, "<timer>", 7u, line);
+      break;
+    case CS_APP:     /* SPEC §5.11.14 */
+    case CS_REQUEST:
+      cs_http_display(b, v, line);
       break;
     case CS_LISTENER: { /* SPEC §5.11.12: <listener host:port>, also once closed */
       char t[96];
@@ -4712,6 +4755,10 @@ cs_value cs_getattr(cs_value obj, const char* name, int line) {
     cs_value r; /* SPEC §5.11.12/§5.11.13 */
     if (cs_net_attr(obj, name, &r, line)) return r;
   }
+  if (obj.tag == CS_APP || obj.tag == CS_REQUEST) {
+    cs_value r; /* SPEC §5.11.14 */
+    if (cs_http_attr(obj, name, &r, line)) return r;
+  }
   if (obj.tag == CS_PROCESS) { /* SPEC §15.6 */
     if (strcmp(name, "pid") == 0) return cs_int(obj.as.o->as.proc.pid);
     if (strcmp(name, "closed") == 0) return cs_bool(!obj.as.o->as.proc.open);
@@ -4791,6 +4838,8 @@ bool cs_identical(cs_value a, cs_value b, int line) {
     case CS_SOCKET:       /* SPEC §5.11.12 */
     case CS_LISTENER:
     case CS_TIMER:        /* SPEC §5.11.13 */
+    case CS_APP:          /* SPEC §5.11.14 */
+    case CS_REQUEST:
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: the same address */
       return a.as.ptr == b.as.ptr;
@@ -7009,6 +7058,8 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
     case CS_SOCKET: return cs_method_socket(obj, name, args, nargs, line);
     case CS_LISTENER: return cs_method_listener(obj, name, args, nargs, line);
     case CS_TIMER: return cs_method_timer(obj, name, args, nargs, line);
+    case CS_APP: return cs_method_app(obj, name, args, nargs, line);
+    case CS_REQUEST: return cs_method_request(obj, name, args, nargs, line);
     default:
       cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'",
                        cs_type_name(obj), name);
@@ -7321,6 +7372,8 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
     case CS_SOCKET:  /* SPEC §5.11.12: repr == display */
     case CS_LISTENER:
     case CS_TIMER:   /* SPEC §5.11.13 */
+    case CS_APP:     /* SPEC §5.11.14 */
+    case CS_REQUEST:
       cs_display_buf(b, v, line);
       break;
     default: /* CS_UNSET / CS_MISSING are unreachable behind cs_no_missing */
@@ -7981,6 +8034,8 @@ static bool cs_attr_probe(cs_value obj, const char* name, int line) {
     return strcmp(name, "pid") == 0 || strcmp(name, "closed") == 0;
   if (obj.tag == CS_SOCKET || obj.tag == CS_LISTENER || obj.tag == CS_TIMER)
     return cs_net_attr(obj, name, NULL, 0); /* §5.11.12/§5.11.13 */
+  if (obj.tag == CS_APP || obj.tag == CS_REQUEST)
+    return cs_http_attr(obj, name, NULL, 0); /* §5.11.14 */
   return false;
 }
 
@@ -8155,6 +8210,8 @@ cs_value cs_builtin_id(cs_value obj, int line) {
     case CS_SOCKET:  /* SPEC §5.11.12 */
     case CS_LISTENER:
     case CS_TIMER:   /* SPEC §5.11.13 */
+    case CS_APP:     /* SPEC §5.11.14 */
+    case CS_REQUEST:
       /* heap objects: the pointer with bit 63 set (SPEC §5.11.5) — no two
        * live heap objects share one. */
       return cs_int((int64_t)((uint64_t)(uintptr_t)obj.as.o | (1ULL << 63)));
@@ -10219,7 +10276,12 @@ cs_value cs_builtin_tcp_connect(cs_value host, cs_value port, cs_value timeout, 
 }
 
 cs_value cs_builtin_tcp_listen(cs_value host, cs_value port, cs_value backlog, int line) {
-  static const char* F = "tcp_listen";
+  return cs_net_listen("tcp_listen", host, port, backlog, line);
+}
+
+/* tcp_listen, and app.listen (SPEC §5.11.14) with F "listen". */
+static cs_value cs_net_listen(const char* F, cs_value host, cs_value port, cs_value backlog,
+                              int line) {
   cs_netaddr a, bound;
   char hc[1024];
   int64_t bl = 128;
@@ -10482,6 +10544,7 @@ static void cs_loop_mark(void) {
     cs_gc_mark_value(e->on_accept);
     cs_gc_mark_value(e->on_data);
     cs_gc_mark_value(e->on_error);
+    if (e->app != NULL) cs_gc_push(cs_gc_blk_of(e->app)); /* SPEC §5.11.14 */
   }
   for (i = 0; i < cs_lp_hn; i++) cs_gc_push(cs_gc_blk_of(cs_lp_heap[i]));
 }
@@ -10608,8 +10671,13 @@ static cs_value cs_method_timer(cs_value obj, const char* m, const cs_value* arg
 static unsigned cs_lp_want(const cs_loop_ent* e) {
   unsigned w = 0;
   if (e->dead || e->o->as.sock.h == -1) return 0;
-  if (e->lis ? e->on_accept.tag != CS_NONE : (e->on_data.tag != CS_NONE && !e->eof))
+  if (e->lis) {
+    if (e->on_accept.tag != CS_NONE || e->app != NULL) w |= CS_EV_R;
+  } else if (e->hc != NULL) { /* SPEC §5.11.14: read while the replies keep up */
+    if (!e->eof && !e->ending && e->wq_len - e->wq_off < CS_HC_WQ_MAX) w |= CS_EV_R;
+  } else if (e->on_data.tag != CS_NONE && !e->eof) {
     w |= CS_EV_R;
+  }
   if (e->wq_len > e->wq_off) w |= CS_EV_W;
   return w;
 }
@@ -10654,6 +10722,9 @@ static void cs_lp_release(cs_loop_ent* e) {
   e->wq = NULL;
   e->wq_off = e->wq_len = e->wq_cap = 0;
   e->on_accept = e->on_data = e->on_error = cs_none();
+  if (e->hc != NULL) cs_hc_drop(e->hc); /* SPEC §5.11.14 */
+  e->hc = NULL;
+  e->app = NULL;
   e->dead = true;
   if (cs_lp_running)
     cs_lp_grave[cs_lp_gn++] = e; /* room reserved by cs_lp_entry */
@@ -10676,7 +10747,7 @@ static void cs_lp_settle(cs_loop_ent* e, const char* m, int line) {
     else if (w == 0) cs_lp_nwatch--;
     e->os_ev = w;
   }
-  if (w == 0 && !e->ending &&
+  if (w == 0 && !e->ending && e->app == NULL &&
       (e->eof || (e->on_accept.tag == CS_NONE && e->on_data.tag == CS_NONE &&
                   e->on_error.tag == CS_NONE)))
     cs_lp_release(e);
@@ -10737,6 +10808,14 @@ static cs_value cs_lp_write_method(cs_obj* o, const cs_value* args, size_t n, in
     if (sent == len) return cs_none();
   }
   e = cs_lp_entry(o, false, line); /* no GC allocation: p stays valid */
+  cs_lp_enqueue(e, p + sent, len - sent, line);
+  cs_lp_settle(e, "write", line);
+  return cs_none();
+}
+
+/* Appends [p, p+len) to e's write queue (no GC allocation). */
+static void cs_lp_enqueue(cs_loop_ent* e, const char* p, size_t len, int line) {
+  size_t sent = 0;
   if (e->wq_off == e->wq_len) e->wq_off = e->wq_len = 0;
   if (len - sent > e->wq_cap - e->wq_len) {
     size_t need = e->wq_len - e->wq_off + (len - sent);
@@ -10757,8 +10836,6 @@ static cs_value cs_lp_write_method(cs_obj* o, const cs_value* args, size_t n, in
   }
   memcpy(e->wq + e->wq_len, p + sent, len - sent);
   e->wq_len += len - sent;
-  cs_lp_settle(e, "write", line);
-  return cs_none();
 }
 
 /* end(): close now when nothing is queued, else once the queue is sent. */
@@ -10798,6 +10875,10 @@ static cs_value cs_lp_make_err(const char* m, int r, int oserr) {
 /* A socket failed in the loop: close it, then on_error(e) or raise. */
 static void cs_lp_fail(cs_loop_ent* e, const char* m, int r, int oserr) {
   cs_value keep[2];
+  if (e->hc != NULL) { /* SPEC §5.11.14: a broken HTTP connection just closes */
+    cs_net_close(e->o);
+    return;
+  }
   keep[0] = e->on_error;
   keep[1] = cs_none();
   cs_net_close(e->o); /* releases e */
@@ -10811,13 +10892,21 @@ static void cs_lp_fail(cs_loop_ent* e, const char* m, int r, int oserr) {
 
 static void cs_lp_accept(cs_loop_ent* e) {
   int k;
-  for (k = 0; k < 16 && !e->dead && !cs_lp_stop && e->on_accept.tag != CS_NONE; k++) {
+  for (k = 0; k < 16 && !e->dead && !cs_lp_stop &&
+              (e->on_accept.tag != CS_NONE || e->app != NULL); k++) {
     cs_netaddr local, peer;
     intptr_t h = -1;
     int r, oserr = 0;
     r = cs_os_net_accept(e->o->as.sock.h, 0.0, &h, &local, &peer, &oserr);
     if (r == CS_NET_TIMEDOUT) return; /* nothing more waiting */
     if (r != CS_NET_OK) cs_net_raise_op("accept", r, oserr, cs_lp_line);
+    if (e->app != NULL) { /* SPEC §5.11.14: the app serves it */
+      cs_value sv = cs_net_new(CS_SOCKET, h, -1.0, &local, &peer, cs_lp_line);
+      cs_gc_protect(&sv, 1u);
+      cs_hc_open(sv.as.o, e->app, cs_lp_line);
+      cs_gc_unprotect(1u);
+      continue;
+    }
     cs_lp_call1(e->on_accept, cs_net_new(CS_SOCKET, h, -1.0, &local, &peer, cs_lp_line));
   }
 }
@@ -10916,7 +11005,10 @@ static void cs_lp_turn(void) {
       continue;
     }
     if ((rd[i].ev & CS_EV_W) && (e->os_ev & CS_EV_W)) cs_lp_flush(e);
-    if (!e->dead && !cs_lp_stop && (rd[i].ev & CS_EV_R) && (e->os_ev & CS_EV_R)) cs_lp_read(e);
+    if (!e->dead && !cs_lp_stop && (rd[i].ev & CS_EV_R) && (e->os_ev & CS_EV_R)) {
+      if (e->hc != NULL) cs_hc_read(e); /* SPEC §5.11.14 */
+      else cs_lp_read(e);
+    }
   }
 }
 
@@ -10950,6 +11042,1191 @@ cs_value cs_builtin_stop_loop(int line) {
   (void)line;
   if (cs_lp_running) cs_lp_stop = true;
   return cs_none();
+}
+
+/* ---- SPEC §5.11.14: the HTTP server ------------------------------------ *
+ * An app is a C struct (routes, listener) behind a CS_APP object. Its
+ * listener and its connections are event-loop entries with e->app set; a
+ * connection also has e->hc, its HTTP state. The loop reads into hc->in and
+ * answers each complete request at once: match a route, call the handler,
+ * queue the reply like write(). Nothing here waits. */
+
+#define CS_HC_HEAD_MAX ((size_t)65536)     /* request line and headers */
+#define CS_HC_LINES_MAX ((size_t)1000)     /* header lines */
+#define CS_HC_BODY_MAX ((uint64_t)16 << 20) /* Content-Length */
+#define CS_HC_DIGIT(c) ((c) >= '0' && (c) <= '9')
+
+typedef struct {
+  unsigned char kind; /* 0 literal, 1 <name>, 2 <path:name> */
+  size_t off, len;    /* the literal, or the name, inside the pattern */
+} cs_hseg;
+
+typedef struct {
+  char* method;  /* upper-cased, NUL-terminated */
+  char* pattern; /* as given */
+  size_t plen;
+  cs_hseg* segs;
+  size_t nseg;
+  cs_value fn;
+  int line;      /* the route() call: a bad return value is reported there */
+} cs_hroute;
+
+typedef struct cs_happ {
+  cs_hroute* r;
+  size_t n, cap;
+  cs_obj* lis;   /* the listener after listen(), else NULL */
+  bool closed;
+} cs_happ;
+
+typedef struct cs_hconn {
+  char* in;         /* received bytes; in[off..len) not answered yet */
+  size_t off, len, cap;
+  bool close_after; /* close once the current reply is queued */
+  bool cont_sent;   /* 100 Continue sent for the request at in[off] */
+} cs_hconn;
+
+/* A parsed request head; offsets are into the head. */
+typedef struct {
+  size_t mlen;          /* method: [0, mlen) */
+  size_t toff, tlen;    /* target */
+  size_t hoff;          /* the first header line */
+  size_t hend;          /* the head's length, blank line included */
+  uint64_t clen;
+  bool has_clen, v10, te, conn_close, conn_keep, expect;
+} cs_hreq;
+
+typedef struct {
+  size_t no, nl, vo, vl; /* a header's name and trimmed value */
+} cs_hh;
+
+static cs_loop_ent* cs_hc_cur = NULL; /* the connection whose handler runs */
+
+/* Scratch, reused: the reply being built, header offsets, a joined value.
+ * Static so that an error raised part-way leaks nothing. */
+static char* cs_hc_ob = NULL;
+static size_t cs_hc_on = 0, cs_hc_ocap = 0;
+static cs_hh* cs_hc_hh = NULL;
+static size_t cs_hc_hhcap = 0;
+static char* cs_hc_jb = NULL;
+static size_t cs_hc_jcap = 0;
+
+static void* cs_hc_grow(void* p, size_t* cap, size_t need, size_t unit, int line) {
+  size_t c = *cap ? *cap : 64u;
+  void* np;
+  if (need <= *cap) return p;
+  while (c < need) c *= 2u;
+  np = realloc(p, c * unit);
+  if (np == NULL) cs_runtime_error(line, "out of memory");
+  *cap = c;
+  return np;
+}
+
+static void cs_hc_out(const char* p, size_t n, int line) {
+  cs_hc_ob = (char*)cs_hc_grow(cs_hc_ob, &cs_hc_ocap, cs_hc_on + n, 1u, line);
+  if (n) memcpy(cs_hc_ob + cs_hc_on, p, n);
+  cs_hc_on += n;
+}
+
+static void cs_hc_outs(const char* s, int line) { cs_hc_out(s, strlen(s), line); }
+
+static const char* cs_http_reason(int64_t code) {
+  switch (code) { /* Python 3.12's http.HTTPStatus phrases */
+    case 100: return "Continue";
+    case 101: return "Switching Protocols";
+    case 102: return "Processing";
+    case 103: return "Early Hints";
+    case 200: return "OK";
+    case 201: return "Created";
+    case 202: return "Accepted";
+    case 203: return "Non-Authoritative Information";
+    case 204: return "No Content";
+    case 205: return "Reset Content";
+    case 206: return "Partial Content";
+    case 207: return "Multi-Status";
+    case 208: return "Already Reported";
+    case 226: return "IM Used";
+    case 300: return "Multiple Choices";
+    case 301: return "Moved Permanently";
+    case 302: return "Found";
+    case 303: return "See Other";
+    case 304: return "Not Modified";
+    case 305: return "Use Proxy";
+    case 307: return "Temporary Redirect";
+    case 308: return "Permanent Redirect";
+    case 400: return "Bad Request";
+    case 401: return "Unauthorized";
+    case 402: return "Payment Required";
+    case 403: return "Forbidden";
+    case 404: return "Not Found";
+    case 405: return "Method Not Allowed";
+    case 406: return "Not Acceptable";
+    case 407: return "Proxy Authentication Required";
+    case 408: return "Request Timeout";
+    case 409: return "Conflict";
+    case 410: return "Gone";
+    case 411: return "Length Required";
+    case 412: return "Precondition Failed";
+    case 413: return "Request Entity Too Large";
+    case 414: return "Request-URI Too Long";
+    case 415: return "Unsupported Media Type";
+    case 416: return "Requested Range Not Satisfiable";
+    case 417: return "Expectation Failed";
+    case 418: return "I'm a Teapot";
+    case 421: return "Misdirected Request";
+    case 422: return "Unprocessable Entity";
+    case 423: return "Locked";
+    case 424: return "Failed Dependency";
+    case 425: return "Too Early";
+    case 426: return "Upgrade Required";
+    case 428: return "Precondition Required";
+    case 429: return "Too Many Requests";
+    case 431: return "Request Header Fields Too Large";
+    case 451: return "Unavailable For Legal Reasons";
+    case 500: return "Internal Server Error";
+    case 501: return "Not Implemented";
+    case 502: return "Bad Gateway";
+    case 503: return "Service Unavailable";
+    case 504: return "Gateway Timeout";
+    case 505: return "HTTP Version Not Supported";
+    case 506: return "Variant Also Negotiates";
+    case 507: return "Insufficient Storage";
+    case 508: return "Loop Detected";
+    case 510: return "Not Extended";
+    case 511: return "Network Authentication Required";
+    default: return "Unknown";
+  }
+}
+
+static bool cs_hc_tchar(unsigned char c) {
+  if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return true;
+  return c != 0 && strchr("!#$%&'*+-.^_`|~", c) != NULL;
+}
+
+static bool cs_hc_token(const char* p, size_t n) {
+  size_t i;
+  if (n == 0u) return false;
+  for (i = 0; i < n; i++)
+    if (!cs_hc_tchar((unsigned char)p[i])) return false;
+  return true;
+}
+
+/* ASCII case-insensitive p[0..n) == s. */
+static bool cs_hc_ieq(const char* p, size_t n, const char* s) {
+  size_t i;
+  if (strlen(s) != n) return false;
+  for (i = 0; i < n; i++) {
+    unsigned char a = (unsigned char)p[i], b = (unsigned char)s[i];
+    if (a >= 'A' && a <= 'Z') a = (unsigned char)(a + 32);
+    if (a != b) return false;
+  }
+  return true;
+}
+
+static int cs_hc_hex(unsigned char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+/* A GC text from p[0..n): mode 0 as is, 1 percent-decoded, 2 also '+' as a
+ * space, 3 ASCII lower-cased. Invalid UTF-8 bytes become U+FFFD. p may be
+ * inside a GC object only if that object is rooted. */
+static cs_value cs_hc_text(const char* p, size_t n, int mode, int line) {
+  char* tmp = NULL;
+  const char* s = p;
+  size_t len = n, i, out = 0, o = 0;
+  char* d;
+  if (mode != 0) {
+    tmp = (char*)malloc(n ? n : 1u);
+    if (tmp == NULL) cs_runtime_error(line, "out of memory");
+    len = 0;
+    for (i = 0; i < n; i++) {
+      unsigned char c = (unsigned char)p[i];
+      if (mode == 3) {
+        tmp[len++] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c);
+      } else if (c == '%' && i + 2u < n + 0u && cs_hc_hex((unsigned char)p[i + 1]) >= 0 &&
+                 cs_hc_hex((unsigned char)p[i + 2]) >= 0) {
+        tmp[len++] = (char)(cs_hc_hex((unsigned char)p[i + 1]) * 16 +
+                            cs_hc_hex((unsigned char)p[i + 2]));
+        i += 2u;
+      } else {
+        tmp[len++] = (char)(mode == 2 && c == '+' ? ' ' : c);
+      }
+    }
+    s = tmp;
+  }
+  for (i = 0; i < len;) {
+    size_t adv;
+    unsigned char c = (unsigned char)s[i];
+    (void)cs_utf8_step(s, len, i, &adv);
+    out += (c >= 0x80u && adv == 1u) ? 3u : adv;
+    i += adv;
+  }
+  d = cs_gc_buf_filled(CS_GC_TEXT, out, line);
+  for (i = 0; i < len;) {
+    size_t adv;
+    unsigned char c = (unsigned char)s[i];
+    (void)cs_utf8_step(s, len, i, &adv);
+    if (c >= 0x80u && adv == 1u) {
+      d[o++] = (char)0xef;
+      d[o++] = (char)0xbf;
+      d[o++] = (char)0xbd;
+    } else {
+      memcpy(d + o, s + i, adv);
+      o += adv;
+    }
+    i += adv;
+  }
+  d[out] = '\0';
+  free(tmp);
+  return cs_str(d, out);
+}
+
+/* map[k] = v, both made from bytes (cs_hc_text modes). The map is rooted
+ * by the caller. */
+static void cs_hc_put(cs_value map, const char* kp, size_t kn, int kmode, const char* vp,
+                      size_t vn, int vmode, int line) {
+  cs_value kv[2], v;
+  kv[0] = cs_hc_text(kp, kn, kmode, line);
+  kv[1] = cs_none();
+  cs_gc_protect(kv, 2u);
+  v = cs_hc_text(vp, vn, vmode, line);
+  cs_gc_prot[cs_gc_nprot - 1u] = v;
+  cs_index_set(map, kv[0], v, line);
+  cs_gc_unprotect(2u);
+}
+
+/* ---- the app object ---- */
+
+static void cs_http_mark(cs_happ* a) {
+  size_t i;
+  if (a == NULL) return;
+  for (i = 0; i < a->n; i++) cs_gc_mark_value(a->r[i].fn);
+  if (a->lis != NULL) cs_gc_push(cs_gc_blk_of(a->lis));
+}
+
+static void cs_http_free(cs_happ* a) {
+  size_t i;
+  if (a == NULL) return;
+  for (i = 0; i < a->n; i++) {
+    free(a->r[i].method);
+    free(a->r[i].pattern);
+    free(a->r[i].segs);
+  }
+  free(a->r);
+  free(a);
+}
+
+static void cs_hc_drop(cs_hconn* c) {
+  free(c->in);
+  free(c);
+}
+
+cs_value cs_builtin_http_app(int line) {
+  cs_obj* o;
+  cs_happ* a = (cs_happ*)calloc(1u, sizeof *a);
+  if (a == NULL) cs_runtime_error(line, "out of memory");
+  o = cs_obj_new(CS_APP, line);
+  o->as.app.a = a;
+  return cs_obj_value(o, CS_APP);
+}
+
+/* The request's attributes, in the order of its tuple. */
+static const char* const cs_hreq_attrs[8] = {"method", "path",        "params",
+                                             "query",  "headers",     "body",
+                                             "remote_host", "remote_port"};
+
+static bool cs_http_attr(cs_value obj, const char* name, cs_value* out, int line) {
+  size_t i;
+  if (obj.tag == CS_APP) {
+    cs_happ* a = obj.as.o->as.app.a;
+    if (strcmp(name, "host") == 0) {
+      if (out) *out = a->lis != NULL ? cs_net_host_text(&a->lis->as.sock.local, line) : cs_none();
+    } else if (strcmp(name, "port") == 0) {
+      if (out) *out = a->lis != NULL ? cs_int((int64_t)a->lis->as.sock.local.port) : cs_none();
+    } else if (strcmp(name, "closed") == 0) {
+      if (out) *out = cs_bool(a->closed);
+    } else {
+      return false;
+    }
+    return true;
+  }
+  for (i = 0; i < 8u; i++) {
+    if (strcmp(name, cs_hreq_attrs[i]) == 0) {
+      if (out) *out = cs_seq_at(obj.as.o->as.req.t, i);
+      return true;
+    }
+  }
+  return false;
+}
+
+static void cs_http_display(cs_buf* b, cs_value v, int line) {
+  if (v.tag == CS_APP) {
+    cs_happ* a = v.as.o->as.app.a;
+    if (a->lis != NULL && !a->closed) {
+      char t[96];
+      size_t k;
+      memcpy(t, "<app ", 5u);
+      k = 5u + cs_net_fmt_ep(t + 5, sizeof t - 5u, &a->lis->as.sock.local);
+      t[k++] = '>';
+      cs_buf_addn(b, t, k, line);
+    } else {
+      cs_buf_addn(b, "<app>", 5u, line);
+    }
+  } else {
+    cs_obj* t = v.as.o->as.req.t;
+    cs_value m = cs_seq_at(t, 0), p = cs_seq_at(t, 1);
+    cs_buf_addn(b, "<request ", 9u, line);
+    cs_buf_addn(b, m.as.s.p, m.as.s.len, line);
+    cs_buf_addc(b, ' ', line);
+    cs_buf_addn(b, p.as.s.p, p.as.s.len, line);
+    cs_buf_addc(b, '>', line);
+  }
+}
+
+static bool cs_hc_ident(const char* p, size_t n) {
+  size_t i;
+  if (n == 0u || (p[0] >= '0' && p[0] <= '9')) return false;
+  for (i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)p[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+          c == '_'))
+      return false;
+  }
+  return true;
+}
+
+/* Splits and checks a route pattern (SPEC §5.11.14); with segs != NULL
+ * also stores its segments. Returns the number of segments. */
+static size_t cs_hc_compile(const char* p, size_t n, cs_hseg* segs, int line) {
+  size_t pos = 1, k = 0;
+  for (;;) {
+    size_t j = pos, a, b, nlen, noff;
+    bool last;
+    unsigned char kind = 0;
+    while (j < n && p[j] != '/') j++;
+    last = j == n;
+    if (j == pos && !last)
+      cs_runtime_error_as("ValueError", line, "route() pattern has an empty segment: '%.*s'",
+                          (int)n, p);
+    noff = pos;
+    nlen = j - pos;
+    if (memchr(p + pos, '<', j - pos) != NULL || memchr(p + pos, '>', j - pos) != NULL) {
+      bool ok = j - pos >= 2u && p[pos] == '<' && p[j - 1] == '>';
+      a = pos + 1u;
+      b = j - 1u;
+      kind = 1;
+      if (ok && b - a >= 5u && memcmp(p + a, "path:", 5u) == 0) {
+        a += 5u;
+        kind = 2;
+        if (!last) ok = false;
+      }
+      if (!ok || !cs_hc_ident(p + a, b - a))
+        cs_runtime_error_as("ValueError", line, "route() pattern has a bad parameter '%.*s'",
+                            (int)(j - pos), p + pos);
+      noff = a;
+      nlen = b - a;
+      if (segs == NULL) { /* first pass: a repeated name */
+        size_t q = 1;
+        while (q < pos) {
+          size_t qe = q, qa, qb;
+          while (qe < n && p[qe] != '/') qe++;
+          if (qe - q >= 2u && p[q] == '<') {
+            qa = q + 1u;
+            qb = qe - 1u;
+            if (qb - qa >= 5u && memcmp(p + qa, "path:", 5u) == 0) qa += 5u;
+            if (qb - qa == nlen && memcmp(p + qa, p + noff, nlen) == 0)
+              cs_runtime_error_as("ValueError", line,
+                                  "route() pattern repeats the parameter '%.*s'", (int)nlen,
+                                  p + noff);
+          }
+          q = qe + 1u;
+        }
+      }
+    }
+    if (segs != NULL) {
+      segs[k].kind = kind;
+      segs[k].off = noff;
+      segs[k].len = nlen;
+    }
+    k++;
+    if (last) return k;
+    pos = j + 1u;
+  }
+}
+
+static cs_value cs_http_route(cs_value appv, const cs_value* args, size_t n, int line) {
+  cs_happ* a = appv.as.o->as.app.a;
+  cs_value mv, pv, fn;
+  cs_hroute r;
+  size_t i, nseg;
+  cs_arity_fixed("app", "route", 3u, n, line);
+  if (a->closed) cs_runtime_error_as("OSError", line, "route() on a closed app");
+  mv = args[0];
+  pv = args[1];
+  fn = args[2];
+  if (mv.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "route() argument 'method' must be text, got %s",
+                        cs_type_name(mv));
+  if (pv.tag != CS_STRING)
+    cs_runtime_error_as("TypeError", line, "route() argument 'pattern' must be text, got %s",
+                        cs_type_name(pv));
+  if (!cs_builtin_callable(fn, line).as.b)
+    cs_runtime_error_as("TypeError", line, "route() argument 'fn' must be callable, got %s",
+                        cs_type_name(fn));
+  for (i = 0; i < mv.as.s.len; i++) {
+    unsigned char c = (unsigned char)mv.as.s.p[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) break;
+  }
+  if (mv.as.s.len == 0u || i < mv.as.s.len)
+    cs_runtime_error_as("ValueError", line, "route() method must be ASCII letters, got '%.*s'",
+                        (int)mv.as.s.len, mv.as.s.p);
+  if (pv.as.s.len == 0u || pv.as.s.p[0] != '/')
+    cs_runtime_error_as("ValueError", line, "route() pattern must start with '/', got '%.*s'",
+                        (int)pv.as.s.len, pv.as.s.p);
+  nseg = cs_hc_compile(pv.as.s.p, pv.as.s.len, NULL, line);
+  for (i = 0; i < a->n; i++) {
+    const cs_hroute* q = &a->r[i];
+    size_t k;
+    bool same = strlen(q->method) == mv.as.s.len && q->plen == pv.as.s.len &&
+                memcmp(q->pattern, pv.as.s.p, q->plen) == 0;
+    for (k = 0; same && k < mv.as.s.len; k++) {
+      unsigned char c = (unsigned char)mv.as.s.p[k];
+      if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 32);
+      if ((unsigned char)q->method[k] != c) same = false;
+    }
+    if (same)
+      cs_runtime_error_as("ValueError", line, "route() %s %.*s is already defined", q->method,
+                          (int)q->plen, q->pattern);
+  }
+  a->r = (cs_hroute*)cs_hc_grow(a->r, &a->cap, a->n + 1u, sizeof *a->r, line);
+  r.method = (char*)malloc(mv.as.s.len + 1u);
+  r.pattern = (char*)malloc(pv.as.s.len + 1u);
+  r.segs = (cs_hseg*)malloc(nseg * sizeof *r.segs);
+  if (r.method == NULL || r.pattern == NULL || r.segs == NULL) {
+    free(r.method);
+    free(r.pattern);
+    free(r.segs);
+    cs_runtime_error(line, "out of memory");
+  }
+  for (i = 0; i < mv.as.s.len; i++) {
+    char c = mv.as.s.p[i];
+    r.method[i] = (char)(c >= 'a' && c <= 'z' ? c - 32 : c);
+  }
+  r.method[mv.as.s.len] = '\0';
+  memcpy(r.pattern, pv.as.s.p, pv.as.s.len);
+  r.pattern[pv.as.s.len] = '\0';
+  r.plen = pv.as.s.len;
+  r.nseg = cs_hc_compile(pv.as.s.p, pv.as.s.len, r.segs, line);
+  r.fn = fn;
+  r.line = line;
+  a->r[a->n++] = r;
+  return cs_none();
+}
+
+static cs_value cs_http_listen(cs_value appv, const cs_value* args, size_t n, int line) {
+  cs_happ* a = appv.as.o->as.app.a;
+  cs_value lv;
+  cs_loop_ent* e;
+  cs_arity_range("app", "listen", 2u, 3u, n, line);
+  if (a->closed) cs_runtime_error_as("OSError", line, "listen() on a closed app");
+  if (a->lis != NULL)
+    cs_runtime_error_as("OSError", line, "listen() on an app that is already listening");
+  lv = cs_net_listen("listen", args[0], args[1], n == 3u ? args[2] : cs_missing(), line);
+  a->lis = lv.as.o; /* the app keeps it alive from here on */
+  e = cs_lp_entry(a->lis, true, line);
+  e->app = appv.as.o;
+  cs_lp_settle(e, "listen", line);
+  return cs_none();
+}
+
+/* close(): stop listening; idle connections close now, a connection with
+ * a reply still queued after it, the one being answered after its reply. */
+static cs_value cs_http_close(cs_value appv, size_t n, int line) {
+  cs_happ* a = appv.as.o->as.app.a;
+  size_t i = 0;
+  cs_arity_fixed("app", "close", 0u, n, line);
+  if (a->closed) return cs_none();
+  a->closed = true;
+  if (a->lis != NULL) cs_net_close(a->lis);
+  while (i < cs_lp_n) {
+    cs_loop_ent* e = cs_lp_ents[i];
+    if (e->app != appv.as.o || e->hc == NULL) {
+      i++;
+    } else if (e == cs_hc_cur) {
+      e->hc->close_after = true;
+      i++;
+    } else if (e->wq_len > e->wq_off) {
+      e->ending = true;
+      cs_lp_settle(e, "close", line);
+      i++;
+    } else {
+      cs_net_close(e->o); /* the last entry moves to i */
+    }
+  }
+  return cs_none();
+}
+
+static cs_value cs_method_app(cs_value obj, const char* m, const cs_value* args, size_t n,
+                              int line) {
+  if (strcmp(m, "route") == 0) return cs_http_route(obj, args, n, line);
+  if (strcmp(m, "listen") == 0) return cs_http_listen(obj, args, n, line);
+  if (strcmp(m, "close") == 0) return cs_http_close(obj, n, line);
+  cs_runtime_error_as("TypeError", line, "'app' object has no method '%s'", m);
+  return cs_none(); /* not reached */
+}
+
+static cs_value cs_method_request(cs_value obj, const char* m, const cs_value* args, size_t n,
+                                  int line) {
+  cs_obj* t = obj.as.o->as.req.t;
+  (void)args;
+  if (strcmp(m, "text") == 0) {
+    cs_value b = cs_seq_at(t, 5);
+    cs_arity_fixed("request", m, 0u, n, line);
+    return cs_hc_text(b.as.s.p, b.as.s.len, 0, line);
+  }
+  if (strcmp(m, "json") == 0) {
+    cs_arity_fixed("request", m, 0u, n, line);
+    return cs_builtin_json_parse(cs_seq_at(t, 5), line);
+  }
+  cs_runtime_error_as("TypeError", line, "'request' object has no method '%s'", m);
+  return cs_none(); /* not reached */
+}
+
+/* ---- requests ---- */
+
+/* Parses the head at p[0..n). 0: incomplete; -1: complete (*q filled);
+ * else the status of the automatic reply (400, 431, 501, 505, 413). */
+static int cs_hc_parse(const char* p, size_t n, cs_hreq* q) {
+  size_t ls = 0, lines = 0;
+  memset(q, 0, sizeof *q);
+  for (;;) {
+    const char* nl = (const char*)memchr(p + ls, '\n', n - ls);
+    size_t le, end;
+    if (nl == NULL) return n > CS_HC_HEAD_MAX ? 431 : 0;
+    le = (size_t)(nl - p);
+    if (le + 1u > CS_HC_HEAD_MAX) return 431;
+    end = le > ls && p[le - 1] == '\r' ? le - 1u : le;
+    if (ls == 0) { /* the request line: METHOD SP target SP HTTP/d.d */
+      const char *s1, *s2, *v;
+      size_t i;
+      s1 = (const char*)memchr(p, ' ', end);
+      if (s1 == NULL || s1 == p || !cs_hc_token(p, (size_t)(s1 - p))) return 400;
+      s2 = (const char*)memchr(s1 + 1, ' ', (size_t)(p + end - (s1 + 1)));
+      if (s2 == NULL || s2 == s1 + 1) return 400;
+      v = s2 + 1;
+      if (p + end - v != 8 || memcmp(v, "HTTP/", 5u) != 0 || !CS_HC_DIGIT(v[5]) ||
+          v[6] != '.' || !CS_HC_DIGIT(v[7]))
+        return 400;
+      q->mlen = (size_t)(s1 - p);
+      q->toff = q->mlen + 1u;
+      q->tlen = (size_t)(s2 - s1 - 1);
+      if (p[q->toff] != '/') return 400;
+      for (i = 0; i < q->tlen; i++) {
+        unsigned char c = (unsigned char)p[q->toff + i];
+        if (c <= 0x20u || c == 0x7fu) return 400;
+      }
+      if (v[5] != '1' || (v[7] != '0' && v[7] != '1')) return 505;
+      q->v10 = v[7] == '0';
+      q->hoff = le + 1u;
+    } else if (end == ls) { /* the blank line: the head is complete */
+      q->hend = le + 1u;
+      if (q->te) return 501;
+      if (q->clen > CS_HC_BODY_MAX) return 413;
+      return -1;
+    } else { /* a header line */
+      const char* colon;
+      size_t vo, ve, i;
+      if (++lines > CS_HC_LINES_MAX) return 431;
+      if (p[ls] == ' ' || p[ls] == '\t') return 400;
+      colon = (const char*)memchr(p + ls, ':', end - ls);
+      if (colon == NULL || !cs_hc_token(p + ls, (size_t)(colon - (p + ls)))) return 400;
+      vo = (size_t)(colon - p) + 1u;
+      ve = end;
+      for (i = vo; i < ve; i++) {
+        unsigned char c = (unsigned char)p[i];
+        if ((c < 0x20u && c != '\t') || c == 0x7fu) return 400;
+      }
+      while (vo < ve && (p[vo] == ' ' || p[vo] == '\t')) vo++;
+      while (ve > vo && (p[ve - 1] == ' ' || p[ve - 1] == '\t')) ve--;
+      {
+        const char* name = p + ls;
+        size_t nlen = (size_t)(colon - name);
+        if (cs_hc_ieq(name, nlen, "content-length")) {
+          uint64_t v = 0;
+          if (ve == vo) return 400;
+          for (i = vo; i < ve; i++) {
+            if (!CS_HC_DIGIT(p[i])) return 400;
+            if (v <= CS_HC_BODY_MAX) v = v * 10u + (uint64_t)(p[i] - '0');
+          }
+          if (q->has_clen && q->clen != v) return 400;
+          q->has_clen = true;
+          q->clen = v;
+        } else if (cs_hc_ieq(name, nlen, "transfer-encoding")) {
+          q->te = true;
+        } else if (cs_hc_ieq(name, nlen, "connection")) {
+          size_t a = vo;
+          while (a < ve) { /* a comma-separated list of options */
+            size_t b = a, x, y;
+            while (b < ve && p[b] != ',') b++;
+            x = a;
+            y = b;
+            while (x < y && (p[x] == ' ' || p[x] == '\t')) x++;
+            while (y > x && (p[y - 1] == ' ' || p[y - 1] == '\t')) y--;
+            if (cs_hc_ieq(p + x, y - x, "close")) q->conn_close = true;
+            if (cs_hc_ieq(p + x, y - x, "keep-alive")) q->conn_keep = true;
+            a = b + 1u;
+          }
+        } else if (cs_hc_ieq(name, nlen, "expect")) {
+          if (cs_hc_ieq(p + vo, ve - vo, "100-continue")) q->expect = true;
+        }
+      }
+    }
+    ls = le + 1u;
+  }
+}
+
+/* The headers of a complete head, into cs_hc_hh; their number. */
+static size_t cs_hc_headers(const char* p, const cs_hreq* q, int line) {
+  size_t ls = q->hoff, k = 0;
+  while (ls < q->hend) {
+    const char* nl = (const char*)memchr(p + ls, '\n', q->hend - ls);
+    size_t le = (size_t)(nl - p), end = le > ls && p[le - 1] == '\r' ? le - 1u : le;
+    size_t vo, ve;
+    const char* colon;
+    if (end == ls) break;
+    colon = (const char*)memchr(p + ls, ':', end - ls);
+    vo = (size_t)(colon - p) + 1u;
+    ve = end;
+    while (vo < ve && (p[vo] == ' ' || p[vo] == '\t')) vo++;
+    while (ve > vo && (p[ve - 1] == ' ' || p[ve - 1] == '\t')) ve--;
+    cs_hc_hh = (cs_hh*)cs_hc_grow(cs_hc_hh, &cs_hc_hhcap, k + 1u, sizeof *cs_hc_hh, line);
+    cs_hc_hh[k].no = ls;
+    cs_hc_hh[k].nl = (size_t)(colon - (p + ls));
+    cs_hc_hh[k].vo = vo;
+    cs_hc_hh[k].vl = ve - vo;
+    k++;
+    ls = le + 1u;
+  }
+  return k;
+}
+
+/* Does r match the path s[0..n)? cap (2 per parameter: offset, length)
+ * receives the parameters when not NULL. */
+static bool cs_hc_match(const cs_hroute* r, const char* s, size_t n, size_t* cap) {
+  size_t k, pos = 1, nc = 0;
+  if (n == 0u || s[0] != '/') return false;
+  for (k = 0; k < r->nseg; k++) {
+    const cs_hseg* g = &r->segs[k];
+    bool last = k + 1u == r->nseg;
+    size_t j = pos;
+    if (g->kind == 2) { /* <path:name>: the rest, not empty */
+      if (pos >= n) return false;
+      if (cap != NULL) {
+        cap[nc++] = pos;
+        cap[nc++] = n - pos;
+      }
+      return true;
+    }
+    while (j < n && s[j] != '/') j++;
+    if (last ? j != n : j == n) return false;
+    if (g->kind == 0) {
+      if (j - pos != g->len || memcmp(s + pos, r->pattern + g->off, g->len) != 0) return false;
+    } else {
+      if (j == pos) return false;
+      if (cap != NULL) {
+        cap[nc++] = pos;
+        cap[nc++] = j - pos;
+      }
+    }
+    pos = j + 1u;
+  }
+  return true;
+}
+
+/* ASCII case-insensitive a[0..n) == b[0..n). */
+static bool cs_hc_ieq2(const char* a, const char* b, size_t n) {
+  size_t i;
+  for (i = 0; i < n; i++) {
+    unsigned char x = (unsigned char)a[i], y = (unsigned char)b[i];
+    if (x >= 'A' && x <= 'Z') x = (unsigned char)(x + 32);
+    if (y >= 'A' && y <= 'Z') y = (unsigned char)(y + 32);
+    if (x != y) return false;
+  }
+  return true;
+}
+
+static bool cs_hc_meq(const char* m, const char* p, size_t n) {
+  return strlen(m) == n && memcmp(m, p, n) == 0;
+}
+
+/* ---- replies (built into cs_hc_ob) ---- */
+
+static void cs_hc_status(int64_t status, int line) {
+  char t[64];
+  int k = snprintf(t, sizeof t, "HTTP/1.1 %d ", (int)status);
+  cs_hc_on = 0;
+  cs_hc_out(t, (size_t)k, line);
+  cs_hc_outs(cs_http_reason(status), line);
+  cs_hc_out("\r\n", 2u, line);
+}
+
+static void cs_hc_end_head(bool close, bool keep10, int line) {
+  if (close) cs_hc_outs("Connection: close\r\n", line);
+  else if (keep10) cs_hc_outs("Connection: keep-alive\r\n", line);
+  cs_hc_out("\r\n", 2u, line);
+}
+
+static void cs_hc_clen(size_t n, int line) {
+  char t[48];
+  int k = snprintf(t, sizeof t, "Content-Length: %zu\r\n", n);
+  cs_hc_out(t, (size_t)k, line);
+}
+
+/* An automatic reply: the reason phrase as text/plain. */
+static void cs_hc_auto(int status, bool head, bool close, bool keep10, const char* allow,
+                       int line) {
+  const char* rs = cs_http_reason(status);
+  cs_hc_status(status, line);
+  cs_hc_outs("Content-Type: text/plain; charset=utf-8\r\n", line);
+  cs_hc_clen(strlen(rs), line);
+  if (allow != NULL) {
+    cs_hc_outs("Allow: ", line);
+    cs_hc_outs(allow, line);
+    cs_hc_out("\r\n", 2u, line);
+  }
+  cs_hc_end_head(close, keep10, line);
+  if (!head) cs_hc_outs(rs, line);
+}
+
+/* The reply to a handler's return value v (SPEC §5.11.14); raises the
+ * errors of a bad one at the route() line. */
+static void cs_hc_reply(cs_value v, const cs_hroute* r, bool head, bool close, bool keep10) {
+  int line = r->line;
+  const char* M = r->method;
+  int pl = (int)r->plen;
+  const char* P = r->pattern;
+  cs_value body = v, hdrs = cs_none(), jv = cs_none();
+  int64_t status = 200;
+  const char* ctype = NULL;
+  const char* bp = NULL;
+  size_t bn = 0, i;
+  bool nobody;
+  const cs_value* uct = NULL;
+  const cs_value* uctk = NULL;
+  if (v.tag == CS_TUPLE) {
+    size_t tn = v.as.o->as.seq.len;
+    cs_value st;
+    if (tn != 2u && tn != 3u)
+      cs_runtime_error_as("TypeError", line,
+                          "handler for %s %.*s returned a tuple of %zu; expected (body, status) "
+                          "or (body, status, headers)",
+                          M, pl, P, tn);
+    body = cs_seq_at(v.as.o, 0);
+    st = cs_seq_at(v.as.o, 1);
+    if (st.tag != CS_INT)
+      cs_runtime_error_as("TypeError", line, "handler for %s %.*s: status must be int, got %s",
+                          M, pl, P, cs_type_name(st));
+    status = st.as.i;
+    if (status < 200 || status > 599)
+      cs_runtime_error_as("ValueError", line,
+                          "handler for %s %.*s: status must be 200 to 599, got %" PRId64, M, pl,
+                          P, status);
+    if (tn == 3u) {
+      hdrs = cs_seq_at(v.as.o, 2);
+      if (hdrs.tag != CS_MAP)
+        cs_runtime_error_as("TypeError", line, "handler for %s %.*s: headers must be a map, got %s",
+                            M, pl, P, cs_type_name(hdrs));
+    }
+  }
+  switch (body.tag) {
+    case CS_STRING:
+      ctype = "text/html; charset=utf-8";
+      bp = body.as.s.p;
+      bn = body.as.s.len;
+      break;
+    case CS_BYTES:
+      ctype = "application/octet-stream";
+      bp = body.as.s.p;
+      bn = body.as.s.len;
+      break;
+    case CS_BUFFER:
+      ctype = "application/octet-stream";
+      bp = (const char*)body.as.o->as.vec.data;
+      bn = body.as.o->as.vec.len;
+      break;
+    case CS_MAP:
+    case CS_LIST:
+      ctype = "application/json";
+      break;
+    case CS_NONE:
+      if (v.tag != CS_TUPLE) status = 204;
+      break;
+    default:
+      cs_runtime_error_as("TypeError", line,
+                          "handler for %s %.*s returned %s; expected text, bytes, buffer, map, "
+                          "list, tuple or None",
+                          M, pl, P, cs_type_name(body));
+  }
+  if (hdrs.tag == CS_MAP) {
+    const cs_table* t = &hdrs.as.o->as.table;
+    for (i = 0; i < t->len; i++) {
+      cs_value k, hv;
+      if (!t->e[i].used) continue;
+      k = t->e[i].key;
+      hv = t->vals[i];
+      if (k.tag != CS_STRING || hv.tag != CS_STRING)
+        cs_runtime_error_as("TypeError", line,
+                            "handler for %s %.*s: header names and values must be text", M, pl, P);
+      if (!cs_hc_token(k.as.s.p, k.as.s.len))
+        cs_runtime_error_as("ValueError", line, "handler for %s %.*s: bad header name '%.*s'", M,
+                            pl, P, (int)k.as.s.len, k.as.s.p);
+      if (memchr(hv.as.s.p, '\r', hv.as.s.len) != NULL ||
+          memchr(hv.as.s.p, '\n', hv.as.s.len) != NULL)
+        cs_runtime_error_as("ValueError", line,
+                            "handler for %s %.*s: header '%.*s' contains a line break", M, pl, P,
+                            (int)k.as.s.len, k.as.s.p);
+      if (cs_hc_ieq(k.as.s.p, k.as.s.len, "content-type")) {
+        uctk = &t->e[i].key;
+        uct = &t->vals[i];
+      }
+    }
+  }
+  if (body.tag == CS_MAP || body.tag == CS_LIST) {
+    jv = cs_builtin_json_text(body, cs_missing(), line); /* nothing allocates after it */
+    bp = jv.as.s.p;
+    bn = jv.as.s.len;
+  }
+  nobody = status == 204 || status == 304;
+  cs_hc_status(status, line);
+  if (uct != NULL) {
+    cs_hc_out(uctk->as.s.p, uctk->as.s.len, line);
+    cs_hc_out(": ", 2u, line);
+    cs_hc_out(uct->as.s.p, uct->as.s.len, line);
+    cs_hc_out("\r\n", 2u, line);
+  } else if (ctype != NULL && !nobody) {
+    cs_hc_outs("Content-Type: ", line);
+    cs_hc_outs(ctype, line);
+    cs_hc_out("\r\n", 2u, line);
+  }
+  if (!nobody) cs_hc_clen(bn, line);
+  if (hdrs.tag == CS_MAP) {
+    const cs_table* t = &hdrs.as.o->as.table;
+    for (i = 0; i < t->len; i++) {
+      cs_value k, hv;
+      if (!t->e[i].used) continue;
+      k = t->e[i].key;
+      hv = t->vals[i];
+      if (cs_hc_ieq(k.as.s.p, k.as.s.len, "content-type") ||
+          cs_hc_ieq(k.as.s.p, k.as.s.len, "content-length") ||
+          cs_hc_ieq(k.as.s.p, k.as.s.len, "connection") ||
+          cs_hc_ieq(k.as.s.p, k.as.s.len, "transfer-encoding"))
+        continue;
+      cs_hc_out(k.as.s.p, k.as.s.len, line);
+      cs_hc_out(": ", 2u, line);
+      cs_hc_out(hv.as.s.p, hv.as.s.len, line);
+      cs_hc_out("\r\n", 2u, line);
+    }
+  }
+  cs_hc_end_head(close, keep10, line);
+  if (!head && !nobody && bn > 0u) cs_hc_out(bp, bn, line);
+}
+
+/* Sends what the OS takes now and queues the rest; a failure closes. */
+static void cs_hc_send(cs_loop_ent* e, const char* p, size_t n, int line) {
+  size_t sent = 0;
+  int r, oserr = 0;
+  if (e->dead || e->o->as.sock.h == -1) return;
+  if (e->wq_len == e->wq_off) {
+    r = cs_os_net_send_some(e->o->as.sock.h, p, n, &sent, &oserr);
+    if (r != CS_NET_OK) {
+      cs_net_close(e->o);
+      return;
+    }
+    if (sent == n) return;
+  }
+  cs_lp_enqueue(e, p + sent, n - sent, line);
+}
+
+static int cs_hc_strcmp(const void* a, const void* b) {
+  return strcmp(*(const char* const*)a, *(const char* const*)b);
+}
+
+/* Answers the complete request at head p (q parsed), body after it. */
+static void cs_hc_answer(cs_loop_ent* e, const char* p, const cs_hreq* q, bool keep) {
+  cs_obj* appo = e->app;
+  cs_happ* a = appo->as.app.a;
+  const char* meth = p;
+  size_t mlen = q->mlen, tlen = q->tlen, plen, i, nh, k;
+  const char* tgt = p + q->toff;
+  const char* qm = (const char*)memchr(tgt, '?', tlen);
+  bool head = cs_hc_meq("HEAD", meth, mlen), any = false;
+  size_t chosen = (size_t)-1, viaget = (size_t)-1;
+  size_t base = cs_gc_nprot;
+  cs_value slots[11], pathv, reqv;
+  cs_handler h;
+  int line = cs_lp_line;
+  for (i = 0; i < 11u; i++) slots[i] = cs_none();
+  slots[8] = cs_obj_value(appo, CS_APP);
+  cs_gc_protect(slots, 11u); /* 0..7 the request's tuple, 8 app, 9 fn, 10 request */
+  plen = qm != NULL ? (size_t)(qm - tgt) : tlen;
+  pathv = cs_hc_text(tgt, plen, 1, line);
+  cs_gc_prot[base + 1u] = pathv;
+  for (i = 0; i < a->n; i++) {
+    const cs_hroute* r = &a->r[i];
+    if (!cs_hc_match(r, pathv.as.s.p, pathv.as.s.len, NULL)) continue;
+    any = true;
+    if (chosen == (size_t)-1 && cs_hc_meq(r->method, meth, mlen)) chosen = i;
+    if (viaget == (size_t)-1 && head && strcmp(r->method, "GET") == 0) viaget = i;
+  }
+  if (chosen == (size_t)-1) chosen = viaget;
+  if (chosen == (size_t)-1) { /* 404, or 405 with Allow */
+    char* allow = NULL;
+    if (any) {
+      const char** ms = (const char**)malloc((a->n + 1u) * sizeof *ms);
+      size_t nm = 0, len = 1;
+      bool get = false, hd = false;
+      if (ms == NULL) cs_runtime_error(line, "out of memory");
+      for (i = 0; i < a->n; i++) {
+        const cs_hroute* r = &a->r[i];
+        if (!cs_hc_match(r, pathv.as.s.p, pathv.as.s.len, NULL)) continue;
+        for (k = 0; k < nm && strcmp(ms[k], r->method) != 0; k++) {}
+        if (k < nm) continue;
+        ms[nm++] = r->method;
+        if (strcmp(r->method, "GET") == 0) get = true;
+        if (strcmp(r->method, "HEAD") == 0) hd = true;
+      }
+      if (get && !hd) ms[nm++] = "HEAD";
+      qsort(ms, nm, sizeof *ms, cs_hc_strcmp);
+      for (k = 0; k < nm; k++) len += strlen(ms[k]) + 2u;
+      allow = (char*)malloc(len);
+      if (allow == NULL) {
+        free(ms);
+        cs_runtime_error(line, "out of memory");
+      }
+      allow[0] = '\0';
+      for (k = 0; k < nm; k++) {
+        if (k > 0) strcat(allow, ", ");
+        strcat(allow, ms[k]);
+      }
+      free(ms);
+    }
+    cs_hc_auto(any ? 405 : 404, head, !keep, keep && q->v10, allow, line);
+    free(allow);
+    cs_hc_send(e, cs_hc_ob, cs_hc_on, line);
+    if (!keep && !e->dead) e->hc->close_after = true;
+    cs_gc_unprotect(11u);
+    return;
+  }
+  { /* the request object */
+    const cs_hroute* r = &a->r[chosen];
+    size_t cap[64], *cp = cap, np = 0, g;
+    cs_value v;
+    for (g = 0; g < r->nseg; g++)
+      if (r->segs[g].kind != 0) np++;
+    if (np > 32u) {
+      cp = (size_t*)malloc(np * 2u * sizeof *cp);
+      if (cp == NULL) cs_runtime_error(line, "out of memory");
+    }
+    (void)cs_hc_match(r, pathv.as.s.p, pathv.as.s.len, cp);
+    v = cs_hc_text(meth, mlen, 0, line);
+    cs_gc_prot[base + 0u] = v;
+    v = cs_map_new();
+    cs_gc_prot[base + 2u] = v;
+    for (g = 0, k = 0; g < r->nseg; g++) {
+      const cs_hseg* sg = &r->segs[g];
+      if (sg->kind == 0) continue;
+      cs_hc_put(v, r->pattern + sg->off, sg->len, 0, pathv.as.s.p + cp[k], cp[k + 1u], 0, line);
+      k += 2u;
+    }
+    if (cp != cap) free(cp);
+    v = cs_map_new();
+    cs_gc_prot[base + 3u] = v;
+    if (qm != NULL) { /* the query: pairs at '&', key=value at the first '=' */
+      const char* s = qm + 1;
+      const char* end = tgt + tlen;
+      while (s < end) {
+        const char* amp = (const char*)memchr(s, '&', (size_t)(end - s));
+        const char* pe = amp != NULL ? amp : end;
+        if (pe > s) {
+          const char* eq = (const char*)memchr(s, '=', (size_t)(pe - s));
+          if (eq != NULL)
+            cs_hc_put(v, s, (size_t)(eq - s), 2, eq + 1, (size_t)(pe - eq - 1), 2, line);
+          else
+            cs_hc_put(v, s, (size_t)(pe - s), 2, "", 0u, 2, line);
+        }
+        s = pe + 1;
+      }
+    }
+    v = cs_map_new();
+    cs_gc_prot[base + 4u] = v;
+    nh = cs_hc_headers(p, q, line);
+    for (i = 0; i < nh; i++) { /* repeated names: values joined with ", " */
+      const cs_hh* hi = &cs_hc_hh[i];
+      size_t jn = 0;
+      bool seen = false;
+      for (k = 0; k < i && !seen; k++)
+        seen = cs_hc_hh[k].nl == hi->nl &&
+               cs_hc_ieq2(p + cs_hc_hh[k].no, p + hi->no, hi->nl);
+      if (seen) continue;
+      for (k = i; k < nh; k++) {
+        const cs_hh* hk = &cs_hc_hh[k];
+        if (hk->nl != hi->nl || !cs_hc_ieq2(p + hk->no, p + hi->no, hi->nl)) continue;
+        cs_hc_jb = (char*)cs_hc_grow(cs_hc_jb, &cs_hc_jcap, jn + hk->vl + 2u, 1u, line);
+        if (jn > 0) {
+          memcpy(cs_hc_jb + jn, ", ", 2u);
+          jn += 2u;
+        }
+        memcpy(cs_hc_jb + jn, p + hk->vo, hk->vl);
+        jn += hk->vl;
+      }
+      cs_hc_put(v, p + hi->no, hi->nl, 3, cs_hc_jb, jn, 0, line);
+    }
+    {
+      char* bb = NULL;
+      if (q->clen > 0u) {
+        bb = cs_gc_buf(CS_GC_BYTES, (size_t)q->clen, line);
+        memcpy(bb, p + q->hend, (size_t)q->clen);
+      }
+      cs_gc_prot[base + 5u] = cs_bytes_of(bb, (size_t)q->clen);
+    }
+    v = cs_net_host_text(&e->o->as.sock.peer, line);
+    cs_gc_prot[base + 6u] = v;
+    cs_gc_prot[base + 7u] = cs_int((int64_t)e->o->as.sock.peer.port);
+    {
+      cs_value t[8];
+      cs_obj* ro;
+      memcpy(t, cs_gc_prot + base, sizeof t);
+      v = cs_tuple_of(t, 8u);
+      cs_gc_prot[base + 0u] = v; /* the tuple holds the method from here */
+      ro = cs_obj_new(CS_REQUEST, line);
+      ro->as.req.t = v.as.o;
+      reqv = cs_obj_value(ro, CS_REQUEST);
+      cs_gc_prot[base + 10u] = reqv;
+    }
+    cs_gc_prot[base + 9u] = r->fn;
+  }
+  /* the handler: whatever it raises becomes a 500 */
+  cs_hc_cur = e;
+  if (setjmp(h.env) == 0) {
+    cs_value rv, keepv[1], fn = cs_gc_prot[base + 9u], arg[1];
+    bool shut;
+    arg[0] = cs_gc_prot[base + 10u]; /* rooted in its slot */
+    cs_try_enter(&h, CS_H_CATCH);
+    rv = cs_call(fn, arg, 1u, NULL, 0u, a->r[chosen].line);
+    keepv[0] = rv;
+    cs_gc_protect(keepv, 1u);
+    shut = !keep || e->dead || e->hc->close_after;
+    cs_hc_reply(rv, &a->r[chosen], head, shut, !shut && q->v10);
+    cs_gc_unprotect(1u);
+    cs_try_leave(&h);
+  } else {
+    cs_value exc = h.exc;
+    const cs_value* m = &exc.as.o->as.exc.msg;
+    bool shut = !keep || e->dead || e->hc->close_after;
+    cs_out_flush(); /* pending prints keep their place before the error */
+    fprintf(stderr, "%s:%d: runtime error: %.*s\n", cs_state_path, exc.as.o->as.exc.line,
+            (int)m->as.s.len, m->as.s.p);
+    fflush(stderr);
+    cs_hc_auto(500, head, shut, !shut && q->v10, NULL, line);
+  }
+  cs_hc_cur = NULL;
+  cs_gc_unprotect(11u);
+  if (e->dead) return;
+  cs_hc_send(e, cs_hc_ob, cs_hc_on, line);
+  if (!keep && !e->dead) e->hc->close_after = true;
+}
+
+/* Answers the request at the front of e's input, if it is complete:
+ * true when one was answered (or refused). */
+static bool cs_hc_one(cs_loop_ent* e) {
+  cs_hconn* c = e->hc;
+  cs_hreq q;
+  size_t avail, need;
+  int st;
+  const char* p;
+  bool keep;
+  while (c->off < c->len && (c->in[c->off] == '\r' || c->in[c->off] == '\n')) c->off++;
+  avail = c->len - c->off;
+  if (avail == 0u) return false;
+  p = c->in + c->off;
+  st = cs_hc_parse(p, avail, &q);
+  if (st == 0) return false;
+  if (st > 0) {
+    cs_hc_auto(st, false, true, false, NULL, cs_lp_line);
+    cs_hc_send(e, cs_hc_ob, cs_hc_on, cs_lp_line);
+    if (!e->dead) c->close_after = true;
+    return true;
+  }
+  need = q.hend + (size_t)q.clen;
+  if (avail < need) {
+    if (q.expect && !q.v10 && !c->cont_sent) {
+      static const char k100[] = "HTTP/1.1 100 Continue\r\n\r\n";
+      c->cont_sent = true;
+      cs_hc_send(e, k100, sizeof k100 - 1u, cs_lp_line);
+    }
+    return false;
+  }
+  c->off += need; /* the bytes stay put until the next read */
+  c->cont_sent = false;
+  keep = q.v10 ? q.conn_keep && !q.conn_close : !q.conn_close;
+  cs_hc_answer(e, p, &q, keep);
+  return true;
+}
+
+static void cs_hc_open(cs_obj* sock, cs_obj* app, int line) {
+  cs_loop_ent* e;
+  cs_hconn* c = (cs_hconn*)calloc(1u, sizeof *c);
+  if (c == NULL) cs_runtime_error(line, "out of memory");
+  e = cs_lp_entry(sock, false, line);
+  e->hc = c;
+  e->app = app;
+  cs_lp_settle(e, "accept", line);
+}
+
+static void cs_hc_read(cs_loop_ent* e) {
+  cs_hconn* c = e->hc;
+  size_t got = 0;
+  int r, oserr = 0;
+  if (c->off == c->len) c->off = c->len = 0;
+  if (c->cap - c->len < CS_LP_READ_MAX) {
+    if (c->off > 0) {
+      memmove(c->in, c->in + c->off, c->len - c->off);
+      c->len -= c->off;
+      c->off = 0;
+    }
+    c->in = (char*)cs_hc_grow(c->in, &c->cap, c->len + CS_LP_READ_MAX, 1u, cs_lp_line);
+  }
+  r = cs_os_net_recv(e->o->as.sock.h, c->in + c->len, CS_LP_READ_MAX, 0.0, &got, &oserr);
+  if (r == CS_NET_TIMEDOUT) return; /* nothing after all */
+  if (r != CS_NET_OK) {
+    cs_net_close(e->o);
+    return;
+  }
+  if (got == 0u) { /* the client is done sending */
+    e->eof = true;
+    if (e->wq_len == e->wq_off) {
+      cs_net_close(e->o);
+      return;
+    }
+    e->ending = true;
+    cs_lp_settle(e, "recv", cs_lp_line);
+    return;
+  }
+  c->len += got;
+  while (!e->dead && !e->ending && !c->close_after && cs_hc_one(e)) {
+  }
+  if (e->dead) return;
+  if (c->close_after) {
+    c->off = c->len = 0;
+    if (e->wq_len == e->wq_off) {
+      cs_net_close(e->o);
+      return;
+    }
+    e->ending = true;
+  }
+  cs_lp_settle(e, "recv", cs_lp_line);
 }
 
 /* ---- SPEC §5.11.11: json_text ------------------------------------------ *
