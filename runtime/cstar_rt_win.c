@@ -839,10 +839,16 @@ static int cs_os_net_accept(intptr_t lh, double timeout, intptr_t* h, cs_netaddr
   }
 }
 
+#define CS_NET_SEND_CHUNK (64 * 1024)
+
 static int cs_os_net_send(intptr_t h, const char* p, size_t n, double timeout, int* oserr) {
   double deadline = cs_net_deadline(timeout);
   while (n > 0) {
-    int chunk = n > (size_t)(1 << 30) ? (1 << 30) : (int)n;
+    /* Winsock accepts a whole non-blocking send() whenever the bytes it already holds are
+       below SO_SNDBUF, however large the request: one 64 MiB call to a peer that never reads
+       "succeeds" at once and no timeout can happen (seen in CI, bi_tcp_errors). Small calls
+       make the buffer limit apply as on POSIX, so a full peer blocks and times out. */
+    int chunk = n > (size_t)CS_NET_SEND_CHUNK ? CS_NET_SEND_CHUNK : (int)n;
     int w = send((SOCKET)h, p, chunk, 0);
     if (w != SOCKET_ERROR) {
       p += w;
