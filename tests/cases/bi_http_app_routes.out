@@ -1,0 +1,108 @@
+<app> None None False app True
+True 127.0.0.1 False
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 11
+Connection: close
+
+GET / {} {}
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+Connection: close
+
+first b
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 9
+Connection: close
+
+first b c
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 37
+Connection: close
+
+GET /f/x/y/z.txt {rest: x/y/z.txt} {}
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 77
+Connection: close
+
+GET /u/7/posts/9 {id: 7, post_2: 9} {x: 2, y: a b, flag: , e: é, bad: %zz%4}
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 17
+Connection: close
+
+GET /slash/ {} {}
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+HTTP/1.1 405 Method Not Allowed
+Content-Type: text/plain; charset=utf-8
+Content-Length: 18
+Allow: DELETE, GET, HEAD, POST
+Connection: close
+
+Method Not Allowed
+HTTP/1.1 405 Method Not Allowed
+Content-Type: text/plain; charset=utf-8
+Content-Length: 18
+Allow: PATCH
+Connection: close
+
+Method Not Allowed
+HTTP/1.1 405 Method Not Allowed
+Content-Type: text/plain; charset=utf-8
+Content-Length: 18
+Allow: DELETE, GET, HEAD, POST
+Connection: close
+
+Method Not Allowed
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 269
+Connection: close
+
+{"method": "POST", "path": "/info", "headers": {"host": "t", "x-one": "1, 2", "user-agent": "case", "content-length": "6", "connection": "close"}, "body": "h\u00e9llo", "host": "127.0.0.1", "port": true, "type": "request", "shown": "<request POST /info>", "same": true}
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 12
+Connection: close
+
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 13
+Connection: close
+
+
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 54
+Connection: close
+
+added while listening: /€/�x {one: €, two: �x}
+<app> True True

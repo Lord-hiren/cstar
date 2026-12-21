@@ -1,0 +1,77 @@
+// An app's routes, handlers and connections live through collections with no other reference, and served requests are collected: 10 000 requests on one keep-alive connection and 2 000 connections of one request each leave the open-handle count and memory bounded (SPEC §5.11.14)
+cinclude "lib/proctest.h"
+cinclude "lib/memtest.h"
+cfunc handles() -> int:
+    return proctest_handles();
+
+cfunc rss() -> int:
+    return memtest_resident_pages();
+
+served = [0]
+start():
+    app = http_app()             // only the loop keeps the app alive
+    ok(req):
+        served[0] += 1
+        junk = [req.headers, req.query, req.params, req.body]   // allocation pressure
+        return "ok"
+    app.route("GET", "/<n>", ok)
+    app.listen("127.0.0.1", 0)
+    return app.port
+port = start()
+collect()
+
+reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 2\r\n\r\nok"
+size = len(encode(reply))
+before = handles()
+mem = rss()
+
+// 10 000 requests, one at a time, on one keep-alive connection
+c = tcp_connect("127.0.0.1", port, 5)
+state = [0, 0]                   // replies seen, bytes not yet counted as a reply
+on(data):
+    state[1] += len(data)
+    while state[1] >= size:
+        state[1] -= size
+        state[0] += 1
+        if state[0] % 1000 == 0:
+            collect()
+        if state[0] < 10000:
+            c.write("GET /" + str(state[0]) + "?q=" + str(state[0]) + " HTTP/1.1\r\nX-N: " + str(state[0]) + "\r\n\r\n")
+        else:
+            c.close()
+            stop_loop()
+c.on_data(on)
+c.write("GET /0 HTTP/1.1\r\n\r\n")
+run_loop()
+print("keep-alive", state[0], served[0])
+
+// 2 000 connections, one request each
+done = [0]
+peak = [before]
+go(i):
+    k = tcp_connect("127.0.0.1", port, 5)
+    got = [0]
+    take(data):
+        if data == b"":
+            k.close()
+            done[0] += 1
+            if done[0] % 100 == 0:
+                collect()
+                n = handles()
+                if n > peak[0]:
+                    peak[0] = n
+            if done[0] < 2000:
+                go(done[0])
+            else:
+                stop_loop()
+        else:
+            got[0] += len(data)
+    k.on_data(take)
+    k.write("GET /c" + str(i) + " HTTP/1.1\r\nConnection: close\r\n\r\n")
+go(0)
+run_loop()
+print("connections", done[0], served[0])
+collect()
+print("handles bounded" if peak[0] - before < 300 else "handles grew by " + str(peak[0] - before))
+grown = rss() - mem
+print("memory flat" if mem < 0 or grown < 8192 else "memory grew by " + str(grown) + " pages")

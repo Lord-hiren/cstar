@@ -1,0 +1,163 @@
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+
+hello 1HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+
+hello 2HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 5
+
+got 5HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+Connection: close
+
+hello 3
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+
+hello 4HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+
+hello 5HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+
+hello 6HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+Connection: close
+
+hello 7
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+Connection: close
+
+hello 8
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 7
+Connection: keep-alive
+
+hello 9HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 8
+Connection: close
+
+hello 10
+HTTP/1.1 100 Continue
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 5
+Connection: close
+
+got 3
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 505 HTTP Version Not Supported
+Content-Type: text/plain; charset=utf-8
+Content-Length: 26
+Connection: close
+
+HTTP Version Not Supported
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 400 Bad Request
+Content-Type: text/plain; charset=utf-8
+Content-Length: 11
+Connection: close
+
+Bad Request
+HTTP/1.1 501 Not Implemented
+Content-Type: text/plain; charset=utf-8
+Content-Length: 15
+Connection: close
+
+Not Implemented
+HTTP/1.1 413 Request Entity Too Large
+Content-Type: text/plain; charset=utf-8
+Content-Length: 24
+Connection: close
+
+Request Entity Too Large
+HTTP/1.1 431 Request Header Fields Too Large
+Content-Type: text/plain; charset=utf-8
+Content-Length: 31
+Connection: close
+
+Request Header Fields Too Large
+HTTP/1.1 431 Request Header Fields Too Large
+Content-Type: text/plain; charset=utf-8
+Content-Length: 31
+Connection: close
+
+Request Header Fields Too Large
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 5
+Connection: close
+
+got 2
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 8
+
+hello 11HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 12
+Connection: close
+
+closing True
+True True False
+loop empty

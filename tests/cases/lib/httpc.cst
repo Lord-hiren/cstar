@@ -1,0 +1,28 @@
+# fixture for the bi_http_app_*, gc_http_app and rt_http_app_* cases: an in-process HTTP client on the event loop (tcp_connect + on_data), so no case needs the blocking HTTP client builtins.
+
+// Sends raw (one or more requests; the last should close the connection),
+// runs the loop until the server closes, returns what came back with
+// "\r\n" shown as "\n".
+exchange(port, raw):
+    c = tcp_connect("127.0.0.1", port, 5)
+    got = [b""]
+    on(data):
+        if data == b"":
+            c.close()
+            stop_loop()
+        else:
+            got[0] += data
+    c.on_data(on)
+    c.write(raw)
+    run_loop()
+    return decode(got[0]).replace("\r\n", "\n")
+
+// One request with Connection: close.
+fetch(port, method, path, headers, body):
+    raw = method + " " + path + " HTTP/1.1\r\nHost: t\r\n" + headers
+    if body != "":
+        raw += "Content-Length: " + str(len(encode(body))) + "\r\n"
+    return exchange(port, raw + "Connection: close\r\n\r\n" + body)
+
+get(port, path):
+    return fetch(port, "GET", path, "", "")

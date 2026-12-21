@@ -1,0 +1,16 @@
+// imp: a module's http_app() call stays the builtin when the entry declares its own function of that name; a parameter or local named http_app shadows it too (SPEC §3.5, §14.3, §5.11.14)
+import lib.httpuse as hu
+
+http_app():
+    return "entry http_app"
+
+param(http_app):
+    return http_app + 1
+
+local():
+    http_app = "local http_app"
+    return http_app
+
+print(hu.serve_once())
+print(http_app())
+print(param(41), local())

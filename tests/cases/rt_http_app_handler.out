@@ -1,0 +1,29 @@
+/raises HTTP/1.1 500 Internal Server Error
+/custom/x HTTP/1.1 500 Internal Server Error
+/wrong HTTP/1.1 500 Internal Server Error
+/long HTTP/1.1 500 Internal Server Error
+/status HTTP/1.1 500 Internal Server Error
+/low HTTP/1.1 500 Internal Server Error
+/headers HTTP/1.1 500 Internal Server Error
+/htypes HTTP/1.1 500 Internal Server Error
+/hname HTTP/1.1 500 Internal Server Error
+/hbreak HTTP/1.1 500 Internal Server Error
+/nested HTTP/1.1 500 Internal Server Error
+/json HTTP/1.1 500 Internal Server Error
+HTTP/1.1 500 Internal Server Error
+Content-Type: text/plain; charset=utf-8
+Content-Length: 21
+Connection: close
+
+
+still serving
+HTTP/1.1 500 Internal Server Error
+Content-Type: text/plain; charset=utf-8
+Content-Length: 21
+
+Internal Server ErrorHTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 4
+Connection: close
+
+fine

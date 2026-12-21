@@ -1,0 +1,70 @@
+// What a handler returns becomes the response: text (HTML), bytes and buffer (octet-stream), map and list (JSON), None (204), (body, status) and (body, status, headers) with Content-Type replaced and server headers left out, 204/304 without a body, an empty body, req.text() and req.json() (SPEC §5.11.14)
+import lib.httpc as h
+
+app = http_app()
+r_text(req):
+    return "<p>héllo</p>"
+r_bytes(req):
+    return b"raw\x01bytes"
+r_buffer(req):
+    b = buffer(3)
+    b.write_u8(0, 65)
+    b.write_u8(1, 66)
+    b.write_u8(2, 67)
+    return b
+r_map(req):
+    return {"a": 1, "b": [True, None, 2.5], "c": "é"}
+r_list(req):
+    return [1, "two", {"three": 3}]
+r_none(req):
+    return None
+r_created(req):
+    return ("made", 201)
+r_headers(req):
+    return ({"ok": True}, 202, {"X-Trace": "abc", "content-type": "application/vnd.test+json", "Content-Length": "999", "Connection": "keep-alive", "Transfer-Encoding": "chunked", "Set-Cookie": "a=b"})
+r_redirect(req):
+    return (None, 302, {"Location": "/r/text"})
+r_notmod(req):
+    return ("ignored", 304, {"ETag": "x"})
+r_nocontent(req):
+    return ("ignored", 204)
+r_empty(req):
+    return ""
+r_teapot(req):
+    return ("short and stout", 418)
+r_unknown(req):
+    return ("odd", 599)
+r_echo(req):
+    return req.text() + " / " + str(len(req.body)) + " bytes"
+r_json(req):
+    d = req.json()
+    d["seen"] = True
+    return d
+
+app.route("GET", "/r/text", r_text)
+app.route("GET", "/r/bytes", r_bytes)
+app.route("GET", "/r/buffer", r_buffer)
+app.route("GET", "/r/map", r_map)
+app.route("GET", "/r/list", r_list)
+app.route("GET", "/r/none", r_none)
+app.route("POST", "/r/created", r_created)
+app.route("GET", "/r/headers", r_headers)
+app.route("GET", "/r/redirect", r_redirect)
+app.route("GET", "/r/notmod", r_notmod)
+app.route("GET", "/r/nocontent", r_nocontent)
+app.route("GET", "/r/empty", r_empty)
+app.route("GET", "/r/teapot", r_teapot)
+app.route("GET", "/r/unknown", r_unknown)
+app.route("POST", "/r/echo", r_echo)
+app.route("POST", "/r/json", r_json)
+app.listen("127.0.0.1", 0)
+p = app.port
+
+for path in ["text", "bytes", "buffer", "map", "list", "none", "headers", "redirect", "notmod", "nocontent", "empty", "teapot", "unknown"]:
+    print(h.get(p, "/r/" + path))
+print(h.fetch(p, "POST", "/r/created", "", ""))
+print(h.fetch(p, "HEAD", "/r/map", "", ""))
+print(h.fetch(p, "POST", "/r/echo", "", "ünïcode"))
+print(h.exchange(p, encode("POST /r/echo HTTP/1.1\r\nContent-Length: 4\r\nConnection: close\r\n\r\n") + b"a\xff\xfeb"))
+print(h.fetch(p, "POST", "/r/json", "Content-Type: application/json\r\n", "{\"n\": [1, 2], \"s\": \"x\"}"))
+app.close()

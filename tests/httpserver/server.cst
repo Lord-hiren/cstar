@@ -1,0 +1,53 @@
+// cstar side of the http_python check: an http_app on a free 127.0.0.1 port (written to the file args()[0]) that Python's http.client and raw sockets talk to (tests/httpserver/client.py); stops after GET /stop, gives up after 20 s (SPEC §5.11.14)
+app = http_app()
+served = [0]
+
+item(req):
+    served[0] += 1
+    return {"id": req.params["id"], "q": req.query, "agent": req.headers.get("x-client", "")}
+echo(req):
+    served[0] += 1
+    return (req.body, 201, {"X-Body-Length": str(len(req.body))})
+sum_json(req):
+    served[0] += 1
+    d = req.json()
+    total = 0
+    for n in d["numbers"]:
+        total += n
+    return {"sum": total, "name": d["name"]}
+page(req):
+    served[0] += 1
+    return "<p>" + req.params["rest"] + "</p>"
+nothing(req):
+    return None
+moved(req):
+    return (None, 301, {"Location": "/page/new"})
+boom(req):
+    raise RuntimeError("boom from the client")
+stop(req):
+    app.close()
+    guard.cancel()
+    return "stopping"
+
+app.route("GET", "/item/<id>", item)
+app.route("POST", "/echo", echo)
+app.route("PUT", "/echo", echo)
+app.route("POST", "/sum", sum_json)
+app.route("GET", "/page/<path:rest>", page)
+app.route("DELETE", "/nothing", nothing)
+app.route("GET", "/moved", moved)
+app.route("GET", "/boom", boom)
+app.route("GET", "/stop", stop)
+
+give_up():
+    print("cstar http server gave up after 20 s:", served[0])
+    app.close()
+    stop_loop()
+guard = after(20, give_up)
+
+app.listen("127.0.0.1", 0)
+f = open(args()[0], "w")
+f.write(str(app.port) + "\n")
+f.close()
+run_loop()
+print("cstar http server", served[0])

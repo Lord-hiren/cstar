@@ -367,6 +367,98 @@ Things to know:
 
 The full rules are in SPEC §5.11.13.
 
+### HTTP server: `http_app` (0.6)
+
+`http_app()` makes an HTTP/1.1 server on the event loop, in the spirit of
+Flask: you add routes that call your functions, and what a function returns
+is the response.
+
+```python
+app = http_app()
+
+hello(req):
+    return "<h1>Hello, " + req.params["name"] + "</h1>"
+
+add(req):
+    d = req.json()
+    return {"sum": d["a"] + d["b"]}
+
+app.route("GET", "/hello/<name>", hello)
+app.route("POST", "/add", add)
+app.listen("127.0.0.1", 0)
+
+c = tcp_connect("127.0.0.1", app.port)
+got = [b""]
+answer(data):
+    if data == b"":
+        c.close()
+        app.close()
+    else:
+        got[0] += data
+c.on_data(answer)
+c.write("GET /hello/ada HTTP/1.1\r\n\r\n")
+c.write("POST /add HTTP/1.1\r\nContent-Length: 16\r\n\r\n{\"a\": 2, \"b\": 3}")
+c.write("GET /nowhere HTTP/1.1\r\nConnection: close\r\n\r\n")
+run_loop()
+print(decode(got[0]).replace("\r\n", "\n"))
+```
+
+```text
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 19
+
+<h1>Hello, ada</h1>HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 10
+
+{"sum": 5}HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+```
+
+The three requests went out on one connection without waiting, so their
+replies come back in order, one after another; only the last asked to close.
+
+| Call | Does |
+|---|---|
+| `http_app()` | a new app, not listening yet |
+| `app.route(method, pattern, fn)` | `fn(req)` answers `method` requests whose path matches `pattern`: `/users/<id>` (one segment), `/files/<path:rest>` (the rest of the path). The first matching route wins |
+| `app.listen(host, port[, backlog])` | starts listening, with `tcp_listen`'s rules; `app.host` and `app.port` tell where |
+| `app.close()` | stops listening; connections close once their reply is sent |
+| `req.method`, `req.path`, `req.params`, `req.query`, `req.headers`, `req.body` | the request: the path decoded and without the query, maps of text (header names lower-case), the body as bytes |
+| `req.text()`, `req.json()` | the body as text, or parsed as JSON |
+| `req.remote_host`, `req.remote_port` | the client's address |
+
+What a handler returns:
+
+| Return | Response |
+|---|---|
+| text | 200, `text/html; charset=utf-8` |
+| bytes or buffer | 200, `application/octet-stream` |
+| map or list | 200, JSON (`json_text`) |
+| `None` | 204, no body |
+| `(body, status)`, `(body, status, headers)` | that status (200 to 599) and extra headers (a map of text) |
+
+Things to know:
+
+- A path no route matches gets 404; a path that matches with another method
+  gets 405 and an `Allow` header. A `GET` route also answers `HEAD`.
+- A handler that raises, or returns anything else, gets a 500. Its error is
+  printed on stderr as an uncaught error would be, and the server goes on.
+- Connections stay open between requests (keep-alive), and requests sent
+  without waiting are answered in order. Bodies need `Content-Length`;
+  chunked requests get 501. Malformed requests get 400, oversized ones 413
+  or 431, and are closed.
+- Handlers run inside `run_loop()` like any callback, one at a time, so
+  timers and sockets work alongside. There are no decorators, no streaming,
+  no cookies or sessions and no TLS. The name is shadowable.
+
+The full rules are in SPEC §5.11.14.
+
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 
 First-class fixed-length vector types with guaranteed SIMD lanes
@@ -558,6 +650,8 @@ are the complete sets (SPEC §5.10):
 | `socket` | `send(data)`, `recv(n)`, `shutdown()`, `set_timeout(t)`, `close()` (SPEC §5.11.12); `on_data(fn)`, `on_error(fn)`, `write(data)`, `end()` (SPEC §5.11.13) |
 | `listener` | `accept()`, `set_timeout(t)`, `close()` (SPEC §5.11.12); `on_accept(fn)` (SPEC §5.11.13) |
 | `timer` | `cancel()` (SPEC §5.11.13) |
+| `app` | `route(method, pattern, fn)`, `listen(host, port[, backlog])`, `close()` (SPEC §5.11.14) |
+| `request` | `text()`, `json()` (SPEC §5.11.14) |
 
 `keys()`, `values()` and `items()` return fresh **lists** (snapshots, not
 views).

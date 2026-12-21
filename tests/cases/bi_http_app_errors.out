@@ -1,0 +1,57 @@
+TypeError: route() argument 'method' must be text, got int
+TypeError: route() argument 'pattern' must be text, got None
+TypeError: route() argument 'fn' must be callable, got text
+ValueError: route() method must be ASCII letters, got ''
+ValueError: route() method must be ASCII letters, got 'GE T'
+ValueError: route() method must be ASCII letters, got 'GÉT'
+ValueError: route() pattern must start with '/', got ''
+ValueError: route() pattern must start with '/', got 'x/y'
+ValueError: route() pattern has an empty segment: '//'
+ValueError: route() pattern has an empty segment: '/a//b'
+ValueError: route() pattern has a bad parameter '<>'
+ValueError: route() pattern has a bad parameter '<1x>'
+ValueError: route() pattern has a bad parameter '<a b>'
+ValueError: route() pattern has a bad parameter 'x<id>'
+ValueError: route() pattern has a bad parameter '<id'
+ValueError: route() pattern has a bad parameter '<int:id>'
+ValueError: route() pattern has a bad parameter '<path:p>'
+ValueError: route() pattern has a bad parameter '<path:>'
+ValueError: route() pattern repeats the parameter 'a'
+ValueError: route() pattern has a bad parameter '<path:a>'
+ValueError: route() pattern repeats the parameter 'a'
+added get /same/<x>
+ValueError: route() GET /same/<x> is already defined
+added POST /same/<x>
+added GET /same/<y>
+added GET /
+added GET /trailing/
+listen(None, 0) -> TypeError: listen() argument 'host' must be text, got None
+listen(host, '80') -> TypeError: listen() argument 'port' must be int, got text
+listen(host, 70000) -> ValueError: listen() port must be in range 0..65535, got 70000
+listen(host, 0, -1) -> ValueError: listen() backlog must not be negative, got -1
+listen(host) -> TypeError: 'app.listen() takes between 2 and 3 argument(s), got 1'
+listen(host, 0, 5, 6) -> TypeError: 'app.listen() takes between 2 and 3 argument(s), got 4'
+route(2 args) -> TypeError: 'app.route() takes 3 argument(s), got 2
+close(1) -> TypeError: 'app.close() takes 0 argument(s), got 1
+serve() -> TypeError: 'app' object has no method 'serve'
+routes -> AttributeError: 'app' object has no attribute 'routes'
+hash -> TypeError: unhashable type: 'app'
+set -> TypeError: unhashable type: 'app'
+True False True False
+listen twice -> OSError: listen() on an app that is already listening
+listen on a used port -> OSError: cannot listen on 127.0.0.1:<port>: address already in use
+<app> None False
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 275
+Connection: close
+
+ValueError: Expecting value: line 1 column 1 (char 0)
+TypeError: 'request.text() takes 0 argument(s), got 1
+TypeError: 'request' object has no method 'nope'
+AttributeError: 'request' object has no attribute 'cookies'
+TypeError: unhashable type: 'request'
+True False True True
+route after close -> OSError: route() on a closed app
+listen after close -> OSError: listen() on a closed app
+<app> True True

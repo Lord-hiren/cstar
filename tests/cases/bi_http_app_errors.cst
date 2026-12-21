@@ -1,0 +1,144 @@
+// The app's and the request's errors: route() TypeErrors and ValueErrors (method, pattern, parameters, duplicates), listen() with tcp_listen's checks and its own, the closed app, arity, unknown methods and attributes, hashing, and the request's text()/json() (SPEC §5.11.14)
+import lib.httpc as h
+
+app = http_app()
+ok(req):
+    return "ok"
+try_route(m, p, f):
+    try:
+        app.route(m, p, f)
+        print("added", m, p)
+    except TypeError as e:
+        print(e)
+    except ValueError as e:
+        print(e)
+    except OSError as e:
+        print(e)
+
+try_route(1, "/", ok)
+try_route("GET", None, ok)
+try_route("GET", "/", "ok")
+try_route("", "/", ok)
+try_route("GE T", "/", ok)
+try_route("GÉT", "/", ok)
+try_route("GET", "", ok)
+try_route("GET", "x/y", ok)
+try_route("GET", "//", ok)
+try_route("GET", "/a//b", ok)
+try_route("GET", "/<>", ok)
+try_route("GET", "/<1x>", ok)
+try_route("GET", "/<a b>", ok)
+try_route("GET", "/x<id>", ok)
+try_route("GET", "/<id", ok)
+try_route("GET", "/<int:id>", ok)
+try_route("GET", "/<path:p>/more", ok)
+try_route("GET", "/<path:>", ok)
+try_route("GET", "/<a>/<b>/<a>", ok)
+try_route("GET", "/<path:a>/<a>", ok)
+try_route("GET", "/<a>/<path:a>", ok)
+try_route("get", "/same/<x>", ok)
+try_route("GET", "/same/<x>", ok)
+try_route("POST", "/same/<x>", ok)
+try_route("GET", "/same/<y>", ok)
+try_route("GET", "/", ok)
+try_route("GET", "/trailing/", ok)
+
+attempt(what, f):
+    try:
+        print(what, "->", f())
+    except TypeError as e:
+        print(what, "->", e)
+    except ValueError as e:
+        print(what, "->", e)
+    except OSError as e:
+        print(what, "->", e)
+    except AttributeError as e:
+        print(what, "->", e)
+
+l_type():
+    return app.listen(None, 0)
+l_port():
+    return app.listen("127.0.0.1", "80")
+l_range():
+    return app.listen("127.0.0.1", 70000)
+l_backlog():
+    return app.listen("127.0.0.1", 0, -1)
+l_arity1():
+    return app.listen("127.0.0.1")
+l_arity4():
+    return app.listen("127.0.0.1", 0, 5, 6)
+r_arity():
+    return app.route("GET", "/")
+c_arity():
+    return app.close(1)
+no_method():
+    return app.serve()
+no_attr():
+    return app.routes
+hashed():
+    return hash(app)
+in_set():
+    return {app}
+attempt("listen(None, 0)", l_type)
+attempt("listen(host, '80')", l_port)
+attempt("listen(host, 70000)", l_range)
+attempt("listen(host, 0, -1)", l_backlog)
+attempt("listen(host)", l_arity1)
+attempt("listen(host, 0, 5, 6)", l_arity4)
+attempt("route(2 args)", r_arity)
+attempt("close(1)", c_arity)
+attempt("serve()", no_method)
+attempt("routes", no_attr)
+attempt("hash", hashed)
+attempt("set", in_set)
+print(hasattr(app, "port"), hasattr(app, "routes"), app == app, app == http_app())
+
+app.listen("127.0.0.1", 0)
+again():
+    return app.listen("127.0.0.1", 0)
+attempt("listen twice", again)
+// the port is taken: tcp_listen's OS error with listen() wording
+other = http_app()
+try:
+    other.listen("127.0.0.1", app.port)
+except OSError as e:
+    print("listen on a used port ->", str(e).replace(str(app.port), "<port>"))
+print(other, other.port, other.closed)
+
+// the request's own errors, raised inside a handler and caught there
+inspect(req):
+    out = []
+    try:
+        req.json()
+    except ValueError as e:
+        out.append(str(e))
+    try:
+        req.text(1)
+    except TypeError as e:
+        out.append(str(e))
+    try:
+        req.nope()
+    except TypeError as e:
+        out.append(str(e))
+    try:
+        x = req.cookies
+    except AttributeError as e:
+        out.append(str(e))
+    try:
+        hash(req)
+    except TypeError as e:
+        out.append(str(e))
+    out.append(str(hasattr(req, "body")) + " " + str(hasattr(req, "form")) + " " + str(bool(req)) + " " + str(req == req))
+    return "\n".join(out)
+app.route("POST", "/inspect", inspect)
+print(h.fetch(app.port, "POST", "/inspect", "", "not json"))
+
+app.close()
+app.close()
+closed_route():
+    return app.route("GET", "/x", ok)
+closed_listen():
+    return app.listen("127.0.0.1", 0)
+attempt("route after close", closed_route)
+attempt("listen after close", closed_listen)
+print(app, app.closed, app.port > 0)

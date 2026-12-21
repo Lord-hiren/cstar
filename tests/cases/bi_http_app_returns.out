@@ -1,0 +1,105 @@
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 13
+Connection: close
+
+<p>héllo</p>
+HTTP/1.1 200 OK
+Content-Type: application/octet-stream
+Content-Length: 9
+Connection: close
+
+rawbytes
+HTTP/1.1 200 OK
+Content-Type: application/octet-stream
+Content-Length: 3
+Connection: close
+
+ABC
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 47
+Connection: close
+
+{"a": 1, "b": [true, null, 2.5], "c": "\u00e9"}
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 24
+Connection: close
+
+[1, "two", {"three": 3}]
+HTTP/1.1 204 No Content
+Connection: close
+
+
+HTTP/1.1 202 Accepted
+content-type: application/vnd.test+json
+Content-Length: 12
+X-Trace: abc
+Set-Cookie: a=b
+Connection: close
+
+{"ok": true}
+HTTP/1.1 302 Found
+Content-Length: 0
+Location: /r/text
+Connection: close
+
+
+HTTP/1.1 304 Not Modified
+ETag: x
+Connection: close
+
+
+HTTP/1.1 204 No Content
+Connection: close
+
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 0
+Connection: close
+
+
+HTTP/1.1 418 I'm a Teapot
+Content-Type: text/html; charset=utf-8
+Content-Length: 15
+Connection: close
+
+short and stout
+HTTP/1.1 599 Unknown
+Content-Type: text/html; charset=utf-8
+Content-Length: 3
+Connection: close
+
+odd
+HTTP/1.1 201 Created
+Content-Type: text/html; charset=utf-8
+Content-Length: 4
+Connection: close
+
+made
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 47
+Connection: close
+
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 19
+Connection: close
+
+ünïcode / 9 bytes
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 18
+Connection: close
+
+a��b / 4 bytes
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 37
+Connection: close
+
+{"n": [1, 2], "s": "x", "seen": true}

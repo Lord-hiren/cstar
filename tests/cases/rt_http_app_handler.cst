@@ -1,0 +1,55 @@
+// A handler that raises, or returns a value that is no response, gets a 500 and its error on stderr as an uncaught error would print it (a bad return value at the route() line); the server keeps serving; an error outside a handler still ends the program (SPEC §5.11.14)
+import lib.httpc as h
+
+app = http_app()
+raises(req):
+    items = [1, 2]
+    return items[5]
+custom(req):
+    raise ValueError("bad input: " + req.params["v"])
+wrong(req):
+    return 3.5
+long_tuple(req):
+    return ("a", 200, {}, 4)
+bad_status(req):
+    return ("a", "200")
+low_status(req):
+    return ("a", 101)
+bad_headers(req):
+    return ("a", 200, [("X", "y")])
+header_types(req):
+    return ("a", 200, {"X-N": 1})
+header_name(req):
+    return ("a", 200, {"Bad Name": "x"})
+header_break(req):
+    return ("a", 200, {"X-Inject": "a\r\nSet-Cookie: x"})
+nested(req):
+    return (("a", 200), 200)
+bad_json(req):
+    return {"f": raises}
+fine(req):
+    print("still serving")
+    return "fine"
+app.route("GET", "/raises", raises)
+app.route("GET", "/custom/<v>", custom)
+app.route("GET", "/wrong", wrong)
+app.route("GET", "/long", long_tuple)
+app.route("GET", "/status", bad_status)
+app.route("GET", "/low", low_status)
+app.route("GET", "/headers", bad_headers)
+app.route("GET", "/htypes", header_types)
+app.route("GET", "/hname", header_name)
+app.route("GET", "/hbreak", header_break)
+app.route("GET", "/nested", nested)
+app.route("GET", "/json", bad_json)
+app.route("GET", "/fine", fine)
+app.listen("127.0.0.1", 0)
+p = app.port
+
+for path in ["/raises", "/custom/x", "/wrong", "/long", "/status", "/low", "/headers", "/htypes", "/hname", "/hbreak", "/nested", "/json"]:
+    print(path, h.get(p, path).split("\n")[0])
+print(h.fetch(p, "HEAD", "/raises", "", ""))
+print(h.exchange(p, "GET /raises HTTP/1.1\r\n\r\nGET /fine HTTP/1.1\r\nConnection: close\r\n\r\n"))
+app.close()
+app.route("GET", "/late", fine)
+print("not reached")

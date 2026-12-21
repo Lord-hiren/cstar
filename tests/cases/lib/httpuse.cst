@@ -1,0 +1,12 @@
+# fixture for imp_http_app_builtin: a module whose http_app() call reaches the builtin whatever the entry binds; it serves one request to itself.
+import httpc as h
+
+serve_once():
+    app = http_app()
+    hi(req):
+        return "module app says hi to " + req.params["who"]
+    app.route("GET", "/hi/<who>", hi)
+    app.listen("127.0.0.1", 0)
+    reply = h.get(app.port, "/hi/entry")
+    app.close()
+    return type(app) + " " + reply.split("\n")[0] + " " + reply.split("\n")[-1]

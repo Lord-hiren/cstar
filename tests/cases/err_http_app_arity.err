@@ -1,0 +1,4 @@
+err_http_app_arity.cst:2:7: error: 'http_app' expects 0 argument(s), got 1
+err_http_app_arity.cst:3:7: error: 'http_app' expects 0 argument(s), got 2
+err_http_app_arity.cst:4:7: error: builtin 'http_app' does not take named arguments
+err_http_app_arity.cst:4:7: error: 'http_app' expects 0 argument(s), got 1

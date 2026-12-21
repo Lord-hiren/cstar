@@ -1,0 +1,15 @@
+rt_http_app_handler.cst:7: runtime error: list index out of range
+rt_http_app_handler.cst:9: runtime error: bad input: x
+rt_http_app_handler.cst:35: runtime error: handler for GET /wrong returned float; expected text, bytes, buffer, map, list, tuple or None
+rt_http_app_handler.cst:36: runtime error: handler for GET /long returned a tuple of 4; expected (body, status) or (body, status, headers)
+rt_http_app_handler.cst:37: runtime error: handler for GET /status: status must be int, got text
+rt_http_app_handler.cst:38: runtime error: handler for GET /low: status must be 200 to 599, got 101
+rt_http_app_handler.cst:39: runtime error: handler for GET /headers: headers must be a map, got list
+rt_http_app_handler.cst:40: runtime error: handler for GET /htypes: header names and values must be text
+rt_http_app_handler.cst:41: runtime error: handler for GET /hname: bad header name 'Bad Name'
+rt_http_app_handler.cst:42: runtime error: handler for GET /hbreak: header 'X-Inject' contains a line break
+rt_http_app_handler.cst:43: runtime error: handler for GET /nested: body must be text, bytes, buffer, map, list or None, got tuple
+rt_http_app_handler.cst:44: runtime error: Object of type function is not JSON serializable
+rt_http_app_handler.cst:7: runtime error: list index out of range
+rt_http_app_handler.cst:7: runtime error: list index out of range
+rt_http_app_handler.cst:54: runtime error: route() on a closed app

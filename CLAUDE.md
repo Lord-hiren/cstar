@@ -27,7 +27,7 @@ node editors/vscode/test/smoke.js      # runs natively on Windows
 
 ```bash
 make                                   # build/cstar (also precompiles + embeds the runtime)
-make test                              # bash tests/run_tests.sh: builds the extern test library, then every tests/cases/*.cst + 26 CLI checks (~30 s; needs python3; a skipped check fails under CI=true)
+make test                              # bash tests/run_tests.sh: builds the extern test library, then every tests/cases/*.cst + 27 CLI checks (~30 s; needs python3; a skipped check fails under CI=true)
 make clean                             # rm -rf build build-win dist tests/cases/lib/ffi
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
 make sdk                               # build-win/sdk/: bin/cstar.exe + toolchain/ (the bundled clang), README.txt, LICENSE.txt

@@ -1,0 +1,89 @@
+// HTTP/1.1 connections: keep-alive with several requests on one connection, pipelined requests answered in order, Connection: close, HTTP/1.0 with and without keep-alive, Expect: 100-continue, the automatic 400/431/413/501/505 replies that close, timers alongside, close() from a handler (SPEC §5.11.14)
+import lib.httpc as h
+
+app = http_app()
+count = [0]
+hello(req):
+    count[0] += 1
+    return "hello " + str(count[0])
+upload(req):
+    return "got " + str(len(req.body))
+app.route("GET", "/", hello)
+app.route("POST", "/up", upload)
+app.listen("127.0.0.1", 0)
+p = app.port
+
+// three requests on one connection, written one after another (pipelined)
+print(h.exchange(p, "GET / HTTP/1.1\r\nHost: t\r\n\r\nGET / HTTP/1.1\r\n\r\nPOST /up HTTP/1.1\r\nContent-Length: 5\r\n\r\nhelloGET / HTTP/1.1\r\nConnection: close\r\n\r\nGET / HTTP/1.1\r\n\r\n"))
+
+// keep-alive across turns: the next request is sent once the reply came
+ka = tcp_connect("127.0.0.1", p, 5)
+seen = [b""]
+step = [0]
+on(data):
+    if data == b"":
+        ka.close()
+        stop_loop()
+        return None
+    seen[0] += data
+    if decode(seen[0]).ends_with("hello " + str(count[0])):
+        step[0] += 1
+        if step[0] < 3:
+            ka.write("GET / HTTP/1.1\r\n\r\n")
+        else:
+            ka.write("GET / HTTP/1.1\r\nConnection: close\r\n\r\n")
+ka.on_data(on)
+ka.write("GET / HTTP/1.1\r\n\r\n")
+run_loop()
+print(decode(seen[0]).replace("\r\n", "\n"))
+
+// HTTP/1.0: closes unless asked to keep the connection
+print(h.exchange(p, "GET / HTTP/1.0\r\n\r\nGET / HTTP/1.0\r\n\r\n"))
+print(h.exchange(p, "GET / HTTP/1.0\r\nConnection: Keep-Alive\r\n\r\nGET / HTTP/1.0\r\n\r\n"))
+
+// Expect: 100-continue, then the body
+ex = tcp_connect("127.0.0.1", p, 5)
+got = [b""]
+on_ex(data):
+    if data == b"":
+        ex.close()
+        stop_loop()
+        return None
+    got[0] += data
+    if got[0] == b"HTTP/1.1 100 Continue\r\n\r\n":
+        ex.write("abc")
+ex.on_data(on_ex)
+ex.write("POST /up HTTP/1.1\r\nContent-Length: 3\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n")
+run_loop()
+print(decode(got[0]).replace("\r\n", "\n"))
+
+// requests the server refuses, each closing the connection (the request after one is never read)
+bad = ["BROKEN\r\n\r\n", "GET / HTTP/1.1 extra\r\n\r\n", "GET nopath HTTP/1.1\r\n\r\n", "GET / HTTP/1\r\n\r\n", "GET / HTTP/2.0\r\n\r\n", "GET / HTTP/1.1\r\nNo colon here\r\n\r\n", "GET / HTTP/1.1\r\n folded: x\r\n\r\n", "GET / HTTP/1.1\r\nBad Name: x\r\n\r\n", "POST /up HTTP/1.1\r\nContent-Length: 1x\r\n\r\n", "POST /up HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab", "POST /up HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", "POST /up HTTP/1.1\r\nContent-Length: 16777217\r\n\r\n"]
+for raw in bad:
+    print(h.exchange(p, raw + "GET / HTTP/1.1\r\n\r\n"))
+many = "GET / HTTP/1.1\r\n"
+for i in range(1001):
+    many += "X-H: " + str(i) + "\r\n"
+print(h.exchange(p, many + "\r\n"))
+long = ["GET /"]
+for i in range(70000):
+    long.append("a")
+print(h.exchange(p, "".join(long) + " HTTP/1.1\r\n\r\n"))
+// the same Content-Length twice is fine; 16 MiB exactly is allowed (not sent here: only the limit's edge)
+print(h.exchange(p, "POST /up HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"))
+
+// a timer runs while connections are served; a handler closes the app
+ticks = [0]
+tick():
+    ticks[0] += 1
+t = every(0.001, tick)
+stop(req):
+    app.close()
+    t.cancel()
+    return "closing " + str(app.closed)
+app.route("GET", "/stop", stop)
+print(h.exchange(p, "GET / HTTP/1.1\r\n\r\nGET /stop HTTP/1.1\r\n\r\nGET / HTTP/1.1\r\n\r\n"))
+print(app.closed, ticks[0] >= 0, t.active)
+app.close()
+run_loop()
+print("loop empty")

@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus twenty-six CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus twenty-seven CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -23,7 +23,8 @@
 # `sha256sum` (sha256_builtin), the HTTP builtins against a local echo server
 # (http_local; needs python3), the TCP builtins against Python's socket module
 # (tcp_python; needs python3), the event loop against 50 Python clients
-# (loop_python; needs python3), args()/env()
+# (loop_python; needs python3), the HTTP server against Python's http.client
+# (http_python; needs python3), args()/env()
 # with real arguments and variables through run and build (argenv),
 # local C headers in the run-cache key (header_cache), the entry path as
 # given in the run-cache key (source_path_cache), a relative extern library
@@ -57,8 +58,9 @@ work="$(mktemp -d)"
 http_pid=""
 tcp_pid=""
 loop_pid=""
+hs_pid=""
 pm_proc=""
-trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$loop_pid" ] && kill "$loop_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
+trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$loop_pid" ] && kill "$loop_pid" 2>/dev/null; [ -n "$hs_pid" ] && kill "$hs_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
 
 pass=0
 fail=0
@@ -727,6 +729,53 @@ if [ -n "$detail" ]; then
   report_fail "$n" "loop_python" "$detail"
 else
   report_pass "$n" "loop_python"
+fi
+
+# Extra check (o4): http_python — the HTTP server against Python's
+# http.client (SPEC §5.11.14): tests/httpserver/server.cst serves an
+# http_app and writes its port to a file; tests/httpserver/client.py makes
+# 1 000 requests on 20 keep-alive connections and runs a fixed script of
+# edge cases over http.client and raw sockets, comparing every status,
+# header and body, and prints "http ok" only when all match. The server
+# stops after GET /stop (one handler raises on purpose: its line is the only
+# stderr), gives up after 20 seconds and is killed in every branch.
+n=$((n + 1))
+detail=""
+if command -v python3 >/dev/null 2>&1; then
+  rm -f "$work/hs.port"
+  "$cstar" run tests/httpserver/server.cst "$work/hs.port" >"$work/hs.s.out" 2>"$work/hs.s.err" &
+  hs_pid=$!
+  hs_port=""
+  for _ in $(seq 1 400); do
+    hs_port="$(head -n 1 "$work/hs.port" 2>/dev/null)"
+    [ -n "$hs_port" ] && break
+    kill -0 "$hs_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$hs_port" ]; then
+    py_out="$(python3 tests/httpserver/client.py "$hs_port" 2>&1)"
+    [ "$py_out" = "http ok" ] ||
+      detail+="  python client printed: $(printf '%s\n' "$py_out" | head -n 8)"$'\n'
+    wait "$hs_pid"
+    hs_rc=$?
+    [ "$hs_rc" -eq 0 ] || detail+="  cstar server: exit code $hs_rc"$'\n'
+    [ "$(cat "$work/hs.s.out")" = "cstar http server 1007" ] ||
+      detail+="  cstar server printed: $(head -n 3 "$work/hs.s.out")"$'\n'
+    [ "$(cat "$work/hs.s.err")" = "tests/httpserver/server.cst:26: runtime error: boom from the client" ] ||
+      detail+="  cstar server stderr: $(head -n 3 "$work/hs.s.err")"$'\n'
+  else
+    detail+="  the cstar server did not start: $(head -n 3 "$work/hs.s.err")"$'\n'
+  fi
+  kill "$hs_pid" 2>/dev/null
+  wait "$hs_pid" 2>/dev/null
+  hs_pid=""
+else
+  detail+="  python3 not found (the Python client needs it)"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "http_python" "$detail"
+else
+  report_pass "$n" "http_python"
 fi
 
 # Extra check (p): argenv — args() and env() with real program arguments and

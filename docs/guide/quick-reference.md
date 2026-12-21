@@ -889,6 +889,16 @@ sockets get `on_data(fn)`, `on_error(fn)`, `write(data)` (never waits),
 `end()` and `pending`. All four shadowable. See the
 [builtins guide](builtins.md#event-loop-after-every-run_loop-stop_loop-06).
 
+### HTTP server (1, since 0.6)
+
+`app = http_app()`; `app.route("GET", "/users/<id>", fn)` (also
+`<path:rest>`); `app.listen(host, port)`; `run_loop()` serves; `app.close()`.
+`fn(req)` reads `req.method`, `path`, `params`, `query`, `headers`, `body`,
+`text()`, `json()`, and returns text (HTML), bytes, a map or list (JSON),
+`None` (204) or `(body, status[, headers])`. 404, 405, HEAD, keep-alive and
+500 on a handler error are automatic. Shadowable. See the
+[builtins guide](builtins.md#http-server-http_app-06).
+
 ### Python-style builtins (43)
 
 | Call | Result |

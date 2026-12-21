@@ -1,0 +1,4 @@
+// http_app takes no arguments and no named arguments; both are compile errors (SPEC §5.11.14)
+print(http_app(1))
+print(http_app("127.0.0.1", 8080))
+print(http_app(name="x"))

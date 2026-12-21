@@ -1,0 +1,56 @@
+// http_app routing: literal, <name> and <path:name> segments, the first matching route wins, methods upper-cased, a significant trailing slash, percent-decoding, the query and header maps, every request attribute, HEAD for GET routes, 404, 405 with Allow, routes added while listening (SPEC §5.11.14)
+import lib.httpc as h
+
+app = http_app()
+print(app, app.host, app.port, app.closed, type(app), bool(app))
+
+show(req):
+    return req.method + " " + req.path + " " + str(req.params) + " " + str(req.query)
+first(req):
+    return "first " + req.params["x"]
+second(req):
+    return "second"
+info(req):
+    return {"method": req.method, "path": req.path, "headers": req.headers, "body": decode(req.body), "host": req.remote_host, "port": req.remote_port > 0, "type": type(req), "shown": str(req), "same": req.params is req.params}
+headonly(req):
+    return "explicit head"
+
+app.route("GET", "/", show)
+app.route("get", "/a/<x>", first)
+app.route("GET", "/a/b", second)
+app.route("GET", "/f/<path:rest>", show)
+app.route("GET", "/u/<id>/posts/<post_2>", show)
+app.route("GET", "/slash/", show)
+app.route("POST", "/info", info)
+app.route("GET", "/info", info)
+app.route("delete", "/info", info)
+app.route("HEAD", "/h", headonly)
+app.route("GET", "/h", show)
+app.route("PATCH", "/only-patch", show)
+app.listen("127.0.0.1", 0)
+print(str(app) == "<app 127.0.0.1:" + str(app.port) + ">", app.host, app.closed)
+p = app.port
+
+print(h.get(p, "/"))
+print(h.get(p, "/a/b"))
+print(h.get(p, "/a/%62%20c"))
+print(h.get(p, "/f/x/y/z.txt"))
+print(h.get(p, "/f/"))
+print(h.get(p, "/u/7/posts/9?x=1&y=a+b&x=2&flag&&e=%C3%A9&bad=%zz%4"))
+print(h.get(p, "/slash"))
+print(h.get(p, "/slash/"))
+print(h.get(p, "/nowhere"))
+print(h.fetch(p, "PUT", "/info", "", ""))
+print(h.fetch(p, "POST", "/only-patch", "", ""))
+print(h.fetch(p, "post", "/info", "", ""))
+print(h.fetch(p, "POST", "/info", "X-One: 1\r\nx-one:  2 \r\nUser-Agent: case\r\n", "héllo"))
+print(h.fetch(p, "HEAD", "/", "", ""))
+print(h.fetch(p, "HEAD", "/h", "", ""))
+print(h.fetch(p, "HEAD", "/nowhere", "", ""))
+
+late(req):
+    return "added while listening: " + req.path + " " + str(req.params)
+app.route("GET", "/<one>/<two>", late)
+print(h.get(p, "/%E2%82%AC/%ffx"))
+app.close()
+print(app, app.closed, app.port == p)

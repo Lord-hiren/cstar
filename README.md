@@ -17,7 +17,8 @@ builtins; Windows uses its own WinHTTP).
 > cross-scope variable access and 92 builtins (43 Python-parity), including `args()` and `env()` for the
 > program's arguments and environment. In development for 0.6: `json_text()` and `json_parse()`, JSON
 > written and read exactly as Python's `json.dumps` and `json.loads` do, TCP sockets
-> (`tcp_connect()`, `tcp_listen()`) and an event loop (`run_loop()`, `after()`, `every()`).
+> (`tcp_connect()`, `tcp_listen()`), an event loop (`run_loop()`, `after()`, `every()`)
+> and an HTTP server on it (`http_app()`).
 > **New in `0.4.0`:** native Windows support with its own C compiler,
 > and ready-made packages: a Windows setup program and zip (winget id
 > `cstar.cstar`), a Linux `.deb` and `.tar.gz` ([INSTALL.md](INSTALL.md));
