@@ -2776,7 +2776,12 @@ cstar --version | -v                    # prints: cstar 0.4.0
   - the TCP builtins (§5.11.12) use Winsock (`ws2_32`, part of Windows),
     started once at the first call. Its error codes map to the same reason
     texts as on Linux; `error <code>` carries a Winsock code. Listeners use
-    `SO_EXCLUSIVEADDRUSE` instead of Linux's `SO_REUSEADDR`;
+    `SO_EXCLUSIVEADDRUSE` instead of Linux's `SO_REUSEADDR`. Windows retries
+    a refused connection attempt for about 2 s before reporting it, even on
+    loopback (Linux reports it at once), so `tcp_connect("localhost", p)` to a
+    port listening only on `127.0.0.1` first waits about 2 s on the refused
+    `::1` and then connects to `127.0.0.1` — the same as Python's
+    `socket.create_connection` (measured in CI: 2.0 s for each).
 
 ## 11. Implementation and architecture
 
