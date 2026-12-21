@@ -11,23 +11,23 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop): 17-01 done (Linux, epoll; WSAPoll cross-compiled), 17-02 (Windows parity) planned, awaiting approval. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
+**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done (Linux verified; Windows run pending a push); Phase 18 (HTTP server API) next. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 17 of 19 — 3rd of 5 in v0.6 (Event loop) — Applying
-Plan: 17-02 applying — Tasks 1–2 done, waiting at the push checkpoint
-Status: APPLY in progress (checkpoint:human-action)
-Last activity: 2026-12-21 — 17-02 Task 1 (126f73d): a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (SPEC §5.11.13 first; EINTR still retried; fault injection: 'run_loop() failed: error 9' on every call, no spin). Task 2 gates: make/make windows sdk 0 warnings, runtime -Wall -Wextra clean for both OSes, CI=true make test 519/0, smoke 1744/0, docs 375/0 + 69/0, Windows harness syntax ok. Before: created .paul/phases/17-event-loop/17-02-PLAN.md (a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` instead of spinning, SPEC first; local gates; push checkpoint for windows-test; fix round). Before: 17-01 unified (.paul/phases/17-event-loop/17-01-SUMMARY.md); gc_loop topped up to 1 000 000 created/cancelled timers for AC-2 (73cd62a, 519/0); connections stay 2 000 echo rounds (100 000 would exhaust loopback ports). Before: applied 17-01 in 3 commits (e1b9d92 builtins/SPEC/editor/docs, d316c15 runtime: epoll + WSAPoll, 937ee9a cases + loop_python/loop_winsock). Gates: make 0 warnings, CI=true make test 519/0 (493 cases + 26 extra, loop_python 50 ok), make windows sdk 0 warnings (runtime also -Wall -Wextra clean for both OSes), smoke 1744/0, check_docs links 375/0 samples 69/0; a planted reversed timer order fails bi_loop_timers. Windows loop not run yet (no Windows here): windows-test runs every bi_loop_ case and loop_winsock on the next push. Before 17-01: Phase 16 complete. 16-02 unified: CI run 50658706763 (c24687c) green except windows-test 484/1 (bi_tcp_errors: a 64 MiB send to a non-reading peer never timed out) + 16/16 e2e; fixed in d6afe32 (Winsock send calls ≤ 64 KiB; local gates 510/0, smoke 1688/0, make windows sdk 0 warnings); SPEC §10 note on the ~2 s refused connect (8a0aeee, docs 374/67). Push checkpoint answered "next" → later: the fix's Windows run is deferred
+Phase: 18 of 19 — 4th of 5 in v0.6 (HTTP server API) — Not started
+Plan: Not started
+Status: Ready to plan Phase 18
+Last activity: 2026-12-21 — Phase 17 complete (transition). 17-02 unified: a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (126f73d; fault-injected, no spin); local gates green (519/0, smoke 1744/0, docs 375/0 + 69/0, make windows sdk 0 warnings); push checkpoint answered "next" → later, so the WSAPoll loop and d6afe32 still wait for their first Windows run. Before: 17-01 (event loop, SPEC §5.11.13, epoll; loop_python 50 clients)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed only in linux Build on a compiler warning; the same commit 96bd795 was green on main run 50580043793 13 min earlier; probable cause: clang 18's AVX10 feature warning on a newer runner CPU, fixed on phase-16-tcp-sockets in d6508d4 — the tag's commit still has it; log not yet seen)
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
-- v0.6 Built-in Server & JSON: [████░░░░░░] 40% (2 of 5 phases)
+- v0.6 Built-in Server & JSON: [██████░░░░] 60% (3 of 5 phases)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
-- Phase 17: [█████░░░░░] 50% (17-01 complete; 17-02 Windows parity next)
+- Phase 17: [██████████] 100% ✓ (17-01 event loop on Linux, 17-02 wait failures + Windows prep; Windows CI pending a push)
 - Phase 16: [██████████] 100% ✓ (16-01 Linux TCP, 16-02 Windows parity; fix d6afe32's Windows run pending a push)
 
 ## Loop Position
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [17-02 APPLY: waiting for your push (checkpoint)]
+  ○        ○        ○     [Ready to plan Phase 18]
 ```
 
 ## Accumulated Context
@@ -44,6 +44,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-21 (17-02 unify, Phase 17 complete): a failing OS wait raises `run_loop() failed: <reason>` instead of spinning (SPEC §5.11.13 first; EINTR retried; verified by fault injection, no case possible). Push checkpoint answered "next" → later: AC-3/AC-4 open | Phase 17 | Next push must show windows-test green on every loop case, bi_tcp_errors, loop_winsock, tcp_winsock |
 | 2026-12-21 (17-01 unify): 17-01 complete. Loop entries hang off `sock.le`; timers are a (due, seq) min-heap with a per-turn creation limit; released entries are freed after the turn; reads ≤ 64 KiB and accepts ≤ 16 per event. SPEC settled during APPLY: callback errors say `callable or None`; a listener has no on_error (accept errors raise from run_loop, listener stays open); `end()` on a closed socket does nothing; WSAPoll array rebuilt each wait. Added loop_winsock to the Windows harness | Phase 17 | 17-02 runs it all on Windows |
 | 2026-12-21 (17-01 planning, your answers): the event loop is Node-style callbacks (`l.on_accept`, `s.on_data`/`on_error`, `s.write`/`end`/`pending`, `after`/`every` → `timer`, `run_loop`/`stop_loop`; 87 → 91 shadowable builtins), not async/await or a `wait()` builtin; own epoll (Linux) + WSAPoll (Windows), nothing shipped, IOCP possible later behind the same layer; Phase 17 = 17-01 (SPEC §5.11.13 + Linux, WSAPoll cross-compiled) and 17-02 (Windows parity + CI). Planned: a socket error without on_error raises from run_loop (Node's crash-on-unhandled-error); an exception in a callback leaves run_loop, watchers kept; blocking recv/accept on a watched object is an OSError. Branch phase-17-event-loop from phase-16-tcp-sockets | Phase 17 | 17-01 executable |
 | 2026-12-21 (16-02 unify): Phase 16 complete. Winsock ran on real Windows (run 50658706763: 484/485, tcp_winsock and tcp_localhost_win pass; linux-install ::1 green in all containers). Winsock accepts a whole non-blocking send while its queue is under SO_SNDBUF, so send calls are capped at 64 KiB (d6afe32; bi_tcp_errors is the regression case, `.out` unchanged). Refused connect ≈ 2 s on Windows (::1 2013 ms, localhost → 127.0.0.1 2033 ms), documented in SPEC §10 like Python. Push checkpoint answered "next" → later | Phase 16 | The next push must show windows-test green; Phase 17 drives these handles |
@@ -125,7 +126,7 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; "freely code in app" meaning (memory-access scope settled in SPEC §15, 2026-12-16) | Init | S | v0.8 / v0.4 planning |
 | Push phase-16-tcp-sockets (d6afe32 and later) and check windows-test: bi_tcp_errors must print `OSError: send() timed out` on Windows; if not, fix round 2 | 16-02 | S (you push) | Next push |
-| Push phase-17-event-loop and check windows-test: every bi_loop_/gc_loop/rt_loop_ case and the loop_winsock e2e (50 clients through WSAPoll) are untested on Windows until then | 17-01 | S (you push) | Next push |
+| Push phase-16-tcp-sockets and phase-17-event-loop and check windows-test: every *loop* case and the loop_winsock e2e (50 clients through WSAPoll) are untested on Windows until then; fix round with regression cases if red (17-02 AC-3/AC-4) | 17-01, 17-02 | S (you push) | Next push |
 | (Done: Windows CI of 11–14 green on main run 50580043793.) Push main and phase-11 … phase-14 (main now carries Phases 11–14) and get every CI job green: windows-test runs every cfn_/ext_/ptr_/buffer/proc_ case, extern_dll_search, extern_retry_win, extern_cache_win and procmem_other_win/denied_win (pid 4)/gone_win (likely failure points: bash calling the SDK's clang.exe; the canonical folder in extern_retry_win; PATH reaching the bare .exe; GetProcessHandleCount bound in gc_proc_handles; the read-only-page line of proc_errors). Fix failures with regression cases | 12-01 … 14-02 | S (you push) | Next session with GitHub credentials |
 | Known issues 11 (repr/ascii of fvec/ivec is empty) and 12 (unused `cs_ng_ok_<g>` under -Wall), both pre-existing, found in 14-01 | 14-01 | S | Any runtime/codegen plan |
 | The native-int lane can emit `cs_nl_<v>`/`cs_nl_ok_<v>` that are set but never read (`-Wunused-but-set-variable` under `-Wall -Wextra`, e.g. `for i in range(n)` whose body never reads `i`); the 12-02 driver emits the same; the driver doesn't pass `-Wall`, so no user sees it | 13-01 | S | Any codegen plan |
@@ -155,7 +156,8 @@ Full decision log: PROJECT.md → Key Decisions.
 ### Git State
 
 Last commit: the Phase 14 transition commit (14-02: 25fb2fe plan, 340ea3c, a509449, 28b8572, 8d79443, 09e87c4; local only). Before: the 14-01 UNIFY commit (14-01: 4a81687 plan, eeedcdb, c9fc3ce, 20a5bf3, 859c180; local only). Before: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
-Branch: phase-16-tcp-sockets (from phase-15-json 938a727) — 16-01 complete (e31ea9e plan, d241bba, 291fd49, c8cf5d5, 2e9acda, 8814aaa apply, b709bb9 unify); 16-02 complete (cb47477 plan, 98b4b25, 4f54844 pause, 756df09, fbdc494 state, d6508d4, c24687c state, d6afe32 fix, 055fd52 state, 8a0aeee SPEC, + the transition commit); GitHub has c24687c (pushed 2026-12-20)
+Branch: phase-17-event-loop (from phase-16-tcp-sockets) — Phase 17 complete: 17-01 (d33576a plan, e1b9d92, d316c15, 937ee9a, 7483c36 state, 73cd62a, 787d1f7 unify); 17-02 (9f31033 plan, 126f73d, db69267 state, + the transition commit); local only
+phase-16-tcp-sockets (from phase-15-json 938a727) — 16-01 complete (e31ea9e plan, d241bba, 291fd49, c8cf5d5, 2e9acda, 8814aaa apply, b709bb9 unify); 16-02 complete (cb47477 plan, 98b4b25, 4f54844 pause, 756df09, fbdc494 state, d6508d4, c24687c state, d6afe32 fix, 055fd52 state, 8a0aeee SPEC, + the transition commit); GitHub has c24687c (pushed 2026-12-20)
 phase-15-json (from main 96bd795; on GitHub at 938a727) — Phase 15 complete: 15-01 (158133a plan, 864e3a6, 89f19c5, 0c771ef, 9b86fba, e5b9902 unify); 15-02 (16de692 plan, e1a2c67, 9e9a637, 8366a9d, ed841c3, + the transition commit)
 phase-14-memory: Phase 14 complete (local only)
 main — 96bd795 ("ship the native interop work as part of 0.4.0", on phase-14-memory 670e84d) = GitHub main; the tag v0.4.0 → 96bd795 locally and on GitHub (checked 2026-12-20). Not on GitHub: phase-10, phase-12, phase-13, phase-15-json, phase-16-tcp-sockets
@@ -176,9 +178,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: 17-02 push checkpoint (after 126f73d)
-Next action: you run `git push origin phase-16-tcp-sockets phase-17-event-loop` and say "pushed" (or "later"); then Task 3 reads the CI run
-Resume file: .paul/phases/17-event-loop/17-02-PLAN.md
+Stopped at: Phase 17 complete (transition)
+Next action: /paul:plan for Phase 18 (HTTP server API: routes, request/response, static files) — still open: push phase-16-tcp-sockets and phase-17-event-loop for the Windows run
+Resume file: .paul/phases/17-event-loop/17-02-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
