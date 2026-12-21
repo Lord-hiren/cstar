@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 17 of 19 — 3rd of 5 in v0.6 (Event loop) — Planning
-Plan: 17-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-21 — Created .paul/phases/17-event-loop/17-01-PLAN.md (branch phase-17-event-loop from phase-16-tcp-sockets). Before: Phase 16 complete. 16-02 unified: CI run 50658706763 (c24687c) green except windows-test 484/1 (bi_tcp_errors: a 64 MiB send to a non-reading peer never timed out) + 16/16 e2e; fixed in d6afe32 (Winsock send calls ≤ 64 KiB; local gates 510/0, smoke 1688/0, make windows sdk 0 warnings); SPEC §10 note on the ~2 s refused connect (8a0aeee, docs 374/67). Push checkpoint answered "next" → later: the fix's Windows run is deferred
+Phase: 17 of 19 — 3rd of 5 in v0.6 (Event loop) — Applying
+Plan: 17-01 applied, awaiting UNIFY
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-21 — Applied 17-01 in 3 commits (e1b9d92 builtins/SPEC/editor/docs, d316c15 runtime: epoll + WSAPoll, 937ee9a cases + loop_python/loop_winsock). Gates: make 0 warnings, CI=true make test 519/0 (493 cases + 26 extra, loop_python 50 ok), make windows sdk 0 warnings (runtime also -Wall -Wextra clean for both OSes), smoke 1744/0, check_docs links 375/0 samples 69/0; a planted reversed timer order fails bi_loop_timers. Windows loop not run yet (no Windows here): windows-test runs every bi_loop_ case and loop_winsock on the next push. Before 17-01: Phase 16 complete. 16-02 unified: CI run 50658706763 (c24687c) green except windows-test 484/1 (bi_tcp_errors: a 64 MiB send to a non-reading peer never timed out) + 16/16 e2e; fixed in d6afe32 (Winsock send calls ≤ 64 KiB; local gates 510/0, smoke 1688/0, make windows sdk 0 warnings); SPEC §10 note on the ~2 s refused connect (8a0aeee, docs 374/67). Push checkpoint answered "next" → later: the fix's Windows run is deferred
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -27,7 +27,7 @@ Progress:
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [████░░░░░░] 40% (2 of 5 phases)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
-- Phase 17: [░░░░░░░░░░] 0% (17-01 planned)
+- Phase 17: [█████░░░░░] 50% (17-01 applied, awaiting UNIFY; 17-02 next)
 - Phase 16: [██████████] 100% ✓ (16-01 Linux TCP, 16-02 Windows parity; fix d6afe32's Windows run pending a push)
 
 ## Loop Position
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 17-01 created, awaiting approval]
+  ✓        ✓        ○     [Plan 17-01 applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -124,6 +124,7 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; "freely code in app" meaning (memory-access scope settled in SPEC §15, 2026-12-16) | Init | S | v0.8 / v0.4 planning |
 | Push phase-16-tcp-sockets (d6afe32 and later) and check windows-test: bi_tcp_errors must print `OSError: send() timed out` on Windows; if not, fix round 2 | 16-02 | S (you push) | Next push |
+| Push phase-17-event-loop and check windows-test: every bi_loop_/gc_loop/rt_loop_ case and the loop_winsock e2e (50 clients through WSAPoll) are untested on Windows until then | 17-01 | S (you push) | Next push |
 | (Done: Windows CI of 11–14 green on main run 50580043793.) Push main and phase-11 … phase-14 (main now carries Phases 11–14) and get every CI job green: windows-test runs every cfn_/ext_/ptr_/buffer/proc_ case, extern_dll_search, extern_retry_win, extern_cache_win and procmem_other_win/denied_win (pid 4)/gone_win (likely failure points: bash calling the SDK's clang.exe; the canonical folder in extern_retry_win; PATH reaching the bare .exe; GetProcessHandleCount bound in gc_proc_handles; the read-only-page line of proc_errors). Fix failures with regression cases | 12-01 … 14-02 | S (you push) | Next session with GitHub credentials |
 | Known issues 11 (repr/ascii of fvec/ivec is empty) and 12 (unused `cs_ng_ok_<g>` under -Wall), both pre-existing, found in 14-01 | 14-01 | S | Any runtime/codegen plan |
 | The native-int lane can emit `cs_nl_<v>`/`cs_nl_ok_<v>` that are set but never read (`-Wunused-but-set-variable` under `-Wall -Wextra`, e.g. `for i in range(n)` whose body never reads `i`); the 12-02 driver emits the same; the driver doesn't pass `-Wall`, so no user sees it | 13-01 | S | Any codegen plan |
@@ -174,8 +175,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: Plan 17-01 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/17-event-loop/17-01-PLAN.md (still open: push phase-16-tcp-sockets so windows-test can prove d6afe32)
+Stopped at: Plan 17-01 applied (937ee9a)
+Next action: /paul:unify .paul/phases/17-event-loop/17-01-PLAN.md (still open: push phase-16-tcp-sockets and phase-17-event-loop so windows-test can prove d6afe32 and the WSAPoll loop)
 Resume file: .paul/phases/17-event-loop/17-01-PLAN.md
 
 ---
