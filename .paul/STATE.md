@@ -11,15 +11,15 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done (Linux verified; Windows run pending a push); Phase 18 (HTTP server API) planning: 18-01 awaiting approval. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
+**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done (Linux verified; Windows run pending a push); Phase 18 (HTTP server API) in progress: 18-01 applied, waiting for UNIFY. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 18 of 19 — 4th of 5 in v0.6 (HTTP server API) — Planning
-Plan: 18-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-21 — Created .paul/phases/18-http-server/18-01-PLAN.md (branch phase-18-http-server from phase-17-event-loop). Before: Phase 17 complete (transition). 17-02 unified: a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (126f73d; fault-injected, no spin); local gates green (519/0, smoke 1744/0, docs 375/0 + 69/0, make windows sdk 0 warnings); push checkpoint answered "next" → later, so the WSAPoll loop and d6afe32 still wait for their first Windows run. Before: 17-01 (event loop, SPEC §5.11.13, epoll; loop_python 50 clients)
+Phase: 18 of 19 — 4th of 5 in v0.6 (HTTP server API) — In progress
+Plan: 18-01 applied
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-21 — APPLY 18-01 done on phase-18-http-server: 3c644de (SPEC §5.11.14, compiler, editor, 92 builtins), eaace2a (runtime: CS_APP/CS_REQUEST, parser, router, replies on loop entries), 10f009e (fix found while testing: a nested function read as a value took a same-named top-level function; fn_nested_value_shadow), eda260a (lingering close; tuple-body error), 92638d6 (8 http cases + httpc/httpuse fixtures, http_python = 27th CLI check, guide sections). Gates: CI=true make test 529/0, smoke 1770/0, docs links 376/0 samples 71/0, make + make windows sdk 0 warnings, runtime -Wall -Wextra clean (clang, llvm-mingw); GC-every-safepoint build gave identical output; planted route-order bug failed bi_http_app_routes. Before: Created .paul/phases/18-http-server/18-01-PLAN.md (branch phase-18-http-server from phase-17-event-loop). Before: Phase 17 complete (transition). 17-02 unified: a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (126f73d; fault-injected, no spin); local gates green (519/0, smoke 1744/0, docs 375/0 + 69/0, make windows sdk 0 warnings); push checkpoint answered "next" → later, so the WSAPoll loop and d6afe32 still wait for their first Windows run. Before: 17-01 (event loop, SPEC §5.11.13, epoll; loop_python 50 clients)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -27,7 +27,7 @@ Progress:
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [██████░░░░] 60% (3 of 5 phases)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
-- Phase 18: [░░░░░░░░░░] 0% (18-01 planned)
+- Phase 18: [█████░░░░░] 50% (18-01 applied, unify pending; 18-02 static files + Windows)
 - Phase 17: [██████████] 100% ✓ (17-01 event loop on Linux, 17-02 wait failures + Windows prep; Windows CI pending a push)
 - Phase 16: [██████████] 100% ✓ (16-01 Linux TCP, 16-02 Windows parity; fix d6afe32's Windows run pending a push)
 
@@ -36,7 +36,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 18-01 created, awaiting approval]
+  ✓        ✓        ○     [Plan 18-01 applied, ready for UNIFY]
 ```
 
 ## Accumulated Context
@@ -180,8 +180,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: Plan 18-01 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/18-http-server/18-01-PLAN.md (still open: push phase-16-tcp-sockets and phase-17-event-loop for the Windows run)
+Stopped at: APPLY 18-01 complete (5 commits, all gates green on Linux)
+Next action: /paul:unify .paul/phases/18-http-server/18-01-PLAN.md. Deviations to record: SPEC status range 200..599 (plan said 100..599: a 1xx is never a final reply); request maps built eagerly, not lazily; connections found through the loop registry, not an app list; lingering close (shut the write side, read to the client's end) so a refused request's unread bytes cannot reset the reply; the nested-function-value fix (10f009e) outside the plan; a tuple's bad body has its own error. Still open: push phase-16/17/18 for the Windows run (the http cases run there through cstar.exe; http_python on Windows is 18-02)
 Resume file: .paul/phases/18-http-server/18-01-PLAN.md
 
 ---
