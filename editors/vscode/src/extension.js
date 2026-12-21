@@ -92,8 +92,9 @@ const RESERVED = new Set([
 // BUILTIN_DOCS, never reserved; hover shows the builtin only in call position.
 // 0.5 adds `buffer`, `buffer_from` (SPEC §15.5) and `proc_open` (SPEC §15.6),
 // and 0.6 `json_text`, `json_parse` (SPEC §5.11.11) and `tcp_connect`,
-// `tcp_listen` (SPEC §5.11.12), shadowable the same way.
-const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text', 'json_parse', 'tcp_connect', 'tcp_listen']);
+// `tcp_listen` (SPEC §5.11.12), and the event loop's `after`, `every`,
+// `run_loop`, `stop_loop` (SPEC §5.11.13), shadowable the same way.
+const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text', 'json_parse', 'tcp_connect', 'tcp_listen', 'after', 'every', 'run_loop', 'stop_loop']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -333,6 +334,22 @@ const BUILTIN_DOCS = {
   'tcp_listen': {
     sig: 'tcp_listen(${1:host}, ${2:port})',
     doc: '`tcp_listen(host, port[, backlog])` (0.6) — a **listening TCP socket**: a `listener` with `accept()` → a `socket` for the next connection, `set_timeout(t)` (bounds `accept`), `close()`, and `closed`, `timeout`, `host`, `port`. `host` `""` = every IPv4 address, `"::"` every IPv6 address (IPv6 only); port `0` lets the OS pick a free port, read back from `l.port`; `backlog` (default 128) is the queue of connections not yet accepted. Errors are `OSError`: `cannot listen on 127.0.0.1:8080: address already in use`, `accept() timed out`, `<method>() on a closed listener`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.12).',
+  },
+  'after': {
+    sig: 'after(${1:seconds}, ${2:fn})',
+    doc: '`after(seconds, fn)` (0.6) — **event loop**: call `fn()` once, `seconds` from now (int or float ≥ 0; `0` = at the next turn of `run_loop()`). Returns a `timer` with `cancel()`, `active`, `seconds`. Timers run in due order, ties in creation order; one made during a turn runs in a later turn. Errors: `TypeError: after() argument \'fn\' must be callable, got <t>`, `ValueError: after() seconds must not be negative, got <v>`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+  },
+  'every': {
+    sig: 'every(${1:seconds}, ${2:fn})',
+    doc: '`every(seconds, fn)` (0.6) — **event loop**: call `fn()` every `seconds` (> 0) until `t.cancel()`; calls missed while the program was busy are skipped, not caught up. Returns a `timer` (`cancel()`, `active`, `seconds`). `ValueError: every() seconds must be a positive number, got <v>`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+  },
+  'run_loop': {
+    sig: 'run_loop()',
+    doc: '`run_loop()` (0.6) — run the **event loop**: wait for sockets (`on_data`, `on_accept`, queued `write`) and timers (`after`, `every`) and call their callbacks, until nothing is watched and no timer is active, or until `stop_loop()`. Returns None. An exception a callback does not catch leaves `run_loop()`; everything stays watched, so it can be called again. Linux uses epoll, Windows WSAPoll. `RuntimeError: run_loop() is already running` from inside a callback. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+  },
+  'stop_loop': {
+    sig: 'stop_loop()',
+    doc: '`stop_loop()` (0.6) — make `run_loop()` return after the current callback; what is watched stays watched for the next `run_loop()`. Does nothing outside the loop. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -683,9 +700,10 @@ const METHOD_DOCS = {
       '`process.read(address, n)` — a new `bytes` of the `n` bytes at `address` in the process, all or nothing: `OSError: cannot read <n> bytes at 0x<addr> in process <pid>`; a closed process → `OSError: read() on a closed process`; a negative address or `n` → `ValueError`.',
   },
   'write': {
-    types: 'buffer, process',
+    types: 'buffer, process, socket',
     doc: '`buffer.write(offset, data)` — copy a `bytes` or buffer into the buffer at `offset` (the whole of it must fit, else `IndexError`); returns None.\n\n' +
-      '`process.write(address, data)` — write a `bytes` or buffer at `address` in the process, all or nothing (`OSError: cannot write <n> bytes at 0x<addr> in process <pid>`; on Linux a read-only page is never written); returns None.',
+      '`process.write(address, data)` — write a `bytes` or buffer at `address` in the process, all or nothing (`OSError: cannot write <n> bytes at 0x<addr> in process <pid>`; on Linux a read-only page is never written); returns None.\n\n' +
+      '`socket.write(data)` (event loop, SPEC §5.11.13) — never waits: sends what the OS takes now (`text` as UTF-8, `bytes` or buffer) and queues the rest, which `run_loop()` sends; `s.pending` counts the queued bytes. Errors: `OSError: write() after end()`, `write() after shutdown()`, `write() failed: <reason>`.',
   },
   'close': {
     types: 'process, socket, listener',
@@ -712,6 +730,27 @@ const METHOD_DOCS = {
   'accept': {
     types: 'listener',
     doc: '`listener.accept()` — wait for the next incoming connection and return its `socket` (which starts with no timeout). `OSError: accept() timed out` when the listener\'s timeout passes.',
+  },
+  // event loop (0.6, SPEC §5.11.13)
+  'on_data': {
+    types: 'socket',
+    doc: '`socket.on_data(fn)` — watch the socket: `run_loop()` calls `fn(data)` with up to 64 KiB as it arrives, then once `fn(b"")` at the end of the stream, after which it no longer reads. `None` stops watching. While watched, `recv()` → `OSError: recv() on a socket watched by the loop`.',
+  },
+  'on_error': {
+    types: 'socket',
+    doc: '`socket.on_error(fn)` — `fn(exc)` with the `OSError` when the loop\'s reading or writing fails (`recv() failed: …`, `write() failed: …`); the socket is closed first. Without it `run_loop()` raises the error. `None` removes it.',
+  },
+  'on_accept': {
+    types: 'listener',
+    doc: '`listener.on_accept(fn)` — watch the listener: `run_loop()` accepts each new connection and calls `fn(socket)`. `None` stops watching. While watched, `accept()` → `OSError: accept() on a listener watched by the loop`.',
+  },
+  'end': {
+    types: 'socket',
+    doc: '`socket.end()` — close the socket once everything `write()` queued has been sent (at once when nothing is). Calling it again, or on a closed socket, does nothing.',
+  },
+  'cancel': {
+    types: 'timer',
+    doc: '`timer.cancel()` — stop a timer from `after` or `every`; `t.active` becomes False. Calling it again does nothing.',
   },
   'ptr': {
     types: 'buffer',

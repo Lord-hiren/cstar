@@ -86,6 +86,9 @@ language:
 - TCP: `tcp_connect` and `tcp_listen` open TCP connections and listening
   sockets, IPv4 and IPv6, with blocking calls and optional timeouts (0.6,
   §5.11.12);
+- an event loop: callbacks on sockets and listeners, timers (`after`,
+  `every`) and `run_loop`/`stop_loop` serve many connections at once on one
+  thread (0.6, §5.11.13);
 - cross-scope variable access — `variable.global <name>`,
   `variable.parent <name>` and `variable.<function> <name>` read and
   write bindings in other scopes (§4.1, §8);
@@ -241,7 +244,8 @@ forms():
   are shadowable the same way and bring it to **eighty-three**; `json_parse`
   and `json_text` (0.6, §5.11.11) are shadowable too and bring it to
   **eighty-five**; `tcp_connect` and `tcp_listen` (0.6, §5.11.12) bring it to
-  **eighty-seven**. `args` is the conventional name of a `*args` parameter, so
+  **eighty-seven**; `after`, `every`, `run_loop` and `stop_loop` (0.6,
+  §5.11.13) bring it to **ninety-one**. `args` is the conventional name of a `*args` parameter, so
   reserving it would break ordinary programs. Any user binding of the name
   that is visible at a call wins over the builtin: a parameter (including
   `*args`/`**kwargs`), a local or global variable, a loop variable, a
@@ -959,10 +963,12 @@ five vector builtins (§5.11.9), the two shadowable builtins `args` and
 `env` (§5.11.10), the two shadowable buffer builtins `buffer` and
 `buffer_from` (0.5, §15.5), the shadowable `proc_open` (0.5, §15.6) and
 the two shadowable JSON builtins `json_parse` and `json_text` (0.6,
-§5.11.11) and the two shadowable TCP builtins `tcp_connect` and
-`tcp_listen` (0.6, §5.11.12). Seventy-eight of them are reserved names;
-`args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_parse`,
-`json_text`, `tcp_connect` and `tcp_listen` give way
+§5.11.11), the two shadowable TCP builtins `tcp_connect` and
+`tcp_listen` (0.6, §5.11.12) and the four shadowable event-loop builtins
+`after`, `every`, `run_loop` and `stop_loop` (0.6, §5.11.13). Seventy-eight
+of them are reserved names; `args`, `env`, `buffer`, `buffer_from`,
+`proc_open`, `json_parse`, `json_text`, `tcp_connect`, `tcp_listen`,
+`after`, `every`, `run_loop` and `stop_loop` give way
 to any user binding of the same name
 (§3.5). Every one is
 **call-target-only**:
@@ -1742,12 +1748,171 @@ is `error <code>` with the OS's own number (which differs between OSes).
 subclasses (`ConnectionRefusedError`, `TimeoutError`, `socket.gaierror`, …)
 would not be caught by `except OSError`. `send` takes `text` too (as
 UTF-8) and always sends everything (Python's `sendall`). A timeout of `0`
-(Python's non-blocking mode) is refused here; non-blocking use comes with
-the event loop. There are no options, no UDP and no TLS.
+(Python's non-blocking mode) is refused here; non-blocking use is the
+event loop's (§5.11.13). There are no options, no UDP and no TLS.
 
 **Compile-time arity errors** (wording is exact, §9.2):
 `'tcp_connect' expects 2 to 3 argument(s), got <n>`,
 `'tcp_listen' expects 2 to 3 argument(s), got <n>`.
+
+#### 5.11.13 Event loop: `after`, `every`, `run_loop`, `stop_loop` (0.6.0)
+
+One thread can serve many connections at once: the program sets
+**callbacks** on listeners and sockets (§5.11.12) and **timers**, then calls
+`run_loop()`, which waits for everything at once and calls each callback
+when its event comes in, as Node.js does:
+
+```python
+srv = tcp_listen("127.0.0.1", 0)
+
+serve(s):
+    echo(data):
+        if data == b"":
+            s.close()                    # the client has gone
+        else:
+            s.write(data)
+    s.on_data(echo)
+
+srv.on_accept(serve)
+
+c = tcp_connect("127.0.0.1", srv.port)
+
+give_up():
+    print("no answer")
+    c.close()
+    srv.close()
+
+t = after(5, give_up)
+
+answer(data):
+    print(data)
+    t.cancel()
+    c.close()
+    srv.close()
+
+c.on_data(answer)
+c.write("ping")
+run_loop()
+print("done")
+```
+
+```text
+b"ping"
+done
+```
+
+The four builtins are **shadowable** (§3.5), call-target-only, take **no**
+named arguments and have their arity checked at compile time, like
+`tcp_connect`. A **callback** is any callable value (a function, a nested
+function, a bound method, a class); its arguments are given below.
+
+**`after(seconds, fn)`** — **2 arguments** → a new active `timer` that calls
+`fn()` once, `seconds` after now. `seconds` is an `int` or `float` ≥ 0 and
+finite; `after(0, fn)` calls `fn` at the loop's next turn, never at once.
+**`every(seconds, fn)`** — **2 arguments** → a `timer` that calls `fn()`
+every `seconds` (> 0 and finite) until it is cancelled. A repeating timer
+that falls behind skips the calls it missed instead of running them back to
+back.
+
+**`run_loop()`** — **no arguments** → `None`. Runs the loop until nothing
+is left for it to do — no watched listener or socket (below) and no active
+timer — or until a callback calls `stop_loop()`. Calling it when there is
+nothing to do returns at once. **`stop_loop()`** — **no arguments** →
+`None`: `run_loop()` returns as soon as the callback that called it returns
+(outside the loop it does nothing). The watchers and timers stay, so a
+later `run_loop()` carries on where it stopped.
+
+**Each turn** of the loop waits until the earliest timer is due or a
+watched object is ready, then calls the callbacks of the timers that are due
+(earliest first; equal times in the order the timers were made; a timer
+made during the turn waits for the next one), then the callbacks of the
+objects that are ready, in the order the OS reports them. Callbacks run one
+at a time, never inside one another.
+
+**New methods.** On a `listener`:
+
+| Method | Result |
+|---|---|
+| `l.on_accept(fn)` | `None`. Watches the listener: each new connection is accepted and `fn(s)` is called with its `socket` (no timeout). `None` stops watching |
+
+On a `socket`:
+
+| Method | Result |
+|---|---|
+| `s.on_data(fn)` | `None`. Watches the socket: `fn(data)` is called with the `bytes` that have arrived (1 to 65536 bytes per call), then once with `b""` when the other side has closed or shut down its sending side, after which the socket is no longer watched for data. `None` stops watching |
+| `s.on_error(fn)` | `None`. `fn(e)` is called with the `OSError` when receiving or sending fails in the loop; the socket is closed first. `None` removes it |
+| `s.write(data)` | `None`, at once. Queues `data` — `text` (its UTF-8 bytes), `bytes` or `buffer` (copied when called) — after anything still queued; the loop sends it while it runs. What the OS takes at once is sent during the call. An empty `data` does nothing |
+| `s.end()` | `None`. Closes the socket once everything queued has been sent (at once when nothing is); until then `write()` is refused. A second call, or a call on a closed socket, does nothing |
+
+and the attribute `s.pending`: the number of queued bytes not yet sent
+(an `int`; `0` once closed).
+
+**Watched objects.** A listener with `on_accept`, a socket with `on_data`
+(until its `b""`) and a socket with queued bytes are **watched**: they keep
+`run_loop()` going. The loop holds every object that has a callback or
+queued bytes, and every active timer, so none of them is collected
+while the program drops its own references; it lets go of a socket when it
+is closed or its stream has ended and its queue is empty, and of a timer
+when it has run (`after`) or is cancelled. `close()` stops all watching at
+once and drops what is still queued.
+
+**Errors in the loop.** When receiving, sending or accepting fails while
+`run_loop()` runs, the `OSError` (`recv() failed: <reason>`, `write()
+failed: <reason>`, `accept() failed: <reason>`, with §5.11.12's reasons)
+goes to the socket's `on_error` callback after the socket is closed;
+without one `run_loop()` raises it. A listener has no `on_error`: an
+accepting error is raised by `run_loop()` and the listener stays open. An exception raised by a
+callback leaves `run_loop()` the same way — it can be caught around the
+call, and the loop can be run again — and an uncaught one ends the program
+at the line that raised it.
+
+**The `timer` value.** Methods: `t.cancel()` → `None` (the timer will not
+run again; cancelling twice, or after an `after` timer has run, does
+nothing). Attributes (read-only): `active` (`bool`: `True` until it has run
+(`after`) or is cancelled) and `seconds` (the interval as a `float`). Like
+a socket it is a heap object with identity: `==`/`is` compare identity, it
+is not hashable (`unhashable type: 'timer'`), always truthy, `type()` gives
+`timer`, and it displays (and reprs) as `<timer>`.
+
+**Blocking calls on watched objects.** The blocking methods of §5.11.12
+keep working on objects the loop does not watch. While a socket has
+`on_data`, `recv()` raises OSError `recv() on a socket watched by the
+loop`; while a listener has `on_accept`, `accept()` raises OSError
+`accept() on a listener watched by the loop`. While bytes are queued,
+`send()` raises OSError `send() while write() data is pending` and
+`shutdown()` raises OSError `shutdown() while write() data is pending`
+(the bytes would otherwise arrive out of order or not at all).
+
+**Errors** (wording is exact). The checks run in this order: a closed
+object, then the "watched by the loop" checks, then the argument types,
+then the "pending", "after shutdown()" and "after end()" checks, then the
+values, then the OS.
+
+- TypeError `<f>() argument 'fn' must be callable or None, got <t>`
+  (`on_accept`, `on_data`, `on_error`); `<f>() argument 'fn' must be
+  callable, got <t>` and `<f>() argument 'seconds' must be int or float,
+  got <t>` (`after`, `every`; `bool` is not a number here, §5.3);
+  `write() argument 'data' must be text, bytes or buffer, got <t>`.
+- ValueError `after() seconds must not be negative, got <v>` (also `nan`
+  and `inf`); `every() seconds must be a positive number, got <v>`.
+- RuntimeError `run_loop() is already running` (called from a callback).
+- OSError `<method>() on a closed socket` / `on_accept() on a closed
+  listener` (`on_data`, `on_error`, `write`, `on_accept`), the
+  blocking-call texts above, `write() after shutdown()`, `write() after
+  end()`, `write() failed: <reason>` (the OS refused what `write()` tried
+  to send at once), and the loop's errors above.
+
+**Deviations from Node.js.** There are no promises, events by name or
+streams: one callback per kind of event. `tcp_connect` and the resolver
+still block (only accepting, receiving and sending are driven by the loop).
+A socket error with no `on_error` stops `run_loop()` with the exception
+instead of ending the process at once. There is no UDP, TLS, child-process
+or file watching.
+
+**Compile-time arity errors** (wording is exact, §9.2):
+`'after' expects 2 argument(s), got <n>`, `'every' expects 2 argument(s),
+got <n>`, `'run_loop' expects 0 argument(s), got <n>`,
+`'stop_loop' expects 0 argument(s), got <n>`.
 
 ### 5.12 Classes, instances and attributes (2C)
 
@@ -2521,7 +2686,8 @@ The semantic pass **collects and reports every error**, then fails. Prefix:
 | `json_text()` called with 0 or 3+ arguments (no binding named `json_text` visible) | `'json_text' expects 1 to 2 argument(s), got <n>` (§5.11.11) |
 | `json_parse()` called with 0 or 2+ arguments (no binding named `json_parse` visible) | `'json_parse' expects 1 argument(s), got <n>` (§5.11.11) |
 | `tcp_connect()` / `tcp_listen()` called with 0, 1 or 4+ arguments (no binding of the name visible) | `'tcp_connect' expects 2 to 3 argument(s), got <n>` (message carries the actual builtin's name; §5.11.12) |
-| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10), JSON (§5.11.11) or TCP (§5.11.12) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
+| `after()` / `every()` called with other than 2 arguments, `run_loop()` / `stop_loop()` with any (no binding of the name visible) | `'after' expects 2 argument(s), got <n>`, `'run_loop' expects 0 argument(s), got <n>` (message carries the actual builtin's name; §5.11.13) |
+| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10), JSON (§5.11.11), TCP (§5.11.12) or event-loop (§5.11.13) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
 | Python-parity builtin called with too many positionals | `'round' expects at most 2 argument(s), got <n>` (§5.11.1) |
 | variadic Python-parity builtin (`map`/`zip`/`max`/`min`) with too few positionals | `'map' expects at least 2 argument(s), got <n>` (§5.11.1) |
 | fixed-slot Python-parity builtin missing a required slot | `slice() missing 1 required positional argument: 'start'` (comma-joined `'a', 'b'` above one; §5.11.1) |
@@ -2782,6 +2948,8 @@ cstar --version | -v                    # prints: cstar 0.4.0
     port listening only on `127.0.0.1` first waits about 2 s on the refused
     `::1` and then connects to `127.0.0.1` — the same as Python's
     `socket.create_connection` (measured in CI: 2.0 s for each).
+  - the event loop (§5.11.13) waits with `WSAPoll` (part of Winsock);
+    Linux uses `epoll`. Callbacks, order and errors are the same.
 
 ## 11. Implementation and architecture
 

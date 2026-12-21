@@ -1191,6 +1191,8 @@ const EXPECTED_METHODS = [
   'read', 'write', 'ptr', 'close',
   // socket and listener (0.6, SPEC §5.11.12)
   'send', 'recv', 'shutdown', 'set_timeout', 'accept',
+  // event loop (0.6, SPEC §5.11.13)
+  'on_data', 'on_error', 'on_accept', 'end', 'cancel',
   ...['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'f32', 'f64'].flatMap((t) =>
     (t.endsWith('8') ? [''] : ['', '_be']).flatMap((be) => ['read_' + t + be, 'write_' + t + be])),
 ];
@@ -2736,6 +2738,45 @@ section('0.6: tcp_connect, tcp_listen (TCP sockets, SPEC §5.11.12)');
   const rv = m.find((i) => labelOf(i) === 'recv');
   check('method recv: end of stream and timeout documented', !!rv
     && /b""/.test(docText(rv)) && /recv\(\) timed out/.test(docText(rv)));
+}
+
+section('0.6: after, every, run_loop, stop_loop (event loop, SPEC §5.11.13)');
+{
+  for (const name of ['after', 'every', 'run_loop', 'stop_loop']) {
+    const tok = tokenize('t = ' + name + '(a, b)').find((k) => k.t === name);
+    check('grammar: ' + name + '(...) scoped as builtin', !!tok
+      && hasScope(tok, 'support.function.cstar'));
+    check('grammar: bare ' + name + ' not builtin', !ruleMatches('builtin', name));
+    const it = findItem(completions('x = 1', 5), name);
+    check('completion: ' + name + ' offered as builtin Function', !!it
+      && it.kind === fakeVscode.CompletionItemKind.Function);
+    check('completion: ' + name + ' marked shadowable, not reserved', !!it
+      && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+    check('completion: ' + name + ' doc cites SPEC §5.11.13', !!it
+      && /§5\.11\.13/.test(docText(it)));
+    check('extension source keeps ' + name + ' out of RESERVED',
+      !new RegExp("RESERVED = new Set\\(\\[[^\\]]*'" + name + "'").test(extSrc));
+    const src = 'f(' + name + '):\n    return ' + name + '\n';
+    check('completion: user binding ' + name + ' offered as a variable',
+      !!completions(src, src.length).find((i) =>
+        labelOf(i) === name && i.kind === fakeVscode.CompletionItemKind.Variable));
+    check('hover ' + name + ' parameter: not the builtin',
+      !/§5\.11\.13/.test(hoverText(hover('f(' + name + '):\n', 3))));
+  }
+  const af = findItem(completions('x = 1', 5), 'after');
+  check('completion: after doc names the timer and an error text', !!af
+    && /cancel\(\)/.test(docText(af)) && /must not be negative/.test(docText(af)));
+  const t = hoverText(hover('run_loop()\n', 2));
+  check('hover run_loop(): builtin contract', /stop_loop/.test(t) && /§5\.11\.13/.test(t));
+  const m = completions('s.', 2);
+  for (const [meth, type] of [['on_data', 'socket'], ['on_error', 'socket'], ['end', 'socket'],
+                              ['write', 'socket'], ['on_accept', 'listener'], ['cancel', 'timer']]) {
+    const mi = m.find((i) => labelOf(i) === meth);
+    check('method ' + meth + ': documented for ' + type, !!mi && new RegExp(type).test(mi.detail));
+  }
+  const od = m.find((i) => labelOf(i) === 'on_data');
+  check('method on_data: end of stream and the watched recv() error documented', !!od
+    && /b""/.test(docText(od)) && /recv\(\) on a socket watched by the loop/.test(docText(od)));
 }
 
 // ===========================================================================

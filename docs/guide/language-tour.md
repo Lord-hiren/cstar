@@ -947,10 +947,10 @@ Rules worth knowing (SPEC §6.10):
 
 ## 14. Builtins
 
-cstar has eighty-seven builtins. All of them are **call-only**: they can be called but
+cstar has ninety-one builtins. All of them are **call-only**: they can be called but
 never read as values. Seventy-eight of the names are reserved, so they can't be
-assigned, redeclared, or used as parameter or loop names. The other nine, `args`,
-`env`, `buffer`, `buffer_from`, `proc_open`, `json_text`, `json_parse`, `tcp_connect` and `tcp_listen`, are shadowable: a name of your own with one
+assigned, redeclared, or used as parameter or loop names. The other thirteen, `args`,
+`env`, `buffer`, `buffer_from`, `proc_open`, `json_text`, `json_parse`, `tcp_connect`, `tcp_listen`, `after`, `every`, `run_loop` and `stop_loop`, are shadowable: a name of your own with one
 of those names (such as the usual `*args` parameter) wins in its scope. Arity and named arguments are checked at
 compile time.
 
@@ -963,6 +963,7 @@ compile time.
 | Native memory (since 0.5) | the shadowable `buffer buffer_from proc_open` |
 | JSON (0.6 development) | the shadowable `json_text` and `json_parse` |
 | TCP (0.6 development) | the shadowable `tcp_connect` and `tcp_listen` |
+| Event loop (0.6 development) | the shadowable `after every run_loop stop_loop` |
 | Python-parity (43) | `abs all any ascii bin bytes callable chr delattr dict dir divmod enumerate filter format getattr globals hasattr hash hex id isinstance iter list locals map max min next oct open ord pow repr reversed round setattr slice sorted sum tuple vars zip` |
 | Always-failing stubs (9) | `super property classmethod staticmethod issubclass breakpoint help memoryview object` |
 | Rejected at compile time (3) | `eval exec compile` |

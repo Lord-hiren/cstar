@@ -1682,9 +1682,9 @@ class Checker {
       if (argc < 1 || argc > 2)
         error(e.loc, "'http_get' expects 1 to 2 argument(s), got " +
                          std::to_string(argc));
-    } else if (n == "args") {
+    } else if (n == "args" || n == "run_loop" || n == "stop_loop") {
       if (argc != 0)
-        error(e.loc, "'args' expects 0 argument(s), got " +
+        error(e.loc, "'" + n + "' expects 0 argument(s), got " +
                          std::to_string(argc));
     } else if (n == "env" || n == "json_text") {
       if (argc < 1 || argc > 2)
@@ -1707,7 +1707,8 @@ class Checker {
       if (argc != 1)
         error(e.loc, "'" + n + "' expects 1 argument(s), got " +
                          std::to_string(argc));
-    } else if (n == "fvec_fill" || n == "ivec_fill" || n == "dot") {
+    } else if (n == "fvec_fill" || n == "ivec_fill" || n == "dot" ||
+               n == "after" || n == "every") {
       if (argc != 2)
         error(e.loc, "'" + n + "' expects 2 argument(s), got " +
                          std::to_string(argc));

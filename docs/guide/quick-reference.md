@@ -810,11 +810,12 @@ monotonic seconds, for measuring how long something takes.
 
 ## 16. All builtins
 
-**cstar has 87 builtins; 78 of the names are reserved.** All of them are
+**cstar has 91 builtins; 78 of the names are reserved.** All of them are
 *call-only*: you can call them, but you can't pass them as values. You can't
 assign a reserved name or use it for your own variables, functions or
-parameters. The nine exceptions are `args`, `env`, `buffer`, `buffer_from`,
-`proc_open`, `json_text`, `json_parse`, `tcp_connect` and `tcp_listen`: a name of
+parameters. The thirteen exceptions are `args`, `env`, `buffer`, `buffer_from`,
+`proc_open`, `json_text`, `json_parse`, `tcp_connect`, `tcp_listen`, `after`,
+`every`, `run_loop` and `stop_loop`: a name of
 yours called `args` (such as a `*args` parameter) or any of the others wins, and
 the builtin is used only where no such name exists. Argument counts are checked at compile time.
 
@@ -878,6 +879,15 @@ a `listener` whose `accept()` gives a socket per incoming connection (port `0`
 picks a free one, read back from `l.port`). IPv4 and IPv6, host names
 resolved, blocking calls with optional timeouts, every failure an `OSError`.
 Both shadowable. See the [builtins guide](builtins.md#tcp-tcp_connect-tcp_listen-06).
+
+### Event loop (4, since 0.6)
+
+`after(seconds, fn)` and `every(seconds, fn)` return a `timer` (`cancel()`,
+`active`, `seconds`); `run_loop()` calls the callbacks until nothing is left to
+wait for, and `stop_loop()` ends it early. Listeners get `on_accept(fn)`;
+sockets get `on_data(fn)`, `on_error(fn)`, `write(data)` (never waits),
+`end()` and `pending`. All four shadowable. See the
+[builtins guide](builtins.md#event-loop-after-every-run_loop-stop_loop-06).
 
 ### Python-style builtins (43)
 

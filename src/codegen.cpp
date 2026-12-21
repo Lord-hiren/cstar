@@ -1844,6 +1844,17 @@ std::string Emitter::builtin_call_text(const Expr& e,
     std::string third = (a.size() == 3) ? a[2] : "cs_missing()";
     return "cs_builtin_" + n + "(" + a[0] + ", " + a[1] + ", " + third + ", " + ln + ")";
   }
+  /* SPEC §5.11.13: the event loop (shadowable names). */
+  if (n == "after" || n == "every") {
+    if (a.size() != 2)
+      fail("'" + n + "' expects 2 argument(s), got " + std::to_string(a.size()));
+    return "cs_builtin_" + n + "(" + a[0] + ", " + a[1] + ", " + ln + ")";
+  }
+  if (n == "run_loop" || n == "stop_loop") {
+    if (!a.empty())
+      fail("'" + n + "' expects 0 argument(s), got " + std::to_string(a.size()));
+    return "cs_builtin_" + n + "(" + ln + ")";
+  }
   /* SIMD vector constructors and the inner product (fvec/ivec). */
   if (n == "fvec") return "cs_builtin_fvec(" + a[0] + ", " + ln + ")";
   if (n == "ivec") return "cs_builtin_ivec(" + a[0] + ", " + ln + ")";

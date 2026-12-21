@@ -1,9 +1,9 @@
 # Builtins guide
 
-cstar has **eighty-seven** builtins. Seventy-eight of the names are reserved; the
-other nine, `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_text`,
-`json_parse`, `tcp_connect` and `tcp_listen`,
-give way to your own names (below). This page is a
+cstar has **ninety-one** builtins. Seventy-eight of the names are reserved; the
+other thirteen, `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_text`,
+`json_parse`, `tcp_connect`, `tcp_listen`, `after`, `every`, `run_loop` and
+`stop_loop`, give way to your own names (below). This page is a
 working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
 from Python. The normative text is SPEC §5.11 (per-builtin error wording is
@@ -26,7 +26,7 @@ there too); the method tables are SPEC §5.10.
    ([performance](../performance/optimization.md) §11).
 4. **The original fifteen take no named arguments** at all
    (`builtin 'print' does not take named arguments`), and neither do the
-   network, vector, `args`, `env`, `buffer` and `buffer_from` builtins. The Python-parity ones use
+   network, vector, event-loop, `args`, `env`, `buffer` and `buffer_from` builtins. The Python-parity ones use
    their documented slot names (`round(number=2.5, ndigits=0)`).
 5. **`args`, `env`, `buffer` and `buffer_from` are shadowable** (0.4.0 and
    0.5, SPEC §3.5). They are the only builtins whose names you may use
@@ -288,6 +288,85 @@ Things to know:
 
 The full rules are in SPEC §5.11.12.
 
+### Event loop: `after`, `every`, `run_loop`, `stop_loop` (0.6)
+
+The event loop serves many sockets from one program without blocking, the way
+Node.js does: you give sockets, listeners and timers callbacks, then
+`run_loop()` calls them as things happen. It returns when nothing is left to
+wait for, or when a callback calls `stop_loop()`.
+
+```python
+srv = tcp_listen("127.0.0.1", 0)
+
+serve(s):
+    echo(data):
+        if data == b"":
+            s.end()          // the client is done: close once all is sent
+        else:
+            s.write(data)
+    s.on_data(echo)
+
+srv.on_accept(serve)
+
+c = tcp_connect("127.0.0.1", srv.port)
+answer(data):
+    if data == b"":
+        c.close()
+        srv.close()
+    else:
+        print(data)
+c.on_data(answer)
+c.write("hello")
+c.shutdown()
+
+ticks = [0]
+tick():
+    ticks[0] += 1
+    if ticks[0] == 3:
+        t.cancel()
+t = every(0.01, tick)
+after(0, tick)
+run_loop()
+print(ticks[0], t.active)
+```
+
+```text
+b"hello"
+3 False
+```
+
+| Call | Does |
+|---|---|
+| `after(seconds, fn)` | calls `fn()` once, `seconds` from now (`0`: at the next turn); returns a `timer` |
+| `every(seconds, fn)` | calls `fn()` every `seconds` (more than 0) until cancelled; returns a `timer` |
+| `run_loop()` | runs the callbacks until nothing is watched and no timer is active, or until `stop_loop()` |
+| `stop_loop()` | makes `run_loop()` return after the current callback |
+| `l.on_accept(fn)` | `fn(socket)` for each incoming connection |
+| `s.on_data(fn)` | `fn(data)` with up to 64 KiB as it arrives, then once `fn(b"")` at the end |
+| `s.on_error(fn)` | `fn(exc)` with the `OSError` when the loop's reading or writing fails (the socket is already closed) |
+| `s.write(data)` | sends at once what the OS takes and queues the rest for the loop; never waits |
+| `s.end()` | closes the socket once its queue is sent |
+| `s.pending` | bytes still queued by `write()` |
+| `t.cancel()`, `t.active`, `t.seconds` | a timer's method and attributes |
+
+Things to know:
+
+- Passing `None` to an `on_…` method stops watching. A watched socket, its
+  callbacks and an active timer stay alive while the loop runs, even when
+  nothing else refers to them; `close()` drops all of it.
+- While a socket is watched for data, `recv()` on it is an `OSError`; the same
+  for `accept()` on a listener with `on_accept`, and for `send()` and
+  `shutdown()` while `write()` data is queued. Mixing them would reorder or
+  steal bytes.
+- An exception a callback does not catch leaves `run_loop()`. Everything else
+  stays watched, so `run_loop()` can be called again.
+- Timers run in due order, ties in creation order. A timer made during a turn
+  runs in a later turn, so `after(0, …)` never starves sockets.
+- Linux waits with `epoll`, Windows with `WSAPoll`. One loop per program, on
+  one thread. All four names are shadowable.
+
+The full rules are in SPEC §5.11.13.
+
 ### SIMD vectors (five: `fvec`, `ivec`, and friends)
 
 First-class fixed-length vector types with guaranteed SIMD lanes
@@ -476,8 +555,9 @@ are the complete sets (SPEC §5.10):
 | `bytes` | `decode()` |
 | `buffer` | `read(offset, n)`, `write(offset, data)`, `read_T(offset)`, `write_T(offset, v)` for `T` in `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64`, the same with `_be` for the multi-byte types, `ptr()` (SPEC §15.5) |
 | `file` | the table above |
-| `socket` | `send(data)`, `recv(n)`, `shutdown()`, `set_timeout(t)`, `close()` (SPEC §5.11.12) |
-| `listener` | `accept()`, `set_timeout(t)`, `close()` (SPEC §5.11.12) |
+| `socket` | `send(data)`, `recv(n)`, `shutdown()`, `set_timeout(t)`, `close()` (SPEC §5.11.12); `on_data(fn)`, `on_error(fn)`, `write(data)`, `end()` (SPEC §5.11.13) |
+| `listener` | `accept()`, `set_timeout(t)`, `close()` (SPEC §5.11.12); `on_accept(fn)` (SPEC §5.11.13) |
+| `timer` | `cancel()` (SPEC §5.11.13) |
 
 `keys()`, `values()` and `items()` return fresh **lists** (snapshots, not
 views).

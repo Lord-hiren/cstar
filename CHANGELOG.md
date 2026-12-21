@@ -29,6 +29,15 @@ the Unreleased section use the names of their time. For the narrative see
   by the OS, blocking calls with optional timeouts, and every failure an
   `OSError` with the same text on Linux and Windows (`cannot connect to
   127.0.0.1:9: connection refused`). Both names are shadowable.
+- **Event loop** (SPEC §5.11.13): one program serves many sockets without
+  blocking, with callbacks in the style of Node.js. `l.on_accept(fn)`,
+  `s.on_data(fn)` and `s.on_error(fn)` watch listeners and sockets;
+  `s.write(data)` never waits (what the OS does not take at once is queued,
+  `s.pending` counts it) and `s.end()` closes once the queue is sent.
+  `after(seconds, fn)` and `every(seconds, fn)` return a `timer` with
+  `cancel()`; `run_loop()` calls the callbacks until nothing is left to wait
+  for, or until `stop_loop()`. Linux waits with `epoll`, Windows with
+  `WSAPoll`. All four names are shadowable.
 
 ### Fixed
 
