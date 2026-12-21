@@ -1,0 +1,80 @@
+// app.static(prefix, folder): Content-Type by extension, index.html, 301 with Location (query kept), HEAD, 404 for "..", "%2e%2e", dot files, "\", ":", empty segments and missing files, 405 Allow: GET, HEAD, routes before mounts, the longest prefix, If-Modified-Since → 304 / 200 (SPEC §5.11.14 Static files)
+import lib.httpc as h
+
+// Last-Modified depends on the checkout's file times: shown as <date>.
+mask(t):
+    out = []
+    for line in t.split("\n"):
+        if line.starts_with("Last-Modified: "):
+            line = "Last-Modified: <date>"
+        out.append(line)
+    return "\n".join(out)
+
+app = http_app()
+api(req):
+    return {"route": req.path}
+app.route("GET", "/files/api", api)
+app.route("POST", "/files/form", api)
+app.static("/files", "tests/cases/lib/www")
+app.static("/files/sub/deeper", "tests/cases/lib/www2")
+app.static("/", "tests/cases/lib/www2")
+app.listen("127.0.0.1", 0)
+p = app.port
+
+show(method, path):
+    print("== " + method + " " + path)
+    print(mask(h.fetch(p, method, path, "", "")))
+
+// files, their types, index.html and the redirects
+show("GET", "/files/")
+show("GET", "/files")
+show("GET", "/files/style.css")
+show("GET", "/files/app.js")
+show("GET", "/files/data.JSON")
+show("HEAD", "/files/logo.png")
+show("HEAD", "/files/data.bin")
+show("GET", "/files/sub")
+show("GET", "/files/sub?x=1&y=2")
+show("GET", "/files/sub/")
+show("GET", "/files/sub/notes.txt")
+show("GET", "/files/%73tyle.css")
+show("HEAD", "/files/sub/")
+// refused or missing
+show("GET", "/files/noindex/")
+show("GET", "/files/missing.txt")
+show("GET", "/files/../index.html")
+show("GET", "/files/%2e%2e/www2/hello.txt")
+show("GET", "/files/sub/%2E%2E/style.css")
+show("GET", "/files/./style.css")
+show("GET", "/files/.secret")
+show("GET", "/files/sub%5cnotes.txt")
+show("GET", "/files/c:style.css")
+show("GET", "/files//style.css")
+show("GET", "/files/style.css/")
+show("GET", "/files/sub/notes.txt%00.html")
+// methods, routes first, the longest prefix, the "/" mount
+show("POST", "/files/style.css")
+show("DELETE", "/files/nothing")
+show("GET", "/files/api")
+show("GET", "/files/form")
+show("GET", "/files/sub/deeper/hello.txt")
+show("GET", "/files/sub/deeper/notes.txt")
+show("GET", "/")
+show("GET", "/hello.txt")
+show("GET", "/style.css")
+
+// If-Modified-Since: far in the future → 304; the epoch → 200; other forms ignored
+ims(value):
+    print("== If-Modified-Since: " + value)
+    print(mask(h.fetch(p, "GET", "/files/style.css", "If-Modified-Since: " + value + "\r\n", "")))
+ims("Fri, 31 Dec 9999 23:59:59 GMT")
+ims("Thu, 01 Jan 1970 00:00:00 GMT")
+ims("Friday, 31-Dec-99 23:59:59 GMT")
+ims("Fri, 31 Dec 9999 23:59:60 GMT")
+print("== HEAD with If-Modified-Since")
+print(mask(h.fetch(p, "HEAD", "/files/sub/", "If-Modified-Since: Fri, 31 Dec 9999 23:59:59 GMT\r\n", "")))
+
+// keep-alive: a file, a 304 and a 404 on one connection
+print("== keep-alive")
+print(mask(h.exchange(p, "GET /files/sub/notes.txt HTTP/1.1\r\n\r\nGET /files/sub/notes.txt HTTP/1.1\r\nIf-Modified-Since: Fri, 31 Dec 9999 23:59:59 GMT\r\n\r\nGET /files/x HTTP/1.0\r\n\r\n")))
+app.close()

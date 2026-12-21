@@ -735,15 +735,19 @@ fi
 # http.client (SPEC §5.11.14): tests/httpserver/server.cst serves an
 # http_app and writes its port to a file; tests/httpserver/client.py makes
 # 1 000 requests on 20 keep-alive connections and runs a fixed script of
-# edge cases over http.client and raw sockets, comparing every status,
-# header and body, and prints "http ok" only when all match. The server
+# edge cases over http.client and raw sockets, then the static files of
+# $work/hs.www (mounted at /static; the client writes them with a fixed
+# time and checks Last-Modified, 304, links and an unreadable file),
+# comparing every status, header and body, and prints "http ok" only when
+# all match. The server
 # stops after GET /stop (one handler raises on purpose: its line is the only
 # stderr), gives up after 20 seconds and is killed in every branch.
 n=$((n + 1))
 detail=""
 if command -v python3 >/dev/null 2>&1; then
-  rm -f "$work/hs.port"
-  "$cstar" run tests/httpserver/server.cst "$work/hs.port" >"$work/hs.s.out" 2>"$work/hs.s.err" &
+  rm -rf "$work/hs.port" "$work/hs.www"
+  mkdir "$work/hs.www"
+  "$cstar" run tests/httpserver/server.cst "$work/hs.port" "$work/hs.www" >"$work/hs.s.out" 2>"$work/hs.s.err" &
   hs_pid=$!
   hs_port=""
   for _ in $(seq 1 400); do
@@ -753,13 +757,13 @@ if command -v python3 >/dev/null 2>&1; then
     sleep 0.05
   done
   if [ -n "$hs_port" ]; then
-    py_out="$(python3 tests/httpserver/client.py "$hs_port" 2>&1)"
+    py_out="$(python3 tests/httpserver/client.py "$hs_port" "$work/hs.www" 2>&1)"
     [ "$py_out" = "http ok" ] ||
       detail+="  python client printed: $(printf '%s\n' "$py_out" | head -n 8)"$'\n'
     wait "$hs_pid"
     hs_rc=$?
     [ "$hs_rc" -eq 0 ] || detail+="  cstar server: exit code $hs_rc"$'\n'
-    [ "$(cat "$work/hs.s.out")" = "cstar http server 1007" ] ||
+    [ "$(cat "$work/hs.s.out")" = "cstar http server 1008" ] ||
       detail+="  cstar server printed: $(head -n 3 "$work/hs.s.out")"$'\n'
     [ "$(cat "$work/hs.s.err")" = "tests/httpserver/server.cst:26: runtime error: boom from the client" ] ||
       detail+="  cstar server stderr: $(head -n 3 "$work/hs.s.err")"$'\n'

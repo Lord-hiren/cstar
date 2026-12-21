@@ -1,0 +1,78 @@
+// app.static() errors in their order (closed app, types, values, the OS): TypeError for a non-text prefix or folder, ValueError for a bad prefix or a prefix mounted twice, OSError for a missing folder, a file, a NUL, an empty path and a closed app, arity; a mount added after listen() serves (SPEC §5.11.14 Static files)
+import lib.httpc as h
+
+app = http_app()
+attempt(what, f):
+    try:
+        print(what, "->", f())
+    except TypeError as e:
+        print(what, "->", e)
+    except ValueError as e:
+        print(what, "->", e)
+    except OSError as e:
+        print(what, "->", e)
+
+www = "tests/cases/lib/www"
+p_type():
+    return app.static(None, www)
+f_type():
+    return app.static("/s", 3)
+both_type():
+    return app.static(1, 2)
+p_slash():
+    return app.static("s", www)
+p_empty():
+    return app.static("", www)
+p_double():
+    return app.static("/a//b", www)
+p_trailing():
+    return app.static("/a/", www)
+p_bad_and_missing():
+    return app.static("x", "no/such/folder")
+missing():
+    return app.static("/m", "tests/cases/lib/no-such-folder")
+a_file():
+    return app.static("/f", "tests/cases/lib/www/style.css")
+nul():
+    return app.static("/n", "tests/cases/lib/www\0x")
+empty_path():
+    return app.static("/e", "")
+first():
+    return app.static("/s", www)
+twice():
+    return app.static("/s", "tests/cases/lib/www2")
+root():
+    return app.static("/", "tests/cases/lib/www2")
+root_twice():
+    return app.static("/", www)
+arity1():
+    return app.static("/s")
+arity3():
+    return app.static("/s", www, 1)
+attempt("static(None, www)", p_type)
+attempt("static('/s', 3)", f_type)
+attempt("static(1, 2)", both_type)
+attempt("static('s', www)", p_slash)
+attempt("static('', www)", p_empty)
+attempt("static('/a//b', www)", p_double)
+attempt("static('/a/', www)", p_trailing)
+attempt("static('x', missing)", p_bad_and_missing)
+attempt("static('/m', missing)", missing)
+attempt("static('/f', a file)", a_file)
+attempt("static('/n', NUL)", nul)
+attempt("static('/e', '')", empty_path)
+attempt("static('/s', www)", first)
+attempt("static('/s', www2)", twice)
+attempt("static('/', www2)", root)
+attempt("static('/', www)", root_twice)
+attempt("static('/s')", arity1)
+attempt("static('/s', www, 1)", arity3)
+
+// a mount added after listen() serves at once
+app.listen("127.0.0.1", 0)
+added():
+    return app.static("/late", "tests/cases/lib/www/sub")
+attempt("static('/late', sub) after listen", added)
+print(h.get(app.port, "/late/notes.txt").split("\n")[0])
+app.close()
+attempt("static() on a closed app", first)

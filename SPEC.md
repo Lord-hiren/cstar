@@ -2207,7 +2207,8 @@ name to match.
   an empty segment: '<p>'` (also a `/` at the end of a prefix other than
   `/`), `static() <prefix> is already mounted`; OSError `static() on a
   closed app`, `static() folder '<f>' does not exist` (also when the OS
-  refuses to look it up), `static() folder '<f>' is not a folder`; arity
+  refuses to look it up; a NUL in `folder` ends `<f>`), `static() folder
+  '<f>' is not a folder`; arity
   `'app.static() takes 2 argument(s), got <n>'`.
 
 **Deviations from Flask and Node.js.** Routes are added with `route()`

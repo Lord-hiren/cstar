@@ -1,4 +1,4 @@
-// cstar side of the http_python check: an http_app on a free 127.0.0.1 port (written to the file args()[0]) that Python's http.client and raw sockets talk to (tests/httpserver/client.py); stops after GET /stop, gives up after 20 s (SPEC §5.11.14)
+// cstar side of the http_python check: an http_app on a free 127.0.0.1 port (written to the file args()[0]) with the folder args()[1] mounted at /static, that Python's http.client and raw sockets talk to (tests/httpserver/client.py); stops after GET /stop, gives up after 20 s (SPEC §5.11.14)
 app = http_app()
 served = [0]
 
@@ -38,6 +38,7 @@ app.route("DELETE", "/nothing", nothing)
 app.route("GET", "/moved", moved)
 app.route("GET", "/boom", boom)
 app.route("GET", "/stop", stop)
+app.static("/static", args()[1])
 
 give_up():
     print("cstar http server gave up after 20 s:", served[0])

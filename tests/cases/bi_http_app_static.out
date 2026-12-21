@@ -1,0 +1,323 @@
+== GET /files/
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 30
+Last-Modified: <date>
+Connection: close
+
+<!doctype html>
+<h1>home</h1>
+
+== GET /files
+HTTP/1.1 301 Moved Permanently
+Content-Type: text/plain; charset=utf-8
+Content-Length: 17
+Location: /files/
+Connection: close
+
+Moved Permanently
+== GET /files/style.css
+HTTP/1.1 200 OK
+Content-Type: text/css; charset=utf-8
+Content-Length: 21
+Last-Modified: <date>
+Connection: close
+
+body { color: red; }
+
+== GET /files/app.js
+HTTP/1.1 200 OK
+Content-Type: text/javascript; charset=utf-8
+Content-Length: 19
+Last-Modified: <date>
+Connection: close
+
+console.log("hi");
+
+== GET /files/data.JSON
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 9
+Last-Modified: <date>
+Connection: close
+
+{"a": 1}
+
+== HEAD /files/logo.png
+HTTP/1.1 200 OK
+Content-Type: image/png
+Content-Length: 16
+Last-Modified: <date>
+Connection: close
+
+
+== HEAD /files/data.bin
+HTTP/1.1 200 OK
+Content-Type: application/octet-stream
+Content-Length: 10
+Last-Modified: <date>
+Connection: close
+
+
+== GET /files/sub
+HTTP/1.1 301 Moved Permanently
+Content-Type: text/plain; charset=utf-8
+Content-Length: 17
+Location: /files/sub/
+Connection: close
+
+Moved Permanently
+== GET /files/sub?x=1&y=2
+HTTP/1.1 301 Moved Permanently
+Content-Type: text/plain; charset=utf-8
+Content-Length: 17
+Location: /files/sub/?x=1&y=2
+Connection: close
+
+Moved Permanently
+== GET /files/sub/
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 11
+Last-Modified: <date>
+Connection: close
+
+<p>sub</p>
+
+== GET /files/sub/notes.txt
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Content-Length: 6
+Last-Modified: <date>
+Connection: close
+
+notes
+
+== GET /files/%73tyle.css
+HTTP/1.1 200 OK
+Content-Type: text/css; charset=utf-8
+Content-Length: 21
+Last-Modified: <date>
+Connection: close
+
+body { color: red; }
+
+== HEAD /files/sub/
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 11
+Last-Modified: <date>
+Connection: close
+
+
+== GET /files/noindex/
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/missing.txt
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/../index.html
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/%2e%2e/www2/hello.txt
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/sub/%2E%2E/style.css
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/./style.css
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/.secret
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/sub%5cnotes.txt
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/c:style.css
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files//style.css
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/style.css/
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /files/sub/notes.txt%00.html
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== POST /files/style.css
+HTTP/1.1 405 Method Not Allowed
+Content-Type: text/plain; charset=utf-8
+Content-Length: 18
+Allow: GET, HEAD
+Connection: close
+
+Method Not Allowed
+== DELETE /files/nothing
+HTTP/1.1 405 Method Not Allowed
+Content-Type: text/plain; charset=utf-8
+Content-Length: 18
+Allow: GET, HEAD
+Connection: close
+
+Method Not Allowed
+== GET /files/api
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 23
+Connection: close
+
+{"route": "/files/api"}
+== GET /files/form
+HTTP/1.1 405 Method Not Allowed
+Content-Type: text/plain; charset=utf-8
+Content-Length: 18
+Allow: POST
+Connection: close
+
+Method Not Allowed
+== GET /files/sub/deeper/hello.txt
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Content-Length: 10
+Last-Modified: <date>
+Connection: close
+
+from www2
+
+== GET /files/sub/deeper/notes.txt
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== GET /
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Length: 11
+Last-Modified: <date>
+Connection: close
+
+www2 index
+
+== GET /hello.txt
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Content-Length: 10
+Last-Modified: <date>
+Connection: close
+
+from www2
+
+== GET /style.css
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found
+== If-Modified-Since: Fri, 31 Dec 9999 23:59:59 GMT
+HTTP/1.1 304 Not Modified
+Last-Modified: <date>
+Connection: close
+
+
+== If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT
+HTTP/1.1 200 OK
+Content-Type: text/css; charset=utf-8
+Content-Length: 21
+Last-Modified: <date>
+Connection: close
+
+body { color: red; }
+
+== If-Modified-Since: Friday, 31-Dec-99 23:59:59 GMT
+HTTP/1.1 200 OK
+Content-Type: text/css; charset=utf-8
+Content-Length: 21
+Last-Modified: <date>
+Connection: close
+
+body { color: red; }
+
+== If-Modified-Since: Fri, 31 Dec 9999 23:59:60 GMT
+HTTP/1.1 200 OK
+Content-Type: text/css; charset=utf-8
+Content-Length: 21
+Last-Modified: <date>
+Connection: close
+
+body { color: red; }
+
+== HEAD with If-Modified-Since
+HTTP/1.1 304 Not Modified
+Last-Modified: <date>
+Connection: close
+
+
+== keep-alive
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Content-Length: 6
+Last-Modified: <date>
+
+notes
+HTTP/1.1 304 Not Modified
+Last-Modified: <date>
+
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Connection: close
+
+Not Found

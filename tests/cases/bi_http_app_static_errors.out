@@ -1,0 +1,21 @@
+static(None, www) -> TypeError: static() argument 'prefix' must be text, got None
+static('/s', 3) -> TypeError: static() argument 'folder' must be text, got int
+static(1, 2) -> TypeError: static() argument 'prefix' must be text, got int
+static('s', www) -> ValueError: static() prefix must start with '/', got 's'
+static('', www) -> ValueError: static() prefix must start with '/', got ''
+static('/a//b', www) -> ValueError: static() prefix has an empty segment: '/a//b'
+static('/a/', www) -> ValueError: static() prefix has an empty segment: '/a/'
+static('x', missing) -> ValueError: static() prefix must start with '/', got 'x'
+static('/m', missing) -> OSError: static() folder 'tests/cases/lib/no-such-folder' does not exist
+static('/f', a file) -> OSError: static() folder 'tests/cases/lib/www/style.css' is not a folder
+static('/n', NUL) -> OSError: static() folder 'tests/cases/lib/www' does not exist
+static('/e', '') -> OSError: static() folder '' does not exist
+static('/s', www) -> None
+static('/s', www2) -> ValueError: static() /s is already mounted
+static('/', www2) -> None
+static('/', www) -> ValueError: static() / is already mounted
+static('/s') -> TypeError: 'app.static() takes 2 argument(s), got 1
+static('/s', www, 1) -> TypeError: 'app.static() takes 2 argument(s), got 3
+static('/late', sub) after listen -> None
+HTTP/1.1 200 OK
+static() on a closed app -> OSError: static() on a closed app

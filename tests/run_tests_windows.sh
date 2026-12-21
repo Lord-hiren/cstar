@@ -21,7 +21,8 @@
 # characters, the HTTP builtins (WinHTTP) against the local echo server of
 # run_tests.sh's http_local check, TCP (Winsock) against Python's socket
 # module (tcp_winsock, run_tests.sh's tcp_python), the event loop (WSAPoll)
-# against 50 Python clients (loop_winsock, loop_python), the time of a refused ::1
+# against 50 Python clients (loop_winsock, loop_python), the HTTP server and its
+# static files against Python's http.client (http_winsock, http_python), the time of a refused ::1
 # connect and of the `localhost` fallback to 127.0.0.1 (tcp_localhost_win,
 # printed in the end-to-end summary line), args()/env() with non-ASCII arguments and
 # variables (the argenv check), the missing-compiler message, and extern on
@@ -468,6 +469,48 @@ else
   wait "$tcp_pid" 2>/dev/null
   tcp_pid=""
   e2e loop_winsock "$d"
+fi
+
+# The HTTP server (SPEC §5.11.14): run_tests.sh's http_python check through
+# cstar.exe — tests/httpserver/server.cst serves 1 000 keep-alive requests,
+# the edge script and the static files of a folder the client fills
+# (tests/httpserver/client.py, told "windows" so it skips the POSIX-only
+# links and permissions). The same server output and stderr line as Linux;
+# the server gives up after 20 seconds and is killed in every branch.
+d=""
+if [ -z "$py" ]; then
+  e2e_skipped http_winsock "no Python on this machine"
+else
+  rm -rf "$w/hs.port" "$w/hs.www"
+  mkdir "$w/hs.www"
+  win_cstar "$run_root/cache" "$run_root/tmp" run tests/httpserver/server.cst \
+    "$(winpath "$w/hs.port")" "$(winpath "$w/hs.www")" >"$w/hs.s.out" 2>"$w/hs.s.err" &
+  tcp_pid=$!
+  hs_port=""
+  for _ in $(seq 1 600); do  # the first run of server.cst compiles it
+    hs_port="$(head -n 1 "$w/hs.port" 2>/dev/null | tr -d '\r')"
+    [ -n "$hs_port" ] && break
+    kill -0 "$tcp_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$hs_port" ]; then
+    py_out="$("$py" tests/httpserver/client.py "$hs_port" "$w/hs.www" windows 2>&1 | tr -d '\r')"
+    [ "$py_out" = "http ok" ] ||
+      d+="  python client printed: $(printf '%s\n' "$py_out" | head -n 8)"$'\n'
+    wait "$tcp_pid"
+    rc=$?
+    [ "$rc" -eq 0 ] || d+="  cstar server: exit $rc"$'\n'
+    [ "$(tr -d '\r' <"$w/hs.s.out")" = "cstar http server 1008" ] ||
+      d+="  cstar server printed: $(head -n 3 "$w/hs.s.out")"$'\n'
+    [ "$(tr -d '\r' <"$w/hs.s.err")" = "tests/httpserver/server.cst:26: runtime error: boom from the client" ] ||
+      d+="  cstar server stderr: $(head -n 3 "$w/hs.s.err")"$'\n'
+  else
+    d+="  the cstar server did not start: $(head -n 3 "$w/hs.s.err")"$'\n'
+  fi
+  kill "$tcp_pid" 2>/dev/null
+  wait "$tcp_pid" 2>/dev/null
+  tcp_pid=""
+  e2e http_winsock "$d"
 fi
 
 # tcp_connect on loopback, timed (SPEC §5.11.12): ::1 is refused by a

@@ -19,3 +19,7 @@ tests/cases/lib/utf16_helper.cst -text
 *.o binary
 build/embed binary
 bench/tools/pentest-m1 binary
+
+# Static-file fixtures (SPEC §5.11.14): served byte for byte, never converted.
+tests/cases/lib/www/** -text
+tests/cases/lib/www2/** -text
