@@ -1,4 +1,4 @@
-// The loop keeps watched sockets, their callbacks and active timers alive with no other reference, through collections; closed sockets, finished timers and their callbacks are collected: 2 000 echo rounds and 20 000 timers leave the open-handle count and memory bounded (SPEC §5.11.13)
+// The loop keeps watched sockets, their callbacks and active timers alive with no other reference, through collections; closed sockets, finished timers and their callbacks are collected: 2 000 echo rounds, 20 000 timers that fire and 1 000 000 created and cancelled leave the open-handle count and memory bounded (SPEC §5.11.13)
 cinclude "lib/proctest.h"
 cinclude "lib/memtest.h"
 cfunc handles() -> int:
@@ -60,5 +60,13 @@ for i in range(20000):
 run_loop()
 collect()
 print(fired[0])
+
+// 1 000 000 timers made and cancelled at once: none stays in the loop
+for i in range(1000000):
+    t = every(60, fire)
+    t.cancel()
+run_loop()
+collect()
+print(fired[0], t.active)
 grown = rss() - mem
 print("memory flat" if mem < 0 or grown < 8192 else "memory grew by " + str(grown) + " pages")
