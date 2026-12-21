@@ -892,7 +892,8 @@ sockets get `on_data(fn)`, `on_error(fn)`, `write(data)` (never waits),
 ### HTTP server (1, since 0.6)
 
 `app = http_app()`; `app.route("GET", "/users/<id>", fn)` (also
-`<path:rest>`); `app.listen(host, port)`; `run_loop()` serves; `app.close()`.
+`<path:rest>`); `app.static("/assets", "public")` serves a folder (index.html,
+`Last-Modified`/304); `app.listen(host, port)`; `run_loop()` serves; `app.close()`.
 `fn(req)` reads `req.method`, `path`, `params`, `query`, `headers`, `body`,
 `text()`, `json()`, and returns text (HTML), bytes, a map or list (JSON),
 `None` (204) or `(body, status[, headers])`. 404, 405, HEAD, keep-alive and

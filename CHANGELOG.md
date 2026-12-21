@@ -49,6 +49,10 @@ the Unreleased section use the names of their time. For the narrative see
   rest. Unknown paths get 404, a wrong method 405 with `Allow`, a handler
   error 500 (printed on stderr; the server keeps running). Keep-alive,
   pipelining and HEAD work without any code. The name is shadowable.
+  `app.static("/assets", "public")` serves a folder's files: `Content-Type`
+  by extension, `index.html` for a folder, `Last-Modified` with 304 for
+  `If-Modified-Since`, and nothing outside the folder (`..`, dot files and
+  links out of it are 404).
 
 ### Fixed
 

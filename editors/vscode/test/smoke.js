@@ -1194,7 +1194,7 @@ const EXPECTED_METHODS = [
   // event loop (0.6, SPEC §5.11.13)
   'on_data', 'on_error', 'on_accept', 'end', 'cancel',
   // HTTP server (0.6, SPEC §5.11.14)
-  'route', 'listen', 'json', 'text',
+  'route', 'listen', 'static', 'json', 'text',
   ...['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'f32', 'f64'].flatMap((t) =>
     (t.endsWith('8') ? [''] : ['', '_be']).flatMap((be) => ['read_' + t + be, 'write_' + t + be])),
 ];
@@ -2802,7 +2802,7 @@ section('0.6: http_app (HTTP server, SPEC §5.11.14)');
   const t = hoverText(hover('app = http_app()\n', 8));
   check('hover http_app(): builtin contract', /route/.test(t) && /§5\.11\.14/.test(t));
   const m = completions('s.', 2);
-  for (const [meth, type] of [['route', 'app'], ['listen', 'app'], ['close', 'app'],
+  for (const [meth, type] of [['route', 'app'], ['listen', 'app'], ['static', 'app'], ['close', 'app'],
                               ['json', 'request'], ['text', 'request']]) {
     const mi = m.find((i) => labelOf(i) === meth);
     check('method ' + meth + ': documented for ' + type, !!mi && new RegExp(type).test(mi.detail));
@@ -2810,6 +2810,9 @@ section('0.6: http_app (HTTP server, SPEC §5.11.14)');
   const rt = m.find((i) => labelOf(i) === 'route');
   check('method route: parameters and the duplicate error documented', !!rt
     && /<path:name>/.test(docText(rt)) && /already defined/.test(docText(rt)));
+  const st = m.find((i) => labelOf(i) === 'static');
+  check('method static: index.html, 304 and the duplicate error documented', !!st
+    && /index\.html/.test(docText(st)) && /304/.test(docText(st)) && /already mounted/.test(docText(st)));
 }
 
 // ===========================================================================

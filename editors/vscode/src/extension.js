@@ -354,7 +354,7 @@ const BUILTIN_DOCS = {
   },
   'http_app': {
     sig: 'http_app()',
-    doc: '`http_app()` (0.6) — an **HTTP/1.1 server** on the event loop. `app.route(method, pattern, fn)` adds a route (`/users/<id>`, `/files/<path:rest>`; first match wins); `app.listen(host, port)` starts it (as `tcp_listen`); `run_loop()` serves; `app.close()` stops. The handler gets a `request` (`method`, `path`, `params`, `query`, `headers`, `body`, `text()`, `json()`) and returns text (HTML), bytes, a map or list (JSON), None (204), or `(body, status[, headers])`. Unknown path → 404, wrong method → 405, a handler error → 500 (printed on stderr; the server keeps running). Keep-alive, pipelining, automatic HEAD. No arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.14).',
+    doc: '`http_app()` (0.6) — an **HTTP/1.1 server** on the event loop. `app.route(method, pattern, fn)` adds a route (`/users/<id>`, `/files/<path:rest>`; first match wins); `app.static(prefix, folder)` serves a folder\'s files; `app.listen(host, port)` starts it (as `tcp_listen`); `run_loop()` serves; `app.close()` stops. The handler gets a `request` (`method`, `path`, `params`, `query`, `headers`, `body`, `text()`, `json()`) and returns text (HTML), bytes, a map or list (JSON), None (204), or `(body, status[, headers])`. Unknown path → 404, wrong method → 405, a handler error → 500 (printed on stderr; the server keeps running). Keep-alive, pipelining, automatic HEAD. No arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.14).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -757,6 +757,10 @@ const METHOD_DOCS = {
   'route': {
     types: 'app',
     doc: '`app.route(method, pattern, fn)` — add an HTTP route: `fn(req)` answers `method` (letters, upper-cased) requests whose path matches `pattern`. `<name>` matches one segment (`req.params[name]`), `<path:name>` the rest of the path. Routes are tried in the order added; a GET route also answers HEAD. `ValueError: route() GET /x is already defined` (SPEC §5.11.14).',
+  },
+  'static': {
+    types: 'app',
+    doc: '`app.static(prefix, folder)` — serve the files of `folder` under the URL path `prefix` (GET and HEAD): `Content-Type` by extension, `index.html` for a folder, `Last-Modified` and `If-Modified-Since` → 304. Paths with `..` or `.`-led names, and files outside the folder, are 404; routes are tried first; the longest prefix wins. `ValueError: static() /assets is already mounted` (SPEC §5.11.14).',
   },
   'listen': {
     types: 'app',

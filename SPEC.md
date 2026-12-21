@@ -1970,6 +1970,7 @@ at compile time) and no named arguments, and is **shadowable** (§3.5).
 |---|---|
 | `app.route(method, pattern, fn)` | `None`. Adds a route: requests whose method is `method` and whose path matches `pattern` call `fn(req)`. Routes may be added before or after `listen` |
 | `app.listen(host, port[, backlog])` | `None`. Starts listening exactly as `tcp_listen` (§5.11.12: the same argument rules, defaults and errors, `port` `0` picks a free port); from then on the app is watched by the loop (§5.11.13) until `close()` |
+| `app.static(prefix, folder)` | `None`. Serves the files of `folder` under the URL path `prefix` (below: **Static files**). Mounts may be added before or after `listen` |
 | `app.close()` | `None`. Stops listening. Idle connections close at once; a connection whose request is being answered closes after its response. A second call does nothing |
 
 Attributes (read-only): `host` and `port` (as the listener's; `None` before
@@ -2062,6 +2063,113 @@ inside `run_loop()`, one at a time, and may use timers, sockets,
 leaves `run_loop()`: it becomes the 500 above. The response is sent when
 the handler returns; a handler cannot answer later or stream.
 
+**Static files.** `app.static(prefix, folder)` mounts a folder: a request
+whose path is under `prefix` gets the file at the rest of the path inside
+`folder`:
+
+```python
+f = open("hello.txt", "w")
+f.write("hi there\n")
+f.close()
+
+app = http_app()
+app.static("/files", ".")
+app.listen("127.0.0.1", 0)
+
+c = tcp_connect("127.0.0.1", app.port)
+got = [b""]
+reply(data):
+    if data == b"":
+        c.close()
+        app.close()
+    else:
+        got[0] += data
+c.on_data(reply)
+c.write("GET /files/hello.txt HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n")
+run_loop()
+for line in decode(got[0]).split("\r\n"):
+    if line.starts_with("Last-Modified: "):
+        line = "Last-Modified: <date>"
+    print(line)
+```
+
+```text
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+Last-Modified: <date>
+Connection: close
+
+hi there
+
+```
+
+- `prefix` is text: `/`, or `/` followed by segments separated by single
+  `/`, with no `/` at the end (`/assets`, `/a/b`). `folder` is text, a path
+  as `open()` takes it (§5.11.3); `static()` resolves it at once to its real
+  absolute path (symbolic links and `..` resolved, relative paths from the
+  current folder), and the mount keeps that path.
+- **Which requests.** Routes come first: when any route's pattern matches
+  the path, the route rules above answer (a 405 included), never a mount.
+  Otherwise the mount with the longest `prefix` that is `/`, equals the
+  path, or is followed in the path by `/` answers alone; no matching mount
+  is the usual 404. A mount answers `GET` and `HEAD`; any other method
+  gets 405 with `Allow: GET, HEAD`.
+- **The file.** The rest of the path after `prefix` (percent-decoded, as
+  `req.path`) is split at `/`. A request is answered 404 when a segment is
+  `.` or `..` or starts with `.`, contains `\`, `:` or a NUL, or is empty
+  anywhere but at the end; when the file does not exist; when it is
+  neither a regular file nor a folder; or when its real path (symbolic
+  links resolved) is not inside the mount's folder. A file the OS refuses
+  to open (no permission) is answered 403. A folder asked with a
+  trailing `/` (or the mount itself asked as `prefix/`) is answered with
+  its `index.html` (404 without one); a folder asked without the `/` is
+  answered 301 with `Location:` the request's path as sent plus `/`, and
+  its query if it had one.
+- **The response** to a file: 200, `Content-Type` from the table below,
+  `Content-Length`, `Last-Modified` (the file's modification time, whole
+  seconds, as `Sun, 06 Nov 1994 08:49:37 GMT`), then `Connection` as for
+  every response. `HEAD` gets the same headers without the body. A
+  request with `If-Modified-Since` in exactly that form, with the file not
+  modified after it, gets 304 with only `Last-Modified` (and
+  `Connection`); a value in any other form is ignored. The file is read
+  whole when the request is answered; a file over 1 GiB gets a 500 with
+  `static file '<path>' is too large` on stderr as for a handler (at the
+  `static()` call's line, `<path>` as requested). The 301, 403, 404 and
+  405 replies are automatic replies (below), the 301 with `Location`
+  after `Content-Length`.
+- **Content types**, by the file's extension (after its last `.`, any
+  case); anything else is `application/octet-stream`:
+
+| Extension | `Content-Type` |
+|---|---|
+| `html`, `htm` | `text/html; charset=utf-8` |
+| `css` | `text/css; charset=utf-8` |
+| `js`, `mjs` | `text/javascript; charset=utf-8` |
+| `json` | `application/json` |
+| `txt` | `text/plain; charset=utf-8` |
+| `md` | `text/markdown; charset=utf-8` |
+| `csv` | `text/csv; charset=utf-8` |
+| `xml` | `application/xml` |
+| `svg` | `image/svg+xml` |
+| `png`, `gif`, `webp`, `avif`, `bmp` | `image/<extension>` |
+| `jpg`, `jpeg` | `image/jpeg` |
+| `ico` | `image/vnd.microsoft.icon` |
+| `woff`, `woff2`, `ttf`, `otf` | `font/<extension>` |
+| `pdf` | `application/pdf` |
+| `wasm` | `application/wasm` |
+| `mp3` | `audio/mpeg` |
+| `wav` | `audio/wav` |
+| `ogg` | `audio/ogg` |
+| `mp4` | `video/mp4` |
+| `webm` | `video/webm` |
+| `zip` | `application/zip` |
+| `gz` | `application/gzip` |
+| `tar` | `application/x-tar` |
+
+A file whose name is `.`-led is never served, so there is no extension-only
+name to match.
+
 **Errors** (checked in the order: closed app, types, values, the OS):
 - TypeError `route() argument 'method' must be text, got <t>`, `route()
   argument 'pattern' must be text, got <t>`, `route() argument 'fn' must be
@@ -2092,13 +2200,22 @@ the handler returns; a handler cannot answer later or stream.
   line break`, `handler for <METHOD> <pattern>: bad header name '<name>'`
   (empty, or a character other than letters, digits and
   ``!#$%&'*+-.^_`|~``); and `json_text`'s errors for a map or list it cannot write.
+- `static()`: TypeError `static() argument 'prefix' must be text, got
+  <t>`, `static() argument 'folder' must be text, got <t>`; ValueError
+  `static() prefix must start with '/', got '<p>'`, `static() prefix has
+  an empty segment: '<p>'` (also a `/` at the end of a prefix other than
+  `/`), `static() <prefix> is already mounted`; OSError `static() on a
+  closed app`, `static() folder '<f>' does not exist` (also when the OS
+  refuses to look it up), `static() folder '<f>' is not a folder`; arity
+  `'app.static() takes 2 argument(s), got <n>'`.
 
 **Deviations from Flask and Node.js.** Routes are added with `route()`
 calls, not decorators. A handler returns its response; there is no
 response object, no streaming, no chunked bodies (either way), no
 cookies, sessions, middleware, templates or TLS. A malformed request is
 answered and closed; the server never stops because of one. Static files
-come in a later plan.
+have no `Range` requests, `ETag`, compression or folder listings, and a
+file is read whole into memory to be sent.
 
 ### 5.12 Classes, instances and attributes (2C)
 

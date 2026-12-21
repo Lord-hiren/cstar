@@ -427,6 +427,7 @@ replies come back in order, one after another; only the last asked to close.
 |---|---|
 | `http_app()` | a new app, not listening yet |
 | `app.route(method, pattern, fn)` | `fn(req)` answers `method` requests whose path matches `pattern`: `/users/<id>` (one segment), `/files/<path:rest>` (the rest of the path). The first matching route wins |
+| `app.static(prefix, folder)` | serves the files of `folder` under the URL path `prefix` (GET and HEAD), below |
 | `app.listen(host, port[, backlog])` | starts listening, with `tcp_listen`'s rules; `app.host` and `app.port` tell where |
 | `app.close()` | stops listening; connections close once their reply is sent |
 | `req.method`, `req.path`, `req.params`, `req.query`, `req.headers`, `req.body` | the request: the path decoded and without the query, maps of text (header names lower-case), the body as bytes |
@@ -456,6 +457,23 @@ Things to know:
 - Handlers run inside `run_loop()` like any callback, one at a time, so
   timers and sockets work alongside. There are no decorators, no streaming,
   no cookies or sessions and no TLS. The name is shadowable.
+
+Static files: `app.static("/assets", "public")` serves `public/style.css`
+at `/assets/style.css`, and `app.static("/", "site")` a whole site:
+
+- `Content-Type` comes from the extension (`.html`, `.css`, `.js`, `.png`,
+  `.svg`, `.woff2`, … — the table is in SPEC §5.11.14; anything else is
+  `application/octet-stream`).
+- A folder asked with a trailing `/` gets its `index.html`; without the
+  `/` it gets a 301 to the slashed URL.
+- Every file is sent with `Last-Modified`, and a browser asking
+  `If-Modified-Since` gets 304 when the file has not changed.
+- Nothing outside the folder is reachable: `..`, names starting with `.`,
+  `\`, `:` and links leading out of the folder give 404; a file the OS
+  will not let the program read gives 403.
+- Routes are tried first, then the mount with the longest prefix; other
+  methods than GET and HEAD get 405. A file is read whole to be sent; there
+  are no `Range` requests or folder listings.
 
 The full rules are in SPEC §5.11.14.
 
