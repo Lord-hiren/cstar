@@ -17,11 +17,13 @@ phases = 5
 [phase]
 number = 17
 name = "Event loop"
-status = "not_started"
+status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "17-01"
+plan_path = "phases/17-event-loop/17-01-PLAN.md"
 
 [satellite]
 groom = true
