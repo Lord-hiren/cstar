@@ -18,18 +18,16 @@ phases = 5
 number = 18
 name = "HTTP server API"
 status = "in_progress"
-plans_completed = 0
+plans_completed = 1
 
 [loop]
-position = "PLAN"
-plan = "18-01"
-plan_path = "phases/18-http-server/18-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 39
+total_plans = 40
 total_phases = 39
 phases_completed = 17
-last_activity = "2026-12-21T09:05:00Z"
+last_activity = "2026-12-21T10:10:00Z"
