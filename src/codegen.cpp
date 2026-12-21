@@ -1850,7 +1850,7 @@ std::string Emitter::builtin_call_text(const Expr& e,
       fail("'" + n + "' expects 2 argument(s), got " + std::to_string(a.size()));
     return "cs_builtin_" + n + "(" + a[0] + ", " + a[1] + ", " + ln + ")";
   }
-  if (n == "run_loop" || n == "stop_loop") {
+  if (n == "run_loop" || n == "stop_loop" || n == "http_app") {
     if (!a.empty())
       fail("'" + n + "' expects 0 argument(s), got " + std::to_string(a.size()));
     return "cs_builtin_" + n + "(" + ln + ")";

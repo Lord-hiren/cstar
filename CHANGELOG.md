@@ -40,6 +40,15 @@ the Unreleased section use the names of their time. For the narrative see
   `WSAPoll`. All four names are shadowable. If the operating system's wait
   itself fails, `run_loop()` raises `OSError: run_loop() failed: <reason>`
   rather than spinning.
+- **HTTP server** (SPEC §5.11.14): `app = http_app()`, then
+  `app.route("GET", "/users/<id>", fn)` and `app.listen(host, port)`, and
+  `run_loop()` serves HTTP/1.1 on the event loop. A handler gets a `request`
+  (`method`, `path`, `params`, `query`, `headers`, `body`, `text()`,
+  `json()`) and returns its response: text is HTML, bytes are binary, a map
+  or list is JSON, `None` is 204, and `(body, status[, headers])` sets the
+  rest. Unknown paths get 404, a wrong method 405 with `Allow`, a handler
+  error 500 (printed on stderr; the server keeps running). Keep-alive,
+  pipelining and HEAD work without any code. The name is shadowable.
 
 ### Fixed
 

@@ -115,12 +115,14 @@ inline bool py_builtin_unavailable(const std::string& n) {
 // SPEC §15 adds `buffer`, `buffer_from` (§15.5) and `proc_open` (§15.6) (0.5);
 // SPEC §5.11.11 adds `json_text` and `json_parse` (0.6); SPEC §5.11.12
 // adds `tcp_connect` and `tcp_listen` (0.6); SPEC §5.11.13 adds the event
-// loop's `after`, `every`, `run_loop` and `stop_loop` (0.6).
+// loop's `after`, `every`, `run_loop` and `stop_loop` (0.6); SPEC §5.11.14
+// adds the HTTP server's `http_app` (0.6).
 inline bool is_shadowable_builtin_name(const std::string& n) {
   return n == "args" || n == "env" || n == "buffer" || n == "buffer_from" ||
          n == "proc_open" || n == "json_text" || n == "json_parse" ||
          n == "tcp_connect" || n == "tcp_listen" || n == "after" ||
-         n == "every" || n == "run_loop" || n == "stop_loop";
+         n == "every" || n == "run_loop" || n == "stop_loop" ||
+         n == "http_app"; // SPEC §5.11.14
 }
 
 // The linker (modules.cpp) renames an imported module's builtin call

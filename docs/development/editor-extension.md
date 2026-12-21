@@ -23,7 +23,7 @@ executes code except through the explicit **Run** command.
 | `syntaxes/cstar.tmLanguage.json` | the TextMate grammar (`source.cstar`; every scope ends in `.cstar`) | ~200 lines |
 | `snippets/cstar.json` | snippets | 30 prefixes |
 | `language-configuration.json` | comments, brackets, auto-closing pairs, indentation rules | — |
-| `test/smoke.js` | the smoke test | ~2,800 lines, 1744 checks |
+| `test/smoke.js` | the smoke test | ~2,800 lines, 1770 checks |
 
 ### The tables inside `src/extension.js`
 

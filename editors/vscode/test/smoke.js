@@ -1193,6 +1193,8 @@ const EXPECTED_METHODS = [
   'send', 'recv', 'shutdown', 'set_timeout', 'accept',
   // event loop (0.6, SPEC §5.11.13)
   'on_data', 'on_error', 'on_accept', 'end', 'cancel',
+  // HTTP server (0.6, SPEC §5.11.14)
+  'route', 'listen', 'json', 'text',
   ...['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'f32', 'f64'].flatMap((t) =>
     (t.endsWith('8') ? [''] : ['', '_be']).flatMap((be) => ['read_' + t + be, 'write_' + t + be])),
 ];
@@ -2777,6 +2779,37 @@ section('0.6: after, every, run_loop, stop_loop (event loop, SPEC §5.11.13)');
   const od = m.find((i) => labelOf(i) === 'on_data');
   check('method on_data: end of stream and the watched recv() error documented', !!od
     && /b""/.test(docText(od)) && /recv\(\) on a socket watched by the loop/.test(docText(od)));
+}
+
+section('0.6: http_app (HTTP server, SPEC §5.11.14)');
+{
+  const tok = tokenize('app = http_app()').find((k) => k.t === 'http_app');
+  check('grammar: http_app(...) scoped as builtin', !!tok && hasScope(tok, 'support.function.cstar'));
+  check('grammar: bare http_app not builtin', !ruleMatches('builtin', 'http_app'));
+  const it = findItem(completions('x = 1', 5), 'http_app');
+  check('completion: http_app offered as builtin Function', !!it
+    && it.kind === fakeVscode.CompletionItemKind.Function);
+  check('completion: http_app marked shadowable, not reserved', !!it
+    && /shadowable/.test(it.detail) && !/reserved/.test(it.detail));
+  check('completion: http_app doc cites SPEC §5.11.14 and the return rules', !!it
+    && /§5\.11\.14/.test(docText(it)) && /404/.test(docText(it)) && /204/.test(docText(it)));
+  check('extension source keeps http_app out of RESERVED',
+    !/RESERVED = new Set\(\[[^\]]*'http_app'/.test(extSrc));
+  const src = 'f(http_app):\n    return http_app\n';
+  check('completion: user binding http_app offered as a variable',
+    !!completions(src, src.length).find((i) =>
+      labelOf(i) === 'http_app' && i.kind === fakeVscode.CompletionItemKind.Variable));
+  const t = hoverText(hover('app = http_app()\n', 8));
+  check('hover http_app(): builtin contract', /route/.test(t) && /§5\.11\.14/.test(t));
+  const m = completions('s.', 2);
+  for (const [meth, type] of [['route', 'app'], ['listen', 'app'], ['close', 'app'],
+                              ['json', 'request'], ['text', 'request']]) {
+    const mi = m.find((i) => labelOf(i) === meth);
+    check('method ' + meth + ': documented for ' + type, !!mi && new RegExp(type).test(mi.detail));
+  }
+  const rt = m.find((i) => labelOf(i) === 'route');
+  check('method route: parameters and the duplicate error documented', !!rt
+    && /<path:name>/.test(docText(rt)) && /already defined/.test(docText(rt)));
 }
 
 // ===========================================================================

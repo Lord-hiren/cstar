@@ -89,6 +89,9 @@ language:
 - an event loop: callbacks on sockets and listeners, timers (`after`,
   `every`) and `run_loop`/`stop_loop` serve many connections at once on one
   thread (0.6, §5.11.13);
+- an HTTP server: `http_app()` with routes, path parameters and handlers
+  that return text, bytes, JSON or a status, over HTTP/1.1 with keep-alive
+  (0.6, §5.11.14);
 - cross-scope variable access — `variable.global <name>`,
   `variable.parent <name>` and `variable.<function> <name>` read and
   write bindings in other scopes (§4.1, §8);
@@ -245,7 +248,8 @@ forms():
   and `json_text` (0.6, §5.11.11) are shadowable too and bring it to
   **eighty-five**; `tcp_connect` and `tcp_listen` (0.6, §5.11.12) bring it to
   **eighty-seven**; `after`, `every`, `run_loop` and `stop_loop` (0.6,
-  §5.11.13) bring it to **ninety-one**. `args` is the conventional name of a `*args` parameter, so
+  §5.11.13) bring it to **ninety-one**; `http_app` (0.6, §5.11.14) brings it
+  to **ninety-two**. `args` is the conventional name of a `*args` parameter, so
   reserving it would break ordinary programs. Any user binding of the name
   that is visible at a call wins over the builtin: a parameter (including
   `*args`/`**kwargs`), a local or global variable, a loop variable, a
@@ -965,10 +969,11 @@ five vector builtins (§5.11.9), the two shadowable builtins `args` and
 the two shadowable JSON builtins `json_parse` and `json_text` (0.6,
 §5.11.11), the two shadowable TCP builtins `tcp_connect` and
 `tcp_listen` (0.6, §5.11.12) and the four shadowable event-loop builtins
-`after`, `every`, `run_loop` and `stop_loop` (0.6, §5.11.13). Seventy-eight
+`after`, `every`, `run_loop` and `stop_loop` (0.6, §5.11.13) and the
+shadowable `http_app` (0.6, §5.11.14). Seventy-eight
 of them are reserved names; `args`, `env`, `buffer`, `buffer_from`,
 `proc_open`, `json_parse`, `json_text`, `tcp_connect`, `tcp_listen`,
-`after`, `every`, `run_loop` and `stop_loop` give way
+`after`, `every`, `run_loop`, `stop_loop` and `http_app` give way
 to any user binding of the same name
 (§3.5). Every one is
 **call-target-only**:
@@ -1918,6 +1923,181 @@ or file watching.
 got <n>`, `'run_loop' expects 0 argument(s), got <n>`,
 `'stop_loop' expects 0 argument(s), got <n>`.
 
+#### 5.11.14 HTTP server: `http_app` (0.6.0)
+
+`http_app()` makes an **app**: an HTTP/1.1 server whose routes call your
+functions. It runs on the event loop (§5.11.13), so one program serves many
+connections and can use timers and sockets alongside:
+
+```python
+app = http_app()
+
+hello(req):
+    return {"hello": req.params["name"], "q": req.query.get("q")}
+
+app.route("GET", "/hello/<name>", hello)
+app.listen("127.0.0.1", 0)
+
+c = tcp_connect("127.0.0.1", app.port)
+got = [b""]
+reply(data):
+    if data == b"":
+        c.close()
+        app.close()
+    else:
+        got[0] += data
+c.on_data(reply)
+c.write("GET /hello/ada?q=x+y HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n")
+run_loop()
+print(decode(got[0]).replace("\r\n", "\n"))
+```
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 28
+Connection: close
+
+{"hello": "ada", "q": "x y"}
+```
+
+`http_app` takes no arguments (`'http_app' expects 0 argument(s), got <n>`
+at compile time) and no named arguments, and is **shadowable** (§3.5).
+
+**The `app` value.** Methods (positional arguments only):
+
+| Method | Does |
+|---|---|
+| `app.route(method, pattern, fn)` | `None`. Adds a route: requests whose method is `method` and whose path matches `pattern` call `fn(req)`. Routes may be added before or after `listen` |
+| `app.listen(host, port[, backlog])` | `None`. Starts listening exactly as `tcp_listen` (§5.11.12: the same argument rules, defaults and errors, `port` `0` picks a free port); from then on the app is watched by the loop (§5.11.13) until `close()` |
+| `app.close()` | `None`. Stops listening. Idle connections close at once; a connection whose request is being answered closes after its response. A second call does nothing |
+
+Attributes (read-only): `host` and `port` (as the listener's; `None` before
+`listen`), `closed` (`True` after `close()`). An app compares by identity,
+is unhashable (`unhashable type: 'app'`), is always truthy, has `type()`
+`app` and displays as `<app>`, or `<app <host>:<port>>` while listening
+(`<app [::1]:8080>` for IPv6).
+
+**Routes.** `method` is text made of ASCII letters; it is upper-cased
+(`"get"` is `GET`). `pattern` is text starting with `/`, split at each `/`
+into segments:
+- a literal segment matches the same text exactly (case-sensitive);
+- `<name>` matches one non-empty segment and stores it in `req.params[name]`;
+- `<path:name>` must be the last segment and matches the rest of the path,
+  `/` included (one segment or more, not empty).
+
+`name` is an identifier (letters, digits, `_`, not starting with a digit)
+and appears once in a pattern. A trailing `/` is significant (`/a` and
+`/a/` are different routes); an empty segment anywhere else (`//`) is not
+allowed. Routes are tried in the order they were added; the first whose
+method and pattern match is called. A `GET` route also answers `HEAD`
+requests when no `HEAD` route matches: the handler
+runs and the response is sent without its body (`Content-Length` stays the
+full length).
+
+**The `request` value** (the handler's one argument; `type()` `request`,
+display `<request <method> <path>>`, identity, unhashable, truthy).
+Attributes (read-only):
+
+| Attribute | Value |
+|---|---|
+| `method` | the request's method, as sent |
+| `path` | the path, percent-decoded (invalid UTF-8 replaced by U+FFFD), without the query |
+| `params` | map of the pattern's parameters → text |
+| `query` | map of the query string: pairs split at `&`, key and value split at the first `=` (no `=`: value `""`), `+` → space, then percent-decoded; empty pairs skipped; a repeated key keeps its last value |
+| `headers` | map of header names, lower-cased, → values with leading and trailing spaces removed; a repeated header's values joined with `", "` in order |
+| `body` | the body as `bytes` (`b""` when there is none) |
+| `remote_host`, `remote_port` | the client's address, as a socket's `peer_host`/`peer_port` |
+
+Methods: `req.text()` → the body decoded as UTF-8 (invalid bytes replaced
+by U+FFFD); `req.json()` → `json_parse(req.body)` (§5.11.11), with its
+errors. The request owns its maps: reading an attribute twice gives the
+same map, and changing it changes nothing else.
+
+**What a handler returns** becomes the response:
+
+| Return value | Response |
+|---|---|
+| text | 200, `Content-Type: text/html; charset=utf-8`, the text as UTF-8 |
+| `bytes` or buffer | 200, `Content-Type: application/octet-stream` |
+| map or list | 200, `Content-Type: application/json`, the body `json_text(value)` |
+| `None` | 204, no body |
+| `(body, status)` | `body` as above (not a tuple), with `status`, an int from 200 to 599 |
+| `(body, status, headers)` | the same, plus `headers`: a map of text → text. A `Content-Type` (any case) replaces the default one; `Content-Length`, `Connection` and `Transfer-Encoding` belong to the server and are left out; the others follow in the map's order, names as given |
+
+A 204 or 304 response has no body and no `Content-Length`; any other has
+`Content-Length`. Headers come in this order: `Content-Type` (when there is
+a body or one was given), `Content-Length`, the handler's other headers,
+then `Connection` when the server closes the connection after this
+response (`close`) or keeps an HTTP/1.0 connection open (`keep-alive`).
+There is no `Date` or `Server` header. The status line's reason phrase is
+Python 3.12's `http.HTTPStatus` phrase for the code, or `Unknown`.
+
+**Automatic responses.** Their body is the reason phrase, as
+`text/plain; charset=utf-8`:
+
+| Case | Response |
+|---|---|
+| no route's pattern matches the path | 404 |
+| a pattern matches but no route for that method | 405, with `Allow:` the matching routes' methods (plus `HEAD` where `GET` is present), sorted and joined by `", "` |
+| the handler raises, or returns something not in the table above | 500; the error is written to stderr as an uncaught error would be (`<file>:<line>: runtime error: <text>`, §2.2), and the server keeps running |
+| a malformed request line or header, a target not starting with `/`, a bad or repeated-and-different `Content-Length`, a header line starting with a space | 400, then close |
+| an HTTP version other than 1.0 or 1.1 | 505, then close |
+| request line and headers over 64 KiB, or more than 1 000 header lines | 431, then close |
+| a body over 16 MiB | 413, then close |
+| a `Transfer-Encoding` header in the request | 501, then close |
+
+**Connections.** HTTP/1.1 connections stay open (keep-alive) unless the
+request says `Connection: close`; HTTP/1.0 connections close after the
+response unless it says `Connection: keep-alive`. Requests sent one after
+another on a connection without waiting (pipelining) are answered in
+order, one at a time. A request with `Expect: 100-continue` gets
+`HTTP/1.1 100 Continue` before its body is read. A body is read only
+through `Content-Length`. There are no timeouts: an idle connection stays
+open until the client or `close()` ends it.
+
+**Handlers and the loop.** A handler is a loop callback (§5.11.13): it runs
+inside `run_loop()`, one at a time, and may use timers, sockets,
+`stop_loop()` and other apps. An exception a handler does not catch never
+leaves `run_loop()`: it becomes the 500 above. The response is sent when
+the handler returns; a handler cannot answer later or stream.
+
+**Errors** (checked in the order: closed app, types, values, the OS):
+- TypeError `route() argument 'method' must be text, got <t>`, `route()
+  argument 'pattern' must be text, got <t>`, `route() argument 'fn' must be
+  callable, got <t>`; `listen()` raises `tcp_listen`'s errors with
+  `listen()` in place of `tcp_listen()`; method arity as every method
+  (`'app.route() takes 3 argument(s), got <n>`, `'app.listen() takes
+  between 2 and 3 argument(s), got <n>'`).
+- ValueError `route() method must be ASCII letters, got '<m>'`, `route()
+  pattern must start with '/', got '<p>'`, `route() pattern has an empty
+  segment: '<p>'`, `route() pattern has a bad parameter '<segment>'` (not an
+  identifier, an unknown `<kind:…>`, or `<path:…>` before the end),
+  `route() pattern repeats the parameter '<name>'`, `route() <METHOD>
+  <pattern> is already defined`.
+- OSError `route() on a closed app`, `listen() on a closed app`,
+  `listen() on an app that is already listening`, and `tcp_listen`'s OS
+  errors with `listen()` in place of `tcp_listen()`.
+- A bad return value (500, on stderr at the `route()` call's line):
+  TypeError `handler for <METHOD> <pattern> returned <t>; expected text,
+  bytes, buffer, map, list, tuple or None`, `handler for <METHOD> <pattern>
+  returned a tuple of <n>; expected (body, status) or (body, status,
+  headers)`, `handler for <METHOD> <pattern>: status must be int, got <t>`,
+  `handler for <METHOD> <pattern>: headers must be a map, got <t>`,
+  `handler for <METHOD> <pattern>: header names and values must be text`;
+  ValueError `handler for <METHOD> <pattern>: status must be 200 to 599,
+  got <n>`, `handler for <METHOD> <pattern>: header '<name>' contains a
+  line break`, `handler for <METHOD> <pattern>: bad header name '<name>'`
+  (empty, or a character other than letters, digits and
+  ``!#$%&'*+-.^_`|~``); and `json_text`'s errors for a map or list it cannot write.
+
+**Deviations from Flask and Node.js.** Routes are added with `route()`
+calls, not decorators. A handler returns its response; there is no
+response object, no streaming, no chunked bodies (either way), no
+cookies, sessions, middleware, templates or TLS. A malformed request is
+answered and closed; the server never stops because of one. Static files
+come in a later plan.
+
 ### 5.12 Classes, instances and attributes (2C)
 
 **Declaration.** `class Name:` is a block-form compound statement whose
@@ -2691,7 +2871,8 @@ The semantic pass **collects and reports every error**, then fails. Prefix:
 | `json_parse()` called with 0 or 2+ arguments (no binding named `json_parse` visible) | `'json_parse' expects 1 argument(s), got <n>` (§5.11.11) |
 | `tcp_connect()` / `tcp_listen()` called with 0, 1 or 4+ arguments (no binding of the name visible) | `'tcp_connect' expects 2 to 3 argument(s), got <n>` (message carries the actual builtin's name; §5.11.12) |
 | `after()` / `every()` called with other than 2 arguments, `run_loop()` / `stop_loop()` with any (no binding of the name visible) | `'after' expects 2 argument(s), got <n>`, `'run_loop' expects 0 argument(s), got <n>` (message carries the actual builtin's name; §5.11.13) |
-| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10), JSON (§5.11.11), TCP (§5.11.12) or event-loop (§5.11.13) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
+| `http_app()` called with any argument (no binding of the name visible) | `'http_app' expects 0 argument(s), got <n>` (§5.11.14) |
+| named argument to one of the original fifteen builtins, or to a network (§5.11.8), vector (§5.11.9), `args` or `env` (§5.11.10), JSON (§5.11.11), TCP (§5.11.12), event-loop (§5.11.13) or HTTP server (§5.11.14) builtin | `builtin 'print' does not take named arguments` (message carries the actual builtin's name) |
 | Python-parity builtin called with too many positionals | `'round' expects at most 2 argument(s), got <n>` (§5.11.1) |
 | variadic Python-parity builtin (`map`/`zip`/`max`/`min`) with too few positionals | `'map' expects at least 2 argument(s), got <n>` (§5.11.1) |
 | fixed-slot Python-parity builtin missing a required slot | `slice() missing 1 required positional argument: 'start'` (comma-joined `'a', 'b'` above one; §5.11.1) |

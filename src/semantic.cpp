@@ -1682,7 +1682,7 @@ class Checker {
       if (argc < 1 || argc > 2)
         error(e.loc, "'http_get' expects 1 to 2 argument(s), got " +
                          std::to_string(argc));
-    } else if (n == "args" || n == "run_loop" || n == "stop_loop") {
+    } else if (n == "args" || n == "run_loop" || n == "stop_loop" || n == "http_app") {
       if (argc != 0)
         error(e.loc, "'" + n + "' expects 0 argument(s), got " +
                          std::to_string(argc));

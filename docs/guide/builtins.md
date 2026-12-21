@@ -1,9 +1,9 @@
 # Builtins guide
 
-cstar has **ninety-one** builtins. Seventy-eight of the names are reserved; the
-other thirteen, `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_text`,
-`json_parse`, `tcp_connect`, `tcp_listen`, `after`, `every`, `run_loop` and
-`stop_loop`, give way to your own names (below). This page is a
+cstar has **ninety-two** builtins. Seventy-eight of the names are reserved; the
+other fourteen, `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_text`,
+`json_parse`, `tcp_connect`, `tcp_listen`, `after`, `every`, `run_loop`,
+`stop_loop` and `http_app`, give way to your own names (below). This page is a
 working reference:
 what each one does, the shapes that are easy to get wrong, and the deviations
 from Python. The normative text is SPEC §5.11 (per-builtin error wording is

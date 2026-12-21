@@ -810,12 +810,12 @@ monotonic seconds, for measuring how long something takes.
 
 ## 16. All builtins
 
-**cstar has 91 builtins; 78 of the names are reserved.** All of them are
+**cstar has 92 builtins; 78 of the names are reserved.** All of them are
 *call-only*: you can call them, but you can't pass them as values. You can't
 assign a reserved name or use it for your own variables, functions or
-parameters. The thirteen exceptions are `args`, `env`, `buffer`, `buffer_from`,
+parameters. The fourteen exceptions are `args`, `env`, `buffer`, `buffer_from`,
 `proc_open`, `json_text`, `json_parse`, `tcp_connect`, `tcp_listen`, `after`,
-`every`, `run_loop` and `stop_loop`: a name of
+`every`, `run_loop`, `stop_loop` and `http_app`: a name of
 yours called `args` (such as a `*args` parameter) or any of the others wins, and
 the builtin is used only where no such name exists. Argument counts are checked at compile time.
 

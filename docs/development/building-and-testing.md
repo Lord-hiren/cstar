@@ -525,7 +525,7 @@ applies.
 ## The editor extension's tests
 
 ```bash
-node editors/vscode/test/smoke.js     # 1744 checks; needs only node
+node editors/vscode/test/smoke.js     # 1770 checks; needs only node
 ```
 
 See [editor extension](editor-extension.md).

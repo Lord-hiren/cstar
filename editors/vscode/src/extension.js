@@ -93,8 +93,9 @@ const RESERVED = new Set([
 // 0.5 adds `buffer`, `buffer_from` (SPEC §15.5) and `proc_open` (SPEC §15.6),
 // and 0.6 `json_text`, `json_parse` (SPEC §5.11.11) and `tcp_connect`,
 // `tcp_listen` (SPEC §5.11.12), and the event loop's `after`, `every`,
-// `run_loop`, `stop_loop` (SPEC §5.11.13), shadowable the same way.
-const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text', 'json_parse', 'tcp_connect', 'tcp_listen', 'after', 'every', 'run_loop', 'stop_loop']);
+// `run_loop`, `stop_loop` (SPEC §5.11.13), shadowable the same way; and
+// `http_app` (SPEC §5.11.14).
+const SHADOWABLE_BUILTINS = new Set(['args', 'env', 'buffer', 'buffer_from', 'proc_open', 'json_text', 'json_parse', 'tcp_connect', 'tcp_listen', 'after', 'every', 'run_loop', 'stop_loop', 'http_app']);
 
 const KEYWORD_DOCS = {
   'main': 'Special entry block — its body runs automatically when top-level execution reaches it:\n\n```cstar\nmain:\n    print("start"\n)```',
@@ -350,6 +351,10 @@ const BUILTIN_DOCS = {
   'stop_loop': {
     sig: 'stop_loop()',
     doc: '`stop_loop()` (0.6) — make `run_loop()` return after the current callback; what is watched stays watched for the next `run_loop()`. Does nothing outside the loop. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+  },
+  'http_app': {
+    sig: 'http_app()',
+    doc: '`http_app()` (0.6) — an **HTTP/1.1 server** on the event loop. `app.route(method, pattern, fn)` adds a route (`/users/<id>`, `/files/<path:rest>`; first match wins); `app.listen(host, port)` starts it (as `tcp_listen`); `run_loop()` serves; `app.close()` stops. The handler gets a `request` (`method`, `path`, `params`, `query`, `headers`, `body`, `text()`, `json()`) and returns text (HTML), bytes, a map or list (JSON), None (204), or `(body, status[, headers])`. Unknown path → 404, wrong method → 405, a handler error → 500 (printed on stderr; the server keeps running). Keep-alive, pipelining, automatic HEAD. No arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.14).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',
@@ -706,9 +711,10 @@ const METHOD_DOCS = {
       '`socket.write(data)` (event loop, SPEC §5.11.13) — never waits: sends what the OS takes now (`text` as UTF-8, `bytes` or buffer) and queues the rest, which `run_loop()` sends; `s.pending` counts the queued bytes. Errors: `OSError: write() after end()`, `write() after shutdown()`, `write() failed: <reason>`.',
   },
   'close': {
-    types: 'process, socket, listener',
+    types: 'process, socket, listener, app',
     doc: '`process.close()` — release the process handle; calling it again does nothing. A read or write afterwards → `OSError: <method>() on a closed process`. The collector closes the handle of a process that is no longer reachable.\n\n' +
-      '`socket.close()` / `listener.close()` — close the connection or stop listening; calling it again does nothing. Any other method afterwards → `OSError: <method>() on a closed socket` (or `listener`). The collector closes an unreachable one, but only when it runs.',
+      '`socket.close()` / `listener.close()` — close the connection or stop listening; calling it again does nothing. Any other method afterwards → `OSError: <method>() on a closed socket` (or `listener`). The collector closes an unreachable one, but only when it runs.\n\n' +
+      '`app.close()` — stop the HTTP server: idle connections close at once, busy ones after their response; calling it again does nothing (SPEC §5.11.14).',
   },
   // socket and listener (0.6, SPEC §5.11.12)
   'send': {
@@ -747,6 +753,22 @@ const METHOD_DOCS = {
   'end': {
     types: 'socket',
     doc: '`socket.end()` — close the socket once everything `write()` queued has been sent (at once when nothing is). Calling it again, or on a closed socket, does nothing.',
+  },
+  'route': {
+    types: 'app',
+    doc: '`app.route(method, pattern, fn)` — add an HTTP route: `fn(req)` answers `method` (letters, upper-cased) requests whose path matches `pattern`. `<name>` matches one segment (`req.params[name]`), `<path:name>` the rest of the path. Routes are tried in the order added; a GET route also answers HEAD. `ValueError: route() GET /x is already defined` (SPEC §5.11.14).',
+  },
+  'listen': {
+    types: 'app',
+    doc: '`app.listen(host, port[, backlog])` — start the HTTP server, with `tcp_listen`\'s rules (`port` 0 picks a free one; read it back from `app.port`); `run_loop()` then serves it. `OSError: listen() on an app that is already listening` (SPEC §5.11.14).',
+  },
+  'json': {
+    types: 'request',
+    doc: '`request.json()` — the request body parsed with `json_parse`; its `ValueError` when the body is not JSON (SPEC §5.11.14).',
+  },
+  'text': {
+    types: 'request',
+    doc: '`request.text()` — the request body decoded as UTF-8, invalid bytes replaced by U+FFFD (SPEC §5.11.14).',
   },
   'cancel': {
     types: 'timer',
