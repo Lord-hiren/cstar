@@ -17,11 +17,13 @@ phases = 5
 [phase]
 number = 18
 name = "HTTP server API"
-status = "not_started"
+status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "18-01"
+plan_path = "phases/18-http-server/18-01-PLAN.md"
 
 [satellite]
 groom = true

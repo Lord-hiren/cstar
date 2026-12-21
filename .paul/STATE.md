@@ -11,15 +11,15 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done (Linux verified; Windows run pending a push); Phase 18 (HTTP server API) next. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
+**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done (Linux verified; Windows run pending a push); Phase 18 (HTTP server API) planning: 18-01 awaiting approval. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 18 of 19 — 4th of 5 in v0.6 (HTTP server API) — Not started
-Plan: Not started
-Status: Ready to plan Phase 18
-Last activity: 2026-12-21 — Phase 17 complete (transition). 17-02 unified: a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (126f73d; fault-injected, no spin); local gates green (519/0, smoke 1744/0, docs 375/0 + 69/0, make windows sdk 0 warnings); push checkpoint answered "next" → later, so the WSAPoll loop and d6afe32 still wait for their first Windows run. Before: 17-01 (event loop, SPEC §5.11.13, epoll; loop_python 50 clients)
+Phase: 18 of 19 — 4th of 5 in v0.6 (HTTP server API) — Planning
+Plan: 18-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-21 — Created .paul/phases/18-http-server/18-01-PLAN.md (branch phase-18-http-server from phase-17-event-loop). Before: Phase 17 complete (transition). 17-02 unified: a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (126f73d; fault-injected, no spin); local gates green (519/0, smoke 1744/0, docs 375/0 + 69/0, make windows sdk 0 warnings); push checkpoint answered "next" → later, so the WSAPoll loop and d6afe32 still wait for their first Windows run. Before: 17-01 (event loop, SPEC §5.11.13, epoll; loop_python 50 clients)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -27,6 +27,7 @@ Progress:
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [██████░░░░] 60% (3 of 5 phases)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
+- Phase 18: [░░░░░░░░░░] 0% (18-01 planned)
 - Phase 17: [██████████] 100% ✓ (17-01 event loop on Linux, 17-02 wait failures + Windows prep; Windows CI pending a push)
 - Phase 16: [██████████] 100% ✓ (16-01 Linux TCP, 16-02 Windows parity; fix d6afe32's Windows run pending a push)
 
@@ -35,7 +36,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ○        ○        ○     [Ready to plan Phase 18]
+  ✓        ○        ○     [Plan 18-01 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -44,6 +45,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-21 (18-01 planning, your answers): the server is an app object — `app = http_app()`, `app.route(method, pattern, fn)` with `<name>`/`<path:name>` parameters, `app.listen(host, port)`, then `run_loop()`; handlers return a value Flask-style (text → text/html, map/list → JSON, bytes, None → 204, `(body, status[, headers])`); HTTP/1.1 in the C runtime on 17's loop (keep-alive, pipelining, automatic 404/405/400/413/431/500/501); one new shadowable builtin (91 → 92). Phase 18 = 18-01 (SPEC §5.11.14 + core, Linux, http_python check) and 18-02 (static files + Windows parity/CI). Branch phase-18-http-server from phase-17-event-loop | Phase 18 | 18-01 executable |
 | 2026-12-21 (17-02 unify, Phase 17 complete): a failing OS wait raises `run_loop() failed: <reason>` instead of spinning (SPEC §5.11.13 first; EINTR retried; verified by fault injection, no case possible). Push checkpoint answered "next" → later: AC-3/AC-4 open | Phase 17 | Next push must show windows-test green on every loop case, bi_tcp_errors, loop_winsock, tcp_winsock |
 | 2026-12-21 (17-01 unify): 17-01 complete. Loop entries hang off `sock.le`; timers are a (due, seq) min-heap with a per-turn creation limit; released entries are freed after the turn; reads ≤ 64 KiB and accepts ≤ 16 per event. SPEC settled during APPLY: callback errors say `callable or None`; a listener has no on_error (accept errors raise from run_loop, listener stays open); `end()` on a closed socket does nothing; WSAPoll array rebuilt each wait. Added loop_winsock to the Windows harness | Phase 17 | 17-02 runs it all on Windows |
 | 2026-12-21 (17-01 planning, your answers): the event loop is Node-style callbacks (`l.on_accept`, `s.on_data`/`on_error`, `s.write`/`end`/`pending`, `after`/`every` → `timer`, `run_loop`/`stop_loop`; 87 → 91 shadowable builtins), not async/await or a `wait()` builtin; own epoll (Linux) + WSAPoll (Windows), nothing shipped, IOCP possible later behind the same layer; Phase 17 = 17-01 (SPEC §5.11.13 + Linux, WSAPoll cross-compiled) and 17-02 (Windows parity + CI). Planned: a socket error without on_error raises from run_loop (Node's crash-on-unhandled-error); an exception in a callback leaves run_loop, watchers kept; blocking recv/accept on a watched object is an OSError. Branch phase-17-event-loop from phase-16-tcp-sockets | Phase 17 | 17-01 executable |
@@ -178,9 +180,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: Phase 17 complete (transition)
-Next action: /paul:plan for Phase 18 (HTTP server API: routes, request/response, static files) — still open: push phase-16-tcp-sockets and phase-17-event-loop for the Windows run
-Resume file: .paul/phases/17-event-loop/17-02-SUMMARY.md
+Stopped at: Plan 18-01 created
+Next action: Review and approve plan, then run /paul:apply .paul/phases/18-http-server/18-01-PLAN.md (still open: push phase-16-tcp-sockets and phase-17-event-loop for the Windows run)
+Resume file: .paul/phases/18-http-server/18-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
