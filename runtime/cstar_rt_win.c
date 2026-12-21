@@ -894,3 +894,83 @@ static size_t cs_os_net_ntop(const cs_netaddr* a, char* out, size_t cap) {
   }
   return strlen(out);
 }
+
+/* SPEC §5.11.13: sends what Winsock takes now, in CS_NET_SEND_CHUNK calls
+ * (see cs_os_net_send: a bigger call would be taken whole). */
+static int cs_os_net_send_some(intptr_t h, const char* p, size_t n, size_t* sent,
+                               int* oserr) {
+  size_t done = 0;
+  while (done < n) {
+    size_t left = n - done;
+    int chunk = left > (size_t)CS_NET_SEND_CHUNK ? CS_NET_SEND_CHUNK : (int)left;
+    int w = send((SOCKET)h, p + done, chunk, 0);
+    if (w != SOCKET_ERROR) {
+      done += (size_t)w;
+      continue;
+    }
+    if (WSAGetLastError() == WSAEWOULDBLOCK) break;
+    *sent = done;
+    return cs_net_fail(oserr);
+  }
+  *sent = done;
+  return CS_NET_OK;
+}
+
+/* SPEC §5.11.13: WSAPoll over the entries' current events (no kernel-side
+ * set to keep in step, so registering is a no-op). */
+static int cs_os_loop_set(intptr_t h, cs_loop_ent* e, unsigned old_ev, unsigned new_ev) {
+  (void)h;
+  (void)e;
+  (void)old_ev;
+  (void)new_ev;
+  return 0;
+}
+
+static WSAPOLLFD* cs_lp_pfd = NULL;
+static cs_loop_ent** cs_lp_pent = NULL;
+static size_t cs_lp_pcap = 0;
+
+static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
+                              cs_loop_ready* out, size_t cap) {
+  size_t i, k = 0, m = 0;
+  int ms, r;
+  if (n > cs_lp_pcap) {
+    WSAPOLLFD* np = (WSAPOLLFD*)realloc(cs_lp_pfd, n * sizeof *np);
+    cs_loop_ent** ne;
+    if (np == NULL) cs_runtime_error(cs_lp_line, "out of memory");
+    cs_lp_pfd = np;
+    ne = (cs_loop_ent**)realloc(cs_lp_pent, n * sizeof *ne);
+    if (ne == NULL) cs_runtime_error(cs_lp_line, "out of memory");
+    cs_lp_pent = ne;
+    cs_lp_pcap = n;
+  }
+  for (i = 0; i < n; i++) {
+    const cs_loop_ent* e = ents[i];
+    if (e->os_ev == 0) continue;
+    cs_lp_pfd[k].fd = (SOCKET)e->o->as.sock.h;
+    cs_lp_pfd[k].events = (SHORT)(((e->os_ev & CS_EV_R) ? POLLRDNORM : 0) |
+                                  ((e->os_ev & CS_EV_W) ? POLLWRNORM : 0));
+    cs_lp_pfd[k].revents = 0;
+    cs_lp_pent[k] = ents[i];
+    k++;
+  }
+  /* rounded up, so a timer is due when the wait ends (no early spin) */
+  ms = timeout < 0 ? -1 : timeout > 2e6 ? 2000000000 : (int)ceil(timeout * 1000.0);
+  if (k == 0) { /* timers only */
+    if (ms > 0) Sleep((DWORD)ms);
+    return 0;
+  }
+  r = WSAPoll(cs_lp_pfd, (ULONG)k, ms);
+  if (r <= 0) return 0;
+  for (i = 0; i < k && m < cap; i++) {
+    SHORT f = cs_lp_pfd[i].revents;
+    unsigned ev = 0;
+    if (f == 0) continue;
+    if (f & (POLLRDNORM | POLLHUP | POLLERR | POLLNVAL)) ev |= CS_EV_R;
+    if (f & (POLLWRNORM | POLLHUP | POLLERR)) ev |= CS_EV_W;
+    out[m].e = cs_lp_pent[i];
+    out[m].ev = ev;
+    m++;
+  }
+  return m;
+}

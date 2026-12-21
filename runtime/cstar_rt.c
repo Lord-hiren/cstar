@@ -44,6 +44,7 @@
 #include <netdb.h>       /* getaddrinfo */
 #include <netinet/in.h>
 #include <poll.h>
+#include <sys/epoll.h> /* SPEC §5.11.13: the event loop */
 #include <sys/socket.h>
 #endif
 
@@ -114,6 +115,39 @@ static void cs_os_net_shutdown(intptr_t h);
 static void cs_os_net_close(intptr_t h);
 /* The numeric address as text (IPv6 without brackets); its length. */
 static size_t cs_os_net_ntop(const cs_netaddr* a, char* out, size_t cap);
+/* SPEC §5.11.13: the event loop's OS layer. An entry is one watched
+ * socket or listener: its callbacks, its write queue and the events it is
+ * registered for. */
+#define CS_EV_R 1u /* readable (or failed / closed by the other side) */
+#define CS_EV_W 2u /* writable (or failed) */
+typedef struct cs_loop_ent {
+  cs_obj* o;                             /* the socket or listener */
+  cs_value on_accept, on_data, on_error; /* None when unset */
+  char* wq;                              /* queued bytes wq[wq_off..wq_len) */
+  size_t wq_off, wq_len, wq_cap;
+  size_t idx;                            /* position in the registry */
+  unsigned os_ev;                        /* events registered with the OS */
+  bool lis;                              /* a listener */
+  bool ending;                           /* end(): close once flushed */
+  bool eof;                              /* on_data has had its b'' */
+  bool dead;                             /* released (freed after the turn) */
+} cs_loop_ent;
+typedef struct {
+  cs_loop_ent* e;
+  unsigned ev; /* CS_EV_* that are ready */
+} cs_loop_ready;
+/* Registers, changes or (new_ev 0) removes the events h is watched for;
+ * 0 or the OS's error code. */
+static int cs_os_loop_set(intptr_t h, cs_loop_ent* e, unsigned old_ev, unsigned new_ev);
+/* Waits up to timeout seconds (< 0: until an event) for the registered
+ * events and stores the ready entries in out (at most cap); returns how
+ * many (0 after a timeout or a signal). ents/n are every entry: Windows
+ * polls them, epoll keeps its own set. */
+static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
+                              cs_loop_ready* out, size_t cap);
+/* Sends what the OS takes now without waiting: *sent bytes (maybe 0). */
+static int cs_os_net_send_some(intptr_t h, const char* p, size_t n, size_t* sent,
+                               int* oserr);
 /* Shared TCP helpers (defined with the socket methods). */
 static size_t cs_net_fmt_ep(char* out, size_t cap, const cs_netaddr* a);
 static bool cs_net_attr(cs_value obj, const char* name, cs_value* out, int line);
@@ -121,6 +155,16 @@ static cs_value cs_method_socket(cs_value obj, const char* m, const cs_value* ar
                                  int line);
 static cs_value cs_method_listener(cs_value obj, const char* m, const cs_value* args,
                                    size_t n, int line);
+/* The event loop (SPEC §5.11.13; defined after the socket methods). */
+static cs_value cs_method_timer(cs_value obj, const char* m, const cs_value* args, size_t n,
+                                int line);
+static void cs_loop_mark(void);
+static void cs_lp_release(cs_loop_ent* e);
+static size_t cs_lp_pending(const cs_obj* o);
+static cs_value cs_lp_on(cs_obj* o, bool lis, const char* m, const char* T,
+                         const cs_value* args, size_t n, int line);
+static cs_value cs_lp_write_method(cs_obj* o, const cs_value* args, size_t n, int line);
+static cs_value cs_lp_end_method(cs_obj* o, size_t n, int line);
 
 #ifndef _WIN32
 static void cs_os_init(void) {}
@@ -492,6 +536,70 @@ static size_t cs_os_net_ntop(const cs_netaddr* a, char* out, size_t cap) {
     return 0;
   }
   return strlen(out);
+}
+
+static int cs_os_net_send_some(intptr_t h, const char* p, size_t n, size_t* sent,
+                               int* oserr) {
+  size_t done = 0;
+  while (done < n) {
+    ssize_t w = send((int)h, p + done, n - done, MSG_NOSIGNAL | MSG_DONTWAIT);
+    if (w >= 0) {
+      done += (size_t)w;
+      continue;
+    }
+    if (errno == EINTR) continue;
+    if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+    *sent = done;
+    return cs_net_fail(oserr);
+  }
+  *sent = done;
+  return CS_NET_OK;
+}
+
+/* SPEC §5.11.13: epoll, level-triggered, made at the first watch. */
+static int cs_lp_epfd = -1;
+
+static int cs_os_loop_set(intptr_t h, cs_loop_ent* e, unsigned old_ev, unsigned new_ev) {
+  struct epoll_event ev;
+  int op;
+  if (old_ev == new_ev) return 0;
+  if (cs_lp_epfd < 0) {
+    cs_lp_epfd = epoll_create1(EPOLL_CLOEXEC);
+    if (cs_lp_epfd < 0) return errno;
+  }
+  memset(&ev, 0, sizeof ev);
+  ev.events = ((new_ev & CS_EV_R) ? (uint32_t)(EPOLLIN | EPOLLRDHUP) : 0u) |
+              ((new_ev & CS_EV_W) ? (uint32_t)EPOLLOUT : 0u);
+  ev.data.ptr = e;
+  op = old_ev == 0 ? EPOLL_CTL_ADD : new_ev == 0 ? EPOLL_CTL_DEL : EPOLL_CTL_MOD;
+  return epoll_ctl(cs_lp_epfd, op, (int)h, &ev) == 0 ? 0 : errno;
+}
+
+static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
+                              cs_loop_ready* out, size_t cap) {
+  struct epoll_event evs[64];
+  int ms, k, i;
+  size_t m = 0;
+  (void)ents;
+  (void)n;
+  /* rounded up, so a timer is due when the wait ends (no early spin) */
+  ms = timeout < 0 ? -1 : timeout > 2e6 ? 2000000000 : (int)ceil(timeout * 1000.0);
+  if (cs_lp_epfd < 0) { /* timers only */
+    if (ms > 0) (void)poll(NULL, 0, ms);
+    return 0;
+  }
+  if (cap > 64u) cap = 64u;
+  k = epoll_wait(cs_lp_epfd, evs, (int)cap, ms);
+  for (i = 0; i < k; i++) {
+    uint32_t f = evs[i].events;
+    unsigned ev = 0;
+    if (f & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) ev |= CS_EV_R;
+    if (f & (EPOLLOUT | EPOLLHUP | EPOLLERR)) ev |= CS_EV_W;
+    out[m].e = (cs_loop_ent*)evs[i].data.ptr;
+    out[m].ev = ev;
+    m++;
+  }
+  return m; /* k < 0: a signal (EINTR) — the caller just turns again */
 }
 #endif
 
@@ -1346,6 +1454,7 @@ const char* cs_type_name(cs_value v) {
     case CS_PROCESS: return "process";   /* SPEC §15.6 */
     case CS_SOCKET: return "socket";     /* SPEC §5.11.12 */
     case CS_LISTENER: return "listener"; /* SPEC §5.11.12 */
+    case CS_TIMER: return "timer";       /* SPEC §5.11.13 */
     case CS_MISSING: return "unset"; /* internal sentinel; never observable */
   }
   return "unset";
@@ -1454,6 +1563,7 @@ static void cs_gc_mark_value(cs_value v) {
     case CS_PROCESS: /* SPEC §15.6: leaf payload, handle closed by the sweep */
     case CS_SOCKET:   /* SPEC §5.11.12: leaf payload, handle closed by the sweep */
     case CS_LISTENER:
+    case CS_TIMER:    /* SPEC §5.11.13: traces its callback */
     case CS_ITERATOR: /* SPEC §5.11.5: boxed iteration state — the sweep
                        * frees its source iterator, so a live one that is
                        * never marked dies at the first collection */
@@ -1631,6 +1741,7 @@ static void cs_gc_sweep(void) {
         cs_obj* so = (cs_obj*)payload;
         if (so->as.sock.h != -1) cs_os_net_close(so->as.sock.h);
         so->as.sock.h = -1;
+        so->as.sock.le = NULL; /* never set here: the loop roots its objects */
       }
       if (b->h.prev != NULL) b->h.prev->h.next = next;
       else cs_gc_head = next;
@@ -1686,6 +1797,7 @@ void cs_gc_collect_full(void) {
     cs_handler* h;
     for (h = cs_exc_top; h != NULL; h = h->prev) cs_gc_mark_value(h->exc);
   }
+  cs_loop_mark(); /* SPEC §5.11.13: watched objects, callbacks, active timers */
   /* Drain: trace members of every enqueued block (children get enqueued
    * by cs_gc_push and are drained in turn). */
   while (cs_gc_work_n > 0) {
@@ -1765,6 +1877,9 @@ void cs_gc_collect_full(void) {
         cs_gc_mark_value(o->as.bnd.fn);
         break;
       }
+      case CS_TIMER: /* SPEC §5.11.13: its callback */
+        cs_gc_mark_value(((cs_obj*)payload)->as.tmr.fn);
+        break;
       case CS_ITERATOR: { /* SPEC §5.11.5: the iterated source (a BOXED
                            * iterator's src IS the inner iterator obj) */
         cs_obj* o = (cs_obj*)payload;
@@ -2048,6 +2163,7 @@ static int cs_value_eq(cs_value a, cs_value b) {
     case CS_PROCESS:      /* SPEC §15.6 */
     case CS_SOCKET:       /* SPEC §5.11.12 */
     case CS_LISTENER:
+    case CS_TIMER:        /* SPEC §5.11.13 */
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: by address */
       return a.as.ptr == b.as.ptr;
@@ -2716,6 +2832,9 @@ static void cs_display_buf(cs_buf* b, cs_value v, int line) {
       break;
     case CS_SOCKET: /* SPEC §5.11.12 */
       cs_buf_addn(b, "<socket>", 8u, line);
+      break;
+    case CS_TIMER: /* SPEC §5.11.13 */
+      cs_buf_addn(b, "<timer>", 7u, line);
       break;
     case CS_LISTENER: { /* SPEC §5.11.12: <listener host:port>, also once closed */
       char t[96];
@@ -4581,8 +4700,8 @@ cs_value cs_getattr(cs_value obj, const char* name, int line) {
     if (strcmp(name, "name") == 0)
       return cs_str(obj.as.o->as.file.path, strlen(obj.as.o->as.file.path));
   }
-  if (obj.tag == CS_SOCKET || obj.tag == CS_LISTENER) { /* SPEC §5.11.12 */
-    cs_value r;
+  if (obj.tag == CS_SOCKET || obj.tag == CS_LISTENER || obj.tag == CS_TIMER) {
+    cs_value r; /* SPEC §5.11.12/§5.11.13 */
     if (cs_net_attr(obj, name, &r, line)) return r;
   }
   if (obj.tag == CS_PROCESS) { /* SPEC §15.6 */
@@ -4663,6 +4782,7 @@ bool cs_identical(cs_value a, cs_value b, int line) {
     case CS_PROCESS:      /* SPEC §15.6 */
     case CS_SOCKET:       /* SPEC §5.11.12 */
     case CS_LISTENER:
+    case CS_TIMER:        /* SPEC §5.11.13 */
       return a.as.o == b.as.o;
     case CS_PTR: /* SPEC §15.2: the same address */
       return a.as.ptr == b.as.ptr;
@@ -6880,6 +7000,7 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
     case CS_PROCESS: return cs_method_process(obj, name, args, nargs, line);
     case CS_SOCKET: return cs_method_socket(obj, name, args, nargs, line);
     case CS_LISTENER: return cs_method_listener(obj, name, args, nargs, line);
+    case CS_TIMER: return cs_method_timer(obj, name, args, nargs, line);
     default:
       cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'",
                        cs_type_name(obj), name);
@@ -7191,6 +7312,7 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
     case CS_PROCESS: /* SPEC §15.6: repr == display (`<process <pid>>`) */
     case CS_SOCKET:  /* SPEC §5.11.12: repr == display */
     case CS_LISTENER:
+    case CS_TIMER:   /* SPEC §5.11.13 */
       cs_display_buf(b, v, line);
       break;
     default: /* CS_UNSET / CS_MISSING are unreachable behind cs_no_missing */
@@ -7849,8 +7971,8 @@ static bool cs_attr_probe(cs_value obj, const char* name, int line) {
   if (obj.tag == CS_PTR) return strcmp(name, "address") == 0; /* §15.2 */
   if (obj.tag == CS_PROCESS) /* §15.6 */
     return strcmp(name, "pid") == 0 || strcmp(name, "closed") == 0;
-  if (obj.tag == CS_SOCKET || obj.tag == CS_LISTENER) /* §5.11.12 */
-    return cs_net_attr(obj, name, NULL, 0);
+  if (obj.tag == CS_SOCKET || obj.tag == CS_LISTENER || obj.tag == CS_TIMER)
+    return cs_net_attr(obj, name, NULL, 0); /* §5.11.12/§5.11.13 */
   return false;
 }
 
@@ -8024,6 +8146,7 @@ cs_value cs_builtin_id(cs_value obj, int line) {
     case CS_PROCESS: /* SPEC §15.6 */
     case CS_SOCKET:  /* SPEC §5.11.12 */
     case CS_LISTENER:
+    case CS_TIMER:   /* SPEC §5.11.13 */
       /* heap objects: the pointer with bit 63 set (SPEC §5.11.5) — no two
        * live heap objects share one. */
       return cs_int((int64_t)((uint64_t)(uintptr_t)obj.as.o | (1ULL << 63)));
@@ -10036,6 +10159,7 @@ static cs_value cs_net_new(cs_tag kind, intptr_t h, double timeout, const cs_net
   else
     memset(&o->as.sock.peer, 0, sizeof o->as.sock.peer);
   o->as.sock.shut = false;
+  o->as.sock.le = NULL;
   return cs_obj_value(o, kind);
 }
 
@@ -10140,7 +10264,19 @@ static cs_value cs_net_host_text(const cs_netaddr* a, int line) {
 static bool cs_net_attr(cs_value obj, const char* name, cs_value* out, int line) {
   cs_obj* o = obj.as.o;
   bool lis = obj.tag == CS_LISTENER;
-  if (strcmp(name, "closed") == 0) {
+  if (obj.tag == CS_TIMER) { /* SPEC §5.11.13 */
+    if (strcmp(name, "active") == 0) {
+      if (out) *out = cs_bool(o->as.tmr.active);
+    } else if (strcmp(name, "seconds") == 0) {
+      if (out) *out = cs_float(o->as.tmr.seconds);
+    } else {
+      return false;
+    }
+    return true;
+  }
+  if (!lis && strcmp(name, "pending") == 0) { /* SPEC §5.11.13 */
+    if (out) *out = cs_int((int64_t)cs_lp_pending(o));
+  } else if (strcmp(name, "closed") == 0) {
     if (out) *out = cs_bool(o->as.sock.h == -1);
   } else if (strcmp(name, "timeout") == 0) {
     if (out) *out = o->as.sock.timeout < 0 ? cs_none() : cs_float(o->as.sock.timeout);
@@ -10163,7 +10299,9 @@ static void cs_net_check_open(cs_obj* o, const char* m, const char* t, int line)
     cs_runtime_error_as("OSError", line, "%s() on a closed %s", m, t);
 }
 
+
 static void cs_net_close(cs_obj* o) {
+  if (o->as.sock.le != NULL) cs_lp_release(o->as.sock.le); /* before the handle goes */
   if (o->as.sock.h != -1) cs_os_net_close(o->as.sock.h);
   o->as.sock.h = -1;
 }
@@ -10208,6 +10346,8 @@ static cs_value cs_method_socket(cs_value obj, const char* m, const cs_value* ar
                           "send() argument 'data' must be text, bytes or buffer, got %s",
                           cs_type_name(args[0]));
     }
+    if (cs_lp_pending(o) != 0u) /* SPEC §5.11.13: would reorder the bytes */
+      cs_runtime_error_as("OSError", line, "send() while write() data is pending");
     if (o->as.sock.shut) cs_runtime_error_as("OSError", line, "send() after shutdown()");
     if (len == 0u) return cs_none();
     r = cs_os_net_send(o->as.sock.h, p, len, o->as.sock.timeout, &oserr);
@@ -10220,6 +10360,8 @@ static cs_value cs_method_socket(cs_value obj, const char* m, const cs_value* ar
     char* p;
     cs_arity_fixed(T, m, 1u, n, line);
     cs_net_check_open(o, m, T, line);
+    if (o->as.sock.le != NULL && o->as.sock.le->on_data.tag != CS_NONE) /* §5.11.13 */
+      cs_runtime_error_as("OSError", line, "recv() on a socket watched by the loop");
     want = cs_bm_int(args[0], m, "n", line);
     if (want < 1)
       cs_runtime_error_as("ValueError", line, "recv() size must be positive, got %" PRId64,
@@ -10241,6 +10383,8 @@ static cs_value cs_method_socket(cs_value obj, const char* m, const cs_value* ar
   if (strcmp(m, "shutdown") == 0) {
     cs_arity_fixed(T, m, 0u, n, line);
     cs_net_check_open(o, m, T, line);
+    if (cs_lp_pending(o) != 0u) /* SPEC §5.11.13: the queue could not go out */
+      cs_runtime_error_as("OSError", line, "shutdown() while write() data is pending");
     if (!o->as.sock.shut) cs_os_net_shutdown(o->as.sock.h);
     o->as.sock.shut = true;
     return cs_none();
@@ -10249,6 +10393,11 @@ static cs_value cs_method_socket(cs_value obj, const char* m, const cs_value* ar
     cs_net_set_timeout(o, m, T, args, n, line);
     return cs_none();
   }
+  /* SPEC §5.11.13: the event loop */
+  if (strcmp(m, "on_data") == 0 || strcmp(m, "on_error") == 0)
+    return cs_lp_on(o, false, m, T, args, n, line);
+  if (strcmp(m, "write") == 0) return cs_lp_write_method(o, args, n, line);
+  if (strcmp(m, "end") == 0) return cs_lp_end_method(o, n, line);
   cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
 }
 
@@ -10267,6 +10416,8 @@ static cs_value cs_method_listener(cs_value obj, const char* m, const cs_value* 
     int r, oserr = 0;
     cs_arity_fixed(T, m, 0u, n, line);
     cs_net_check_open(o, m, T, line);
+    if (o->as.sock.le != NULL && o->as.sock.le->on_accept.tag != CS_NONE) /* §5.11.13 */
+      cs_runtime_error_as("OSError", line, "accept() on a listener watched by the loop");
     r = cs_os_net_accept(o->as.sock.h, o->as.sock.timeout, &h, &local, &peer, &oserr);
     if (r != CS_NET_OK) cs_net_raise_op(m, r, oserr, line);
     return cs_net_new(CS_SOCKET, h, -1.0, &local, &peer, line);
@@ -10275,7 +10426,520 @@ static cs_value cs_method_listener(cs_value obj, const char* m, const cs_value* 
     cs_net_set_timeout(o, m, T, args, n, line);
     return cs_none();
   }
+  if (strcmp(m, "on_accept") == 0) return cs_lp_on(o, true, m, T, args, n, line); /* §5.11.13 */
   cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
+}
+
+/* ---- SPEC §5.11.13: the event loop -------------------------------------- *
+ * One registry of entries (watched sockets and listeners, cs_loop_ent) and
+ * one min-heap of active timers ordered by (due, seq). The collector marks
+ * both (cs_loop_mark), so a watched object, its callbacks and an active
+ * timer stay alive while the program holds no reference. A released entry
+ * is freed after the turn that released it (a ready list may still name
+ * it); nothing is freed or allocated in the GC while the OS waits. Every
+ * callback runs through cs_call with its arguments on the protect stack;
+ * an exception out of one unwinds through run_loop's handler, which clears
+ * the running flag and passes it on. */
+
+#define CS_LP_READ_MAX ((size_t)65536) /* bytes per on_data call */
+
+static cs_loop_ent** cs_lp_ents = NULL; /* live entries */
+static size_t cs_lp_n = 0, cs_lp_cap = 0;
+static cs_loop_ent** cs_lp_grave = NULL; /* released during this turn */
+static size_t cs_lp_gn = 0, cs_lp_gcap = 0;
+static cs_obj** cs_lp_heap = NULL; /* active timers */
+static size_t cs_lp_hn = 0, cs_lp_hcap = 0;
+static size_t cs_lp_nwatch = 0; /* entries registered for some event */
+static uint64_t cs_lp_seq = 0;
+static bool cs_lp_running = false, cs_lp_stop = false;
+static int cs_lp_line = 0; /* run_loop's call line: errors raised by the loop */
+
+static void* cs_lp_grow(void* p, size_t* cap, size_t need, size_t elt, int line) {
+  size_t nc;
+  void* np;
+  if (need <= *cap) return p;
+  nc = *cap != 0u ? *cap * 2u : 16u;
+  while (nc < need) nc *= 2u;
+  np = realloc(p, nc * elt);
+  if (np == NULL) cs_runtime_error(line, "out of memory");
+  *cap = nc;
+  return np;
+}
+
+static void cs_loop_mark(void) {
+  size_t i;
+  for (i = 0; i < cs_lp_n; i++) {
+    cs_loop_ent* e = cs_lp_ents[i];
+    cs_gc_push(cs_gc_blk_of(e->o));
+    cs_gc_mark_value(e->on_accept);
+    cs_gc_mark_value(e->on_data);
+    cs_gc_mark_value(e->on_error);
+  }
+  for (i = 0; i < cs_lp_hn; i++) cs_gc_push(cs_gc_blk_of(cs_lp_heap[i]));
+}
+
+/* ---- timers: a binary min-heap on (due, seq) ---- */
+
+static bool cs_lp_before(const cs_obj* a, const cs_obj* b) {
+  if (a->as.tmr.due != b->as.tmr.due) return a->as.tmr.due < b->as.tmr.due;
+  return a->as.tmr.seq < b->as.tmr.seq;
+}
+
+static void cs_lp_hset(size_t i, cs_obj* t) {
+  cs_lp_heap[i] = t;
+  t->as.tmr.hidx = i;
+}
+
+static void cs_lp_hup(size_t i) {
+  cs_obj* t = cs_lp_heap[i];
+  while (i > 0) {
+    size_t p = (i - 1u) / 2u;
+    if (!cs_lp_before(t, cs_lp_heap[p])) break;
+    cs_lp_hset(i, cs_lp_heap[p]);
+    i = p;
+  }
+  cs_lp_hset(i, t);
+}
+
+static void cs_lp_hdown(size_t i) {
+  cs_obj* t = cs_lp_heap[i];
+  for (;;) {
+    size_t c = 2u * i + 1u;
+    if (c >= cs_lp_hn) break;
+    if (c + 1u < cs_lp_hn && cs_lp_before(cs_lp_heap[c + 1u], cs_lp_heap[c])) c++;
+    if (!cs_lp_before(cs_lp_heap[c], t)) break;
+    cs_lp_hset(i, cs_lp_heap[c]);
+    i = c;
+  }
+  cs_lp_hset(i, t);
+}
+
+static void cs_lp_hpush(cs_obj* t, int line) {
+  cs_lp_heap = (cs_obj**)cs_lp_grow(cs_lp_heap, &cs_lp_hcap, cs_lp_hn + 1u, sizeof *cs_lp_heap,
+                                    line);
+  cs_lp_hset(cs_lp_hn++, t);
+  cs_lp_hup(cs_lp_hn - 1u);
+}
+
+static void cs_lp_hremove(cs_obj* t) {
+  size_t i = t->as.tmr.hidx;
+  cs_obj* last = cs_lp_heap[--cs_lp_hn];
+  if (i < cs_lp_hn) {
+    cs_lp_hset(i, last);
+    cs_lp_hdown(i);
+    cs_lp_hup(last->as.tmr.hidx);
+  }
+}
+
+static cs_value cs_lp_timer(cs_value seconds, cs_value fn, bool repeat, int line) {
+  const char* f = repeat ? "every" : "after";
+  double sec;
+  cs_obj* t;
+  cs_value tv;
+  if (seconds.tag != CS_INT && seconds.tag != CS_FLOAT)
+    cs_runtime_error_as("TypeError", line, "%s() argument 'seconds' must be int or float, got %s",
+                        f, cs_type_name(seconds));
+  if (!cs_builtin_callable(fn, line).as.b)
+    cs_runtime_error_as("TypeError", line, "%s() argument 'fn' must be callable, got %s", f,
+                        cs_type_name(fn));
+  sec = seconds.tag == CS_FLOAT ? seconds.as.d : (double)seconds.as.i;
+  if (repeat ? !(sec > 0) || !isfinite(sec) : !(sec >= 0) || !isfinite(sec)) {
+    cs_value d = cs_builtin_str(seconds, line);
+    cs_runtime_error_as("ValueError", line,
+                        repeat ? "every() seconds must be a positive number, got %.*s"
+                               : "after() seconds must not be negative, got %.*s",
+                        (int)d.as.s.len, d.as.s.p);
+  }
+  {
+    cs_value keep[1];
+    keep[0] = fn;
+    cs_gc_protect(keep, 1u);
+    t = cs_obj_new(CS_TIMER, line);
+    cs_gc_unprotect(1u);
+  }
+  t->as.tmr.fn = fn;
+  t->as.tmr.seconds = sec;
+  t->as.tmr.every = repeat ? sec : 0.0;
+  t->as.tmr.due = cs_os_clock() + sec;
+  t->as.tmr.seq = cs_lp_seq++;
+  t->as.tmr.active = true;
+  t->as.tmr.hidx = 0;
+  tv = cs_obj_value(t, CS_TIMER);
+  cs_gc_protect(&tv, 1u);
+  cs_lp_hpush(t, line);
+  cs_gc_unprotect(1u);
+  return tv;
+}
+
+cs_value cs_builtin_after(cs_value seconds, cs_value fn, int line) {
+  return cs_lp_timer(seconds, fn, false, line);
+}
+
+cs_value cs_builtin_every(cs_value seconds, cs_value fn, int line) {
+  return cs_lp_timer(seconds, fn, true, line);
+}
+
+static cs_value cs_method_timer(cs_value obj, const char* m, const cs_value* args, size_t n,
+                                int line) {
+  static const char* T = "timer";
+  cs_obj* t = obj.as.o;
+  (void)args;
+  if (strcmp(m, "cancel") == 0) {
+    cs_arity_fixed(T, m, 0u, n, line);
+    if (t->as.tmr.active) {
+      t->as.tmr.active = false;
+      cs_lp_hremove(t);
+    }
+    return cs_none();
+  }
+  cs_runtime_error_as("TypeError", line, "'%s' object has no method '%s'", T, m);
+}
+
+/* ---- entries ---- */
+
+static unsigned cs_lp_want(const cs_loop_ent* e) {
+  unsigned w = 0;
+  if (e->dead || e->o->as.sock.h == -1) return 0;
+  if (e->lis ? e->on_accept.tag != CS_NONE : (e->on_data.tag != CS_NONE && !e->eof))
+    w |= CS_EV_R;
+  if (e->wq_len > e->wq_off) w |= CS_EV_W;
+  return w;
+}
+
+static cs_loop_ent* cs_lp_entry(cs_obj* o, bool lis, int line) {
+  cs_loop_ent* e = o->as.sock.le;
+  if (e != NULL) return e;
+  cs_lp_ents = (cs_loop_ent**)cs_lp_grow(cs_lp_ents, &cs_lp_cap, cs_lp_n + 1u,
+                                         sizeof *cs_lp_ents, line);
+  /* every live entry may be released during one turn, after those already
+   * released in it: room for all of them, so cs_lp_release never grows */
+  cs_lp_grave = (cs_loop_ent**)cs_lp_grow(cs_lp_grave, &cs_lp_gcap, cs_lp_gn + cs_lp_n + 1u,
+                                          sizeof *cs_lp_grave, line);
+  e = (cs_loop_ent*)calloc(1u, sizeof *e);
+  if (e == NULL) cs_runtime_error(line, "out of memory");
+  e->o = o;
+  e->lis = lis;
+  e->on_accept = cs_none();
+  e->on_data = cs_none();
+  e->on_error = cs_none();
+  e->idx = cs_lp_n;
+  cs_lp_ents[cs_lp_n++] = e;
+  o->as.sock.le = e;
+  return e;
+}
+
+/* Unregisters and unlinks e (before its handle is closed). The memory goes
+ * to the graveyard while a turn may still name it, else it is freed. */
+static void cs_lp_release(cs_loop_ent* e) {
+  cs_loop_ent* last;
+  if (e->dead) return;
+  if (e->os_ev != 0) {
+    if (e->o->as.sock.h != -1) (void)cs_os_loop_set(e->o->as.sock.h, e, e->os_ev, 0u);
+    e->os_ev = 0;
+    cs_lp_nwatch--;
+  }
+  last = cs_lp_ents[--cs_lp_n];
+  cs_lp_ents[e->idx] = last;
+  last->idx = e->idx;
+  e->o->as.sock.le = NULL;
+  free(e->wq);
+  e->wq = NULL;
+  e->wq_off = e->wq_len = e->wq_cap = 0;
+  e->on_accept = e->on_data = e->on_error = cs_none();
+  e->dead = true;
+  if (cs_lp_running)
+    cs_lp_grave[cs_lp_gn++] = e; /* room reserved by cs_lp_entry */
+  else
+    free(e);
+}
+
+static void cs_lp_bury(void) {
+  while (cs_lp_gn > 0) free(cs_lp_grave[--cs_lp_gn]);
+}
+
+/* Brings the OS registration in step with e, then lets go of an entry the
+ * loop has no more use for. m names the operation for an OS failure. */
+static void cs_lp_settle(cs_loop_ent* e, const char* m, int line) {
+  unsigned w = cs_lp_want(e);
+  if (w != e->os_ev) {
+    int err = cs_os_loop_set(e->o->as.sock.h, e, e->os_ev, w);
+    if (err != 0) cs_runtime_error_as("OSError", line, "%s() failed: error %d", m, err);
+    if (e->os_ev == 0) cs_lp_nwatch++;
+    else if (w == 0) cs_lp_nwatch--;
+    e->os_ev = w;
+  }
+  if (w == 0 && !e->ending &&
+      (e->eof || (e->on_accept.tag == CS_NONE && e->on_data.tag == CS_NONE &&
+                  e->on_error.tag == CS_NONE)))
+    cs_lp_release(e);
+}
+
+static size_t cs_lp_pending(const cs_obj* o) {
+  const cs_loop_ent* e = o->as.sock.le;
+  return e != NULL ? e->wq_len - e->wq_off : 0u;
+}
+
+/* on_accept / on_data / on_error (SPEC §5.11.13). */
+static cs_value cs_lp_on(cs_obj* o, bool lis, const char* m, const char* T,
+                         const cs_value* args, size_t n, int line) {
+  cs_loop_ent* e;
+  cs_value fn;
+  cs_arity_fixed(T, m, 1u, n, line);
+  cs_net_check_open(o, m, T, line);
+  fn = args[0];
+  if (fn.tag != CS_NONE && !cs_builtin_callable(fn, line).as.b)
+    cs_runtime_error_as("TypeError", line, "%s() argument 'fn' must be callable or None, got %s",
+                        m, cs_type_name(fn));
+  if (fn.tag == CS_NONE && o->as.sock.le == NULL) return cs_none();
+  e = cs_lp_entry(o, lis, line);
+  if (m[3] == 'a') e->on_accept = fn;
+  else if (m[3] == 'd') e->on_data = fn;
+  else e->on_error = fn;
+  cs_lp_settle(e, m, line);
+  return cs_none();
+}
+
+/* write(data): what the OS takes now, the rest queued for the loop. */
+static cs_value cs_lp_write_method(cs_obj* o, const cs_value* args, size_t n, int line) {
+  static const char* T = "socket";
+  const char* p;
+  size_t len, sent = 0;
+  cs_loop_ent* e;
+  int r, oserr = 0;
+  cs_arity_fixed(T, "write", 1u, n, line);
+  cs_net_check_open(o, "write", T, line);
+  if (args[0].tag == CS_STRING || args[0].tag == CS_BYTES) {
+    p = args[0].as.s.p;
+    len = args[0].as.s.len;
+  } else if (args[0].tag == CS_BUFFER) {
+    p = (const char*)args[0].as.o->as.vec.data;
+    len = args[0].as.o->as.vec.len;
+  } else {
+    cs_runtime_error_as("TypeError", line,
+                        "write() argument 'data' must be text, bytes or buffer, got %s",
+                        cs_type_name(args[0]));
+  }
+  if (o->as.sock.shut) cs_runtime_error_as("OSError", line, "write() after shutdown()");
+  e = o->as.sock.le;
+  if (e != NULL && e->ending) cs_runtime_error_as("OSError", line, "write() after end()");
+  if (len == 0u) return cs_none();
+  if (e == NULL || e->wq_len == e->wq_off) {
+    r = cs_os_net_send_some(o->as.sock.h, p, len, &sent, &oserr);
+    if (r != CS_NET_OK) cs_net_raise_op("write", r, oserr, line);
+    if (sent == len) return cs_none();
+  }
+  e = cs_lp_entry(o, false, line); /* no GC allocation: p stays valid */
+  if (e->wq_off == e->wq_len) e->wq_off = e->wq_len = 0;
+  if (len - sent > e->wq_cap - e->wq_len) {
+    size_t need = e->wq_len - e->wq_off + (len - sent);
+    if (e->wq_off > 0) { /* compact first */
+      memmove(e->wq, e->wq + e->wq_off, e->wq_len - e->wq_off);
+      e->wq_len -= e->wq_off;
+      e->wq_off = 0;
+    }
+    if (need > e->wq_cap) {
+      size_t cap = e->wq_cap != 0u ? e->wq_cap : 65536u;
+      char* nq;
+      while (cap < need) cap *= 2u;
+      nq = (char*)realloc(e->wq, cap);
+      if (nq == NULL) cs_runtime_error(line, "out of memory");
+      e->wq = nq;
+      e->wq_cap = cap;
+    }
+  }
+  memcpy(e->wq + e->wq_len, p + sent, len - sent);
+  e->wq_len += len - sent;
+  cs_lp_settle(e, "write", line);
+  return cs_none();
+}
+
+/* end(): close now when nothing is queued, else once the queue is sent. */
+static cs_value cs_lp_end_method(cs_obj* o, size_t n, int line) {
+  cs_loop_ent* e = o->as.sock.le;
+  cs_arity_fixed("socket", "end", 0u, n, line);
+  if (o->as.sock.h == -1 || (e != NULL && e->ending)) return cs_none();
+  if (e == NULL || e->wq_len == e->wq_off) {
+    cs_net_close(o);
+    return cs_none();
+  }
+  e->ending = true;
+  return cs_none();
+}
+
+/* ---- dispatch ---- */
+
+static void cs_lp_call1(cs_value fn, cs_value arg) {
+  cs_value a[2];
+  a[0] = fn;
+  a[1] = arg;
+  cs_gc_protect(a, 2u);
+  (void)cs_call(fn, &a[1], 1u, NULL, 0u, cs_lp_line);
+  cs_gc_unprotect(2u);
+}
+
+/* The OSError the loop would raise for m/r, as a value (for on_error). */
+static cs_value cs_lp_make_err(const char* m, int r, int oserr) {
+  cs_handler h;
+  if (setjmp(h.env) == 0) {
+    cs_try_enter(&h, CS_H_CATCH);
+    cs_net_raise_op(m, r, oserr, cs_lp_line);
+  }
+  return h.exc;
+}
+
+/* A socket failed in the loop: close it, then on_error(e) or raise. */
+static void cs_lp_fail(cs_loop_ent* e, const char* m, int r, int oserr) {
+  cs_value keep[2];
+  keep[0] = e->on_error;
+  keep[1] = cs_none();
+  cs_net_close(e->o); /* releases e */
+  if (keep[0].tag == CS_NONE) cs_net_raise_op(m, r, oserr, cs_lp_line);
+  cs_gc_protect(keep, 2u);
+  keep[1] = cs_lp_make_err(m, r, oserr);
+  cs_gc_prot[cs_gc_nprot - 1u] = keep[1];
+  (void)cs_call(keep[0], &keep[1], 1u, NULL, 0u, cs_lp_line);
+  cs_gc_unprotect(2u);
+}
+
+static void cs_lp_accept(cs_loop_ent* e) {
+  int k;
+  for (k = 0; k < 16 && !e->dead && !cs_lp_stop && e->on_accept.tag != CS_NONE; k++) {
+    cs_netaddr local, peer;
+    intptr_t h = -1;
+    int r, oserr = 0;
+    r = cs_os_net_accept(e->o->as.sock.h, 0.0, &h, &local, &peer, &oserr);
+    if (r == CS_NET_TIMEDOUT) return; /* nothing more waiting */
+    if (r != CS_NET_OK) cs_net_raise_op("accept", r, oserr, cs_lp_line);
+    cs_lp_call1(e->on_accept, cs_net_new(CS_SOCKET, h, -1.0, &local, &peer, cs_lp_line));
+  }
+}
+
+static void cs_lp_read(cs_loop_ent* e) {
+  size_t got = 0;
+  int r, oserr = 0;
+  cs_value fn;
+  char* p;
+  if (cs_net_rcap < CS_LP_READ_MAX) {
+    char* nb = (char*)realloc(cs_net_rbuf, CS_LP_READ_MAX);
+    if (nb == NULL) cs_runtime_error(cs_lp_line, "out of memory");
+    cs_net_rbuf = nb;
+    cs_net_rcap = CS_LP_READ_MAX;
+  }
+  r = cs_os_net_recv(e->o->as.sock.h, cs_net_rbuf, CS_LP_READ_MAX, 0.0, &got, &oserr);
+  if (r == CS_NET_TIMEDOUT) return; /* nothing after all */
+  if (r != CS_NET_OK) {
+    cs_lp_fail(e, "recv", r, oserr);
+    return;
+  }
+  fn = e->on_data;
+  if (got == 0u) { /* the end of the stream: once, then no more reading */
+    cs_value keep[1];
+    keep[0] = fn;
+    cs_gc_protect(keep, 1u); /* settling may release e, which held fn */
+    e->eof = true;
+    e->on_data = cs_none();
+    cs_lp_settle(e, "recv", cs_lp_line); /* before the call: it may raise */
+    cs_lp_call1(fn, cs_bytes_of(NULL, 0u));
+    cs_gc_unprotect(1u);
+    return;
+  }
+  p = cs_gc_buf(CS_GC_BYTES, got, cs_lp_line); /* fn is still held by e */
+  memcpy(p, cs_net_rbuf, got);
+  cs_lp_call1(fn, cs_bytes_of(p, got));
+}
+
+static void cs_lp_flush(cs_loop_ent* e) {
+  size_t sent = 0;
+  int r, oserr = 0;
+  r = cs_os_net_send_some(e->o->as.sock.h, e->wq + e->wq_off, e->wq_len - e->wq_off, &sent,
+                          &oserr);
+  if (r != CS_NET_OK) {
+    cs_lp_fail(e, "write", r, oserr);
+    return;
+  }
+  e->wq_off += sent;
+  if (e->wq_off == e->wq_len) {
+    e->wq_off = e->wq_len = 0;
+    if (e->ending) {
+      cs_net_close(e->o);
+      return;
+    }
+  }
+  cs_lp_settle(e, "write", cs_lp_line);
+}
+
+/* One turn: wait, then the due timers, then the ready objects. */
+static void cs_lp_turn(void) {
+  cs_loop_ready rd[64];
+  double now, timeout = -1.0;
+  uint64_t limit;
+  size_t k, i;
+  if (cs_lp_hn > 0) {
+    timeout = cs_lp_heap[0]->as.tmr.due - cs_os_clock();
+    if (timeout < 0) timeout = 0;
+  }
+  k = cs_os_loop_wait(cs_lp_ents, cs_lp_n, timeout, rd, 64u);
+  now = cs_os_clock();
+  limit = cs_lp_seq; /* timers made from here on wait for the next turn */
+  while (cs_lp_hn > 0 && !cs_lp_stop) {
+    cs_obj* t = cs_lp_heap[0];
+    cs_value tv[1];
+    if (t->as.tmr.due > now || t->as.tmr.seq >= limit) break;
+    cs_lp_hremove(t);
+    if (t->as.tmr.every > 0) {
+      t->as.tmr.due += t->as.tmr.every;
+      if (t->as.tmr.due <= now) t->as.tmr.due = now + t->as.tmr.every; /* fell behind */
+      cs_lp_hpush(t, cs_lp_line);
+    } else {
+      t->as.tmr.active = false;
+    }
+    tv[0] = cs_obj_value(t, CS_TIMER); /* keeps the callback alive */
+    cs_gc_protect(tv, 1u);
+    (void)cs_call(t->as.tmr.fn, NULL, 0u, NULL, 0u, cs_lp_line);
+    cs_gc_unprotect(1u);
+  }
+  for (i = 0; i < k && !cs_lp_stop; i++) {
+    cs_loop_ent* e = rd[i].e;
+    if (e->dead) continue;
+    if (e->lis) {
+      if (rd[i].ev & CS_EV_R) cs_lp_accept(e);
+      continue;
+    }
+    if ((rd[i].ev & CS_EV_W) && (e->os_ev & CS_EV_W)) cs_lp_flush(e);
+    if (!e->dead && !cs_lp_stop && (rd[i].ev & CS_EV_R) && (e->os_ev & CS_EV_R)) cs_lp_read(e);
+  }
+}
+
+cs_value cs_builtin_run_loop(int line) {
+  cs_handler h;
+  if (cs_lp_running) cs_runtime_error_as("RuntimeError", line, "run_loop() is already running");
+  cs_lp_running = true;
+  cs_lp_stop = false;
+  cs_lp_line = line;
+  if (setjmp(h.env) == 0) {
+    cs_try_enter(&h, CS_H_FINALLY);
+    while (!cs_lp_stop && (cs_lp_nwatch > 0 || cs_lp_hn > 0)) {
+      cs_lp_turn();
+      cs_lp_bury();
+    }
+    cs_try_leave(&h);
+  } else {
+    cs_value exc = h.exc; /* first, before anything else */
+    cs_lp_running = false;
+    cs_lp_stop = false;
+    cs_lp_bury();
+    cs_rethrow(exc);
+  }
+  cs_lp_running = false;
+  cs_lp_stop = false;
+  cs_lp_bury();
+  return cs_none();
+}
+
+cs_value cs_builtin_stop_loop(int line) {
+  (void)line;
+  if (cs_lp_running) cs_lp_stop = true;
+  return cs_none();
 }
 
 /* ---- SPEC §5.11.11: json_text ------------------------------------------ *

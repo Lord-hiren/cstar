@@ -108,6 +108,9 @@ typedef enum cs_tag {
                 * owns its OS handle, which close() and the sweep release */
   CS_LISTENER, /* heap object: a listening TCP socket (tcp_listen); same
                 * ownership rule */
+  /* ---- SPEC §5.11.13 (0.6): the event loop ---- */
+  CS_TIMER,    /* heap object: an after()/every() timer; traces its callback.
+                * The loop holds it while it is active. */
   CS_MISSING   /* §13 binder sentinel: omitted parameter slot. MUST NEVER
                 * escape into user operations; ops hitting it report
                 * `internal error: missing argument`. */
@@ -932,6 +935,11 @@ cs_value cs_builtin_json_parse(cs_value src, int line);
  * arrives as cs_missing() when omitted. */
 cs_value cs_builtin_tcp_connect(cs_value host, cs_value port, cs_value timeout, int line);
 cs_value cs_builtin_tcp_listen(cs_value host, cs_value port, cs_value backlog, int line);
+/* SPEC §5.11.13: the event loop (shadowable builtins). */
+cs_value cs_builtin_after(cs_value seconds, cs_value fn, int line);
+cs_value cs_builtin_every(cs_value seconds, cs_value fn, int line);
+cs_value cs_builtin_run_loop(int line);
+cs_value cs_builtin_stop_loop(int line);
 cs_value cs_builtin_zip(const cs_value* pos, size_t npos, int line);
 
 /* Attribute deletion (SPEC §5.11.5 delattr): removes a dynamic instance
@@ -1064,7 +1072,18 @@ struct cs_obj {
       cs_netaddr local;  /* this end (a listener: its bound address) */
       cs_netaddr peer;   /* the other end (unused for a listener) */
       bool shut;         /* shutdown() was called */
+      struct cs_loop_ent* le; /* SPEC §5.11.13: the event loop's entry
+                               * (callbacks, write queue), NULL when none */
     } sock; /* CS_SOCKET, CS_LISTENER (SPEC §5.11.12) */
+    struct {
+      double due;      /* cs_os_clock time of the next call */
+      double every;    /* repeat interval; 0 for after() */
+      double seconds;  /* the interval as given (attribute `seconds`) */
+      cs_value fn;     /* the callback (traced) */
+      uint64_t seq;    /* creation order: ties on `due` */
+      size_t hidx;     /* index in the loop's timer heap while active */
+      bool active;
+    } tmr; /* CS_TIMER (SPEC §5.11.13) */
   } as;
 };
 
@@ -1890,6 +1909,7 @@ static inline bool cs_truthy(cs_value v, int line) {
     case CS_PROCESS: return true; /* SPEC §15.6: always truthy */
     case CS_SOCKET:
     case CS_LISTENER: return true; /* SPEC §5.11.12: always truthy */
+    case CS_TIMER: return true;    /* SPEC §5.11.13: always truthy */
     case CS_RANGE:
       /* Exact emptiness for any int64 bounds — this test never overflows:
        * step>0 → start < stop; step<0 → start > stop. */
