@@ -173,6 +173,8 @@ static void cs_http_display(struct cs_buf* b, cs_value v, int line);
 static void cs_hc_read(cs_loop_ent* e);
 static void cs_hc_open(cs_obj* sock, cs_obj* app, int line);
 static void cs_hc_drop(struct cs_hconn* c);
+static bool cs_hc_draining(const struct cs_hconn* c);
+static void cs_hc_end(cs_loop_ent* e);
 static bool cs_http_attr(cs_value obj, const char* name, cs_value* out, int line);
 static cs_value cs_method_app(cs_value obj, const char* m, const cs_value* args, size_t n,
                               int line);
@@ -10674,7 +10676,9 @@ static unsigned cs_lp_want(const cs_loop_ent* e) {
   if (e->lis) {
     if (e->on_accept.tag != CS_NONE || e->app != NULL) w |= CS_EV_R;
   } else if (e->hc != NULL) { /* SPEC §5.11.14: read while the replies keep up */
-    if (!e->eof && !e->ending && e->wq_len - e->wq_off < CS_HC_WQ_MAX) w |= CS_EV_R;
+    if (!e->eof && !e->ending &&
+        (cs_hc_draining(e->hc) || e->wq_len - e->wq_off < CS_HC_WQ_MAX))
+      w |= CS_EV_R;
   } else if (e->on_data.tag != CS_NONE && !e->eof) {
     w |= CS_EV_R;
   }
@@ -10957,7 +10961,11 @@ static void cs_lp_flush(cs_loop_ent* e) {
   e->wq_off += sent;
   if (e->wq_off == e->wq_len) {
     e->wq_off = e->wq_len = 0;
-    if (e->ending) {
+    if (e->ending && e->hc != NULL) { /* SPEC §5.11.14: replies sent */
+      e->ending = false;
+      cs_hc_end(e);
+      if (e->dead) return;
+    } else if (e->ending) {
       cs_net_close(e->o);
       return;
     }
@@ -11083,6 +11091,9 @@ typedef struct cs_hconn {
   size_t off, len, cap;
   bool close_after; /* close once the current reply is queued */
   bool cont_sent;   /* 100 Continue sent for the request at in[off] */
+  bool draining;    /* replies sent and the write side shut: reading to the
+                     * client's end, so unread bytes cannot reset the
+                     * connection before the client has the reply */
 } cs_hconn;
 
 /* A parsed request head; offsets are into the head. */
@@ -11321,6 +11332,27 @@ static void cs_http_free(cs_happ* a) {
 static void cs_hc_drop(cs_hconn* c) {
   free(c->in);
   free(c);
+}
+
+static bool cs_hc_draining(const cs_hconn* c) { return c->draining; }
+
+/* Ends a connection once its replies are sent: closes it when the client
+ * has finished sending, else shuts the write side and reads (discarding)
+ * until the client closes. The caller settles e if it is still alive. */
+static void cs_hc_end(cs_loop_ent* e) {
+  cs_hconn* c = e->hc;
+  c->off = c->len = 0;
+  if (e->wq_len > e->wq_off) {
+    e->ending = true; /* cs_lp_flush calls back once the queue is sent */
+    return;
+  }
+  if (e->eof) {
+    cs_net_close(e->o);
+    return;
+  }
+  if (!e->o->as.sock.shut) cs_os_net_shutdown(e->o->as.sock.h);
+  e->o->as.sock.shut = true;
+  c->draining = true;
 }
 
 cs_value cs_builtin_http_app(int line) {
@@ -11864,6 +11896,11 @@ static void cs_hc_reply(cs_value v, const cs_hroute* r, bool head, bool close, b
       if (v.tag != CS_TUPLE) status = 204;
       break;
     default:
+      if (v.tag == CS_TUPLE)
+        cs_runtime_error_as("TypeError", line,
+                            "handler for %s %.*s: body must be text, bytes, buffer, map, list or "
+                            "None, got %s",
+                            M, pl, P, cs_type_name(body));
       cs_runtime_error_as("TypeError", line,
                           "handler for %s %.*s returned %s; expected text, bytes, buffer, map, "
                           "list, tuple or None",
@@ -12214,17 +12251,14 @@ static void cs_hc_read(cs_loop_ent* e) {
     cs_lp_settle(e, "recv", cs_lp_line);
     return;
   }
+  if (c->draining) return; /* after the last reply: discarded */
   c->len += got;
   while (!e->dead && !e->ending && !c->close_after && cs_hc_one(e)) {
   }
   if (e->dead) return;
   if (c->close_after) {
-    c->off = c->len = 0;
-    if (e->wq_len == e->wq_off) {
-      cs_net_close(e->o);
-      return;
-    }
-    e->ending = true;
+    cs_hc_end(e);
+    if (e->dead) return;
   }
   cs_lp_settle(e, "recv", cs_lp_line);
 }

@@ -2082,7 +2082,9 @@ the handler returns; a handler cannot answer later or stream.
   TypeError `handler for <METHOD> <pattern> returned <t>; expected text,
   bytes, buffer, map, list, tuple or None`, `handler for <METHOD> <pattern>
   returned a tuple of <n>; expected (body, status) or (body, status,
-  headers)`, `handler for <METHOD> <pattern>: status must be int, got <t>`,
+  headers)`, `handler for <METHOD> <pattern>: body must be text, bytes,
+  buffer, map, list or None, got <t>` (a tuple's first item), `handler
+  for <METHOD> <pattern>: status must be int, got <t>`,
   `handler for <METHOD> <pattern>: headers must be a map, got <t>`,
   `handler for <METHOD> <pattern>: header names and values must be text`;
   ValueError `handler for <METHOD> <pattern>: status must be 200 to 599,
