@@ -1619,14 +1619,18 @@ class Emitter {
         // 2B §6.6: a function name read yields a function value. A
         // top-level (or main-declared) function closes over nothing; a
         // nested declaration's value is the hoisted closure stored in its
-        // owner local (or that local's cell when boxed).
-        const FuncDecl* fn = find_function(name);
-        if (fn && !fn->is_nested)
-          return "cs_fun_value(&" + meta_name(*fn) + ", NULL, 0u)";
+        // owner local (or that local's cell when boxed). The function's own
+        // nested declaration shadows a top-level function of the same name
+        // (semantic resolution looks at sc->nested first; calls already
+        // did, a value read took the top-level one — fixed in 0.6).
         const FuncDecl* own = cur_func_ ? find_own_nested(name) : nullptr;
-        if (!own)
+        if (!own) {
+          const FuncDecl* fn = find_function(name);
+          if (fn && !fn->is_nested)
+            return "cs_fun_value(&" + meta_name(*fn) + ", NULL, 0u)";
           fail("function value '" + name + "' not visible here (line " +
                std::to_string(line) + ")");
+        }
         size_t idx;
         if (!own_local_index(name, idx))
           fail("internal: nested function '" + name +

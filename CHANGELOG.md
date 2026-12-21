@@ -52,6 +52,12 @@ the Unreleased section use the names of their time. For the narrative see
 
 ### Fixed
 
+- **A nested function used as a value is the nested one.** Inside a
+  function that declares `inner():`, reading `inner` (`f = inner`,
+  `pass_on(inner)`) took a top-level function of the same name if there
+  was one, although calling `inner()` already reached the nested one; in an
+  imported module the same happened with a function of the entry file.
+  SPEC §7.2 makes the nested name a local, so it now wins in both.
 - **No warning about the CPU on Intel Xeon 6 machines.** With clang 18,
   `-march=native` on a CPU that reports AVX10 next to AVX-512 printed
   `warning: invalid feature combination: … will be promoted to avx10.1-512`

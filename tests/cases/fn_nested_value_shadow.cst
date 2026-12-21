@@ -1,0 +1,24 @@
+// A nested function used as a value (not only called) is the nested one even when a top-level function has the same name; before 0.6 the value read took the top-level function (SPEC §7.1, §7.2 rule 2)
+inner():
+    return "top-level inner"
+
+run():
+    inner():
+        return "nested inner"
+    f = inner
+    g = [inner][0]
+    return f() + " / " + g() + " / " + inner()
+
+pass_on(cb):
+    return cb()
+
+outer():
+    inner():
+        return "nested, passed as an argument"
+    return pass_on(inner)
+
+print(run())
+print(outer())
+print(inner())
+h = inner
+print(h())
