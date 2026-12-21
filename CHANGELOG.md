@@ -37,7 +37,9 @@ the Unreleased section use the names of their time. For the narrative see
   `after(seconds, fn)` and `every(seconds, fn)` return a `timer` with
   `cancel()`; `run_loop()` calls the callbacks until nothing is left to wait
   for, or until `stop_loop()`. Linux waits with `epoll`, Windows with
-  `WSAPoll`. All four names are shadowable.
+  `WSAPoll`. All four names are shadowable. If the operating system's wait
+  itself fails, `run_loop()` raises `OSError: run_loop() failed: <reason>`
+  rather than spinning.
 
 ### Fixed
 

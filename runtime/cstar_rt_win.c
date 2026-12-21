@@ -930,10 +930,11 @@ static WSAPOLLFD* cs_lp_pfd = NULL;
 static cs_loop_ent** cs_lp_pent = NULL;
 static size_t cs_lp_pcap = 0;
 
-static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
-                              cs_loop_ready* out, size_t cap) {
+static int cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
+                           cs_loop_ready* out, size_t cap, size_t* nready, int* oserr) {
   size_t i, k = 0, m = 0;
   int ms, r;
+  *nready = 0;
   if (n > cs_lp_pcap) {
     WSAPOLLFD* np = (WSAPOLLFD*)realloc(cs_lp_pfd, n * sizeof *np);
     cs_loop_ent** ne;
@@ -958,10 +959,14 @@ static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout
   ms = timeout < 0 ? -1 : timeout > 2e6 ? 2000000000 : (int)ceil(timeout * 1000.0);
   if (k == 0) { /* timers only */
     if (ms > 0) Sleep((DWORD)ms);
-    return 0;
+    return CS_NET_OK;
   }
   r = WSAPoll(cs_lp_pfd, (ULONG)k, ms);
-  if (r <= 0) return 0;
+  if (r == SOCKET_ERROR) {
+    if (WSAGetLastError() == WSAEINTR) return CS_NET_OK; /* the caller turns again */
+    return cs_net_fail(oserr); /* SPEC §5.11.13: run_loop() raises it, never spins */
+  }
+  if (r == 0) return CS_NET_OK;
   for (i = 0; i < k && m < cap; i++) {
     SHORT f = cs_lp_pfd[i].revents;
     unsigned ev = 0;
@@ -972,5 +977,6 @@ static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout
     out[m].ev = ev;
     m++;
   }
-  return m;
+  *nready = m;
+  return CS_NET_OK;
 }

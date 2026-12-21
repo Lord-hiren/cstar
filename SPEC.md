@@ -1861,7 +1861,10 @@ once and drops what is still queued.
 failed: <reason>`, `accept() failed: <reason>`, with §5.11.12's reasons)
 goes to the socket's `on_error` callback after the socket is closed;
 without one `run_loop()` raises it. A listener has no `on_error`: an
-accepting error is raised by `run_loop()` and the listener stays open. An exception raised by a
+accepting error is raised by `run_loop()` and the listener stays open. If
+the operating system's wait itself fails (anything but an interrupted wait,
+which is simply retried), `run_loop()` raises `OSError: run_loop() failed:
+<reason>` instead of turning again; what is watched stays watched. An exception raised by a
 callback leaves `run_loop()` the same way — it can be caught around the
 call, and the loop can be run again — and an uncaught one ends the program
 at the line that raised it.
@@ -1900,7 +1903,8 @@ values, then the OS.
   listener` (`on_data`, `on_error`, `write`, `on_accept`), the
   blocking-call texts above, `write() after shutdown()`, `write() after
   end()`, `write() failed: <reason>` (the OS refused what `write()` tried
-  to send at once), and the loop's errors above.
+  to send at once), `run_loop() failed: <reason>` (the wait failed), and
+  the loop's errors above.
 
 **Deviations from Node.js.** There are no promises, events by name or
 streams: one callback per kind of event. `tcp_connect` and the resolver

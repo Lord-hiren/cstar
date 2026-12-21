@@ -140,11 +140,13 @@ typedef struct {
  * 0 or the OS's error code. */
 static int cs_os_loop_set(intptr_t h, cs_loop_ent* e, unsigned old_ev, unsigned new_ev);
 /* Waits up to timeout seconds (< 0: until an event) for the registered
- * events and stores the ready entries in out (at most cap); returns how
- * many (0 after a timeout or a signal). ents/n are every entry: Windows
- * polls them, epoll keeps its own set. */
-static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
-                              cs_loop_ready* out, size_t cap);
+ * events and stores the ready entries in out (at most cap), their number in
+ * *nready (0 after a timeout or an interrupted wait). Returns CS_NET_OK, or
+ * a CS_NET_* failure with *oserr when the wait itself failed (SPEC
+ * §5.11.13: run_loop() raises it). ents/n are every entry: Windows polls
+ * them, epoll keeps its own set. */
+static int cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
+                           cs_loop_ready* out, size_t cap, size_t* nready, int* oserr);
 /* Sends what the OS takes now without waiting: *sent bytes (maybe 0). */
 static int cs_os_net_send_some(intptr_t h, const char* p, size_t n, size_t* sent,
                                int* oserr);
@@ -575,21 +577,26 @@ static int cs_os_loop_set(intptr_t h, cs_loop_ent* e, unsigned old_ev, unsigned 
   return epoll_ctl(cs_lp_epfd, op, (int)h, &ev) == 0 ? 0 : errno;
 }
 
-static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
-                              cs_loop_ready* out, size_t cap) {
+static int cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout,
+                           cs_loop_ready* out, size_t cap, size_t* nready, int* oserr) {
   struct epoll_event evs[64];
   int ms, k, i;
   size_t m = 0;
   (void)ents;
   (void)n;
+  *nready = 0;
   /* rounded up, so a timer is due when the wait ends (no early spin) */
   ms = timeout < 0 ? -1 : timeout > 2e6 ? 2000000000 : (int)ceil(timeout * 1000.0);
   if (cs_lp_epfd < 0) { /* timers only */
-    if (ms > 0) (void)poll(NULL, 0, ms);
-    return 0;
+    if (ms > 0) (void)poll(NULL, 0, ms); /* EINTR: the caller turns again */
+    return CS_NET_OK;
   }
   if (cap > 64u) cap = 64u;
   k = epoll_wait(cs_lp_epfd, evs, (int)cap, ms);
+  if (k < 0) {
+    if (errno == EINTR) return CS_NET_OK; /* a signal: the caller turns again */
+    return cs_net_fail(oserr);
+  }
   for (i = 0; i < k; i++) {
     uint32_t f = evs[i].events;
     unsigned ev = 0;
@@ -599,7 +606,8 @@ static size_t cs_os_loop_wait(cs_loop_ent* const* ents, size_t n, double timeout
     out[m].ev = ev;
     m++;
   }
-  return m; /* k < 0: a signal (EINTR) — the caller just turns again */
+  *nready = m;
+  return CS_NET_OK;
 }
 #endif
 
@@ -10873,12 +10881,14 @@ static void cs_lp_turn(void) {
   cs_loop_ready rd[64];
   double now, timeout = -1.0;
   uint64_t limit;
-  size_t k, i;
+  size_t k = 0, i;
+  int r, oserr = 0;
   if (cs_lp_hn > 0) {
     timeout = cs_lp_heap[0]->as.tmr.due - cs_os_clock();
     if (timeout < 0) timeout = 0;
   }
-  k = cs_os_loop_wait(cs_lp_ents, cs_lp_n, timeout, rd, 64u);
+  r = cs_os_loop_wait(cs_lp_ents, cs_lp_n, timeout, rd, 64u, &k, &oserr);
+  if (r != CS_NET_OK) cs_net_raise_op("run_loop", r, oserr, cs_lp_line); /* never spin */
   now = cs_os_clock();
   limit = cs_lp_seq; /* timers made from here on wait for the next turn */
   while (cs_lp_hn > 0 && !cs_lp_stop) {
