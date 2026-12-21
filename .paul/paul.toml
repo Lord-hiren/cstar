@@ -21,7 +21,9 @@ status = "in_progress"
 plans_completed = 1
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "17-02"
+plan_path = "phases/17-event-loop/17-02-PLAN.md"
 
 [satellite]
 groom = true

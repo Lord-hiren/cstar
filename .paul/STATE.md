@@ -11,15 +11,15 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop): 17-01 done (Linux, epoll; WSAPoll cross-compiled), 17-02 (Windows parity) next. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
+**Current focus:** v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop): 17-01 done (Linux, epoll; WSAPoll cross-compiled), 17-02 (Windows parity) planned, awaiting approval. Still open: publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
-Phase: 17 of 19 — 3rd of 5 in v0.6 (Event loop) — In progress
-Plan: 17-01 complete (SUMMARY written); 17-02 not planned yet
-Status: Loop closed, ready for the next PLAN
-Last activity: 2026-12-21 — 17-01 unified (.paul/phases/17-event-loop/17-01-SUMMARY.md); gc_loop topped up to 1 000 000 created/cancelled timers for AC-2 (73cd62a, 519/0); connections stay 2 000 echo rounds (100 000 would exhaust loopback ports). Before: applied 17-01 in 3 commits (e1b9d92 builtins/SPEC/editor/docs, d316c15 runtime: epoll + WSAPoll, 937ee9a cases + loop_python/loop_winsock). Gates: make 0 warnings, CI=true make test 519/0 (493 cases + 26 extra, loop_python 50 ok), make windows sdk 0 warnings (runtime also -Wall -Wextra clean for both OSes), smoke 1744/0, check_docs links 375/0 samples 69/0; a planted reversed timer order fails bi_loop_timers. Windows loop not run yet (no Windows here): windows-test runs every bi_loop_ case and loop_winsock on the next push. Before 17-01: Phase 16 complete. 16-02 unified: CI run 50658706763 (c24687c) green except windows-test 484/1 (bi_tcp_errors: a 64 MiB send to a non-reading peer never timed out) + 16/16 e2e; fixed in d6afe32 (Winsock send calls ≤ 64 KiB; local gates 510/0, smoke 1688/0, make windows sdk 0 warnings); SPEC §10 note on the ~2 s refused connect (8a0aeee, docs 374/67). Push checkpoint answered "next" → later: the fix's Windows run is deferred
+Phase: 17 of 19 — 3rd of 5 in v0.6 (Event loop) — Planning
+Plan: 17-02 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-21 — Created .paul/phases/17-event-loop/17-02-PLAN.md (a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` instead of spinning, SPEC first; local gates; push checkpoint for windows-test; fix round). Before: 17-01 unified (.paul/phases/17-event-loop/17-01-SUMMARY.md); gc_loop topped up to 1 000 000 created/cancelled timers for AC-2 (73cd62a, 519/0); connections stay 2 000 echo rounds (100 000 would exhaust loopback ports). Before: applied 17-01 in 3 commits (e1b9d92 builtins/SPEC/editor/docs, d316c15 runtime: epoll + WSAPoll, 937ee9a cases + loop_python/loop_winsock). Gates: make 0 warnings, CI=true make test 519/0 (493 cases + 26 extra, loop_python 50 ok), make windows sdk 0 warnings (runtime also -Wall -Wextra clean for both OSes), smoke 1744/0, check_docs links 375/0 samples 69/0; a planted reversed timer order fails bi_loop_timers. Windows loop not run yet (no Windows here): windows-test runs every bi_loop_ case and loop_winsock on the next push. Before 17-01: Phase 16 complete. 16-02 unified: CI run 50658706763 (c24687c) green except windows-test 484/1 (bi_tcp_errors: a 64 MiB send to a non-reading peer never timed out) + 16/16 e2e; fixed in d6afe32 (Winsock send calls ≤ 64 KiB; local gates 510/0, smoke 1688/0, make windows sdk 0 warnings); SPEC §10 note on the ~2 s refused connect (8a0aeee, docs 374/67). Push checkpoint answered "next" → later: the fix's Windows run is deferred
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN (17-02)]
+  ✓        ○        ○     [Plan 17-02 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -176,9 +176,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: 17-01 unified
-Next action: /paul:plan for 17-02 (Windows parity + CI for the event loop); its proof needs you to push phase-16-tcp-sockets and phase-17-event-loop
-Resume file: .paul/phases/17-event-loop/17-01-SUMMARY.md
+Stopped at: Plan 17-02 created
+Next action: Review and approve plan, then run /paul:apply .paul/phases/17-event-loop/17-02-PLAN.md (its checkpoint asks you to push phase-16-tcp-sockets and phase-17-event-loop)
+Resume file: .paul/phases/17-event-loop/17-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
