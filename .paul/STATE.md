@@ -17,8 +17,8 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
 Phase: 16 of 19 — 2nd of 5 in v0.6 (Cross-platform TCP sockets) — In progress
-Plan: 16-02 applying — Tasks 1–2 done (98b4b25; 756df09 adds tcp_localhost_win for AC-4's timing; d6508d4 fixes clang 18's AVX10 warning, your "yes, add the fix first"), waiting at the push checkpoint
-Status: APPLY paused at checkpoint:human-action (push for CI)
+Plan: 16-02 applying — Tasks 1–2 done; Task 3 fix round 1: CI run 50658706763 (c24687c) green except windows-test (484/1: bi_tcp_errors, a 64 MiB send to a non-reading peer returned instead of timing out); fixed in d6afe32 (Winsock send calls capped at 64 KiB)
+Status: APPLY paused at checkpoint:human-action (push fix round 1 for CI)
 Last activity: 2026-12-20 — AVX10 warning fixed test-first (clang_avx10_quiet failed, then passed; gates: make 0 warnings, CI=true make test 510/0, make windows sdk 0 warnings, smoke 1688/0, docs 374/67; clang 14 in ubuntu:22.04: make 0 warnings, suite 510/0). Before: tcp_localhost_win added (the Windows harness prints no per-case times, so AC-4's ::1 and localhost times now go into the public end-to-end notice; Linux dry run PASS, a forced wrong outcome FAILs); the v0.4.0 tag's linux Build failure diagnosed from public CI data (probable cause under Deferred Issues). Before: tcp_winsock added; local gates green (509/0, smoke 1688/0, docs 374/67, make windows sdk 0 warnings)
 
 Progress:
@@ -169,9 +169,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 
 ## Session Continuity
 
-Last session: 2026-12-20
-Stopped at: 16-02 push checkpoint (Tasks 1–2 committed, + 756df09 tcp_localhost_win, d6508d4 the AVX10 warning fix)
-Next action: you push `git push origin phase-15-json phase-16-tcp-sockets` and say "pushed" — Claude reads the run from GitHub's public API (jobs, the ::error:: annotations, the ::notice:: summaries with tcp_localhost_win's times; raw logs need sign-in) → Task 3 (fix round or close), then /paul:unify
+Last session: 2026-12-21
+Stopped at: 16-02 Task 3 fix round 1 committed (d6afe32); run 50658706763: linux, dist, linux-install ×3 (::1 fine), windows-install ×2 green; windows-test 484/1 + end-to-end 16/0; AC-4 times: ::1 refused 2013 ms, localhost → 127.0.0.1 2033 ms
+Next action: you push `git push origin phase-16-tcp-sockets` and say "pushed" — Claude reads the run from GitHub's public API (jobs, the ::error:: annotations, the ::notice:: summaries with tcp_localhost_win's times; raw logs need sign-in) → Task 3 (fix round or close), then /paul:unify
 Resume file: .paul/phases/16-tcp-sockets/16-02-PLAN.md
 
 ---
