@@ -34,8 +34,8 @@ unlocks the next:
 ## Current Milestone
 
 **v0.6 Built-in Server & JSON** (v0.6.0)
-Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 1/2 (16-01 ✅)
-Phases: 1 of 5 complete (details under Planned Milestones → v0.6)
+Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 next
+Phases: 2 of 5 complete (details under Planned Milestones → v0.6)
 
 v0.4 and v0.5 are code-complete; their milestone closes wait on publishing 0.4.0 (below: the v0.4 record).
 
@@ -234,7 +234,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 | Phase | Focus | Research |
 |-------|-------|----------|
 | 15 | ✅ Complete 2026-12-20 (2/2 plans; Windows CI pending push) — JSON parse and stringify: 15-01 SPEC §5.11.11 + `json_text(value[, indent])`, byte-identical to Python `json.dumps` (0 diffs / 480 000 values); 15-02 `json_parse(source)` with Python 3.12 `json.loads` values, messages and positions (0 diffs / 300 000 documents); 85 builtins | Done in 15-01/15-02 |
-| 16 | 🚧 In progress (1/2 plans) — Cross-platform TCP sockets: 16-01 (✅ 2026-12-20) SPEC §5.11.12 + Linux (`tcp_connect`/`tcp_listen` → socket/listener objects, blocking + timeouts, IPv4/IPv6, DNS; Winsock cross-compiled; 4 MiB both ways vs Python; 87 builtins); 16-02 Windows parity + CI (planned 2026-12-20) | Decided in planning (2026-12-20) |
+| 16 | ✅ Complete 2026-12-21 (2/2 plans) — Cross-platform TCP sockets: 16-01 (✅ 2026-12-20) SPEC §5.11.12 + Linux (`tcp_connect`/`tcp_listen` → socket/listener objects, blocking + timeouts, IPv4/IPv6, DNS; Winsock cross-compiled; 4 MiB both ways vs Python; 87 builtins); 16-02 (✅ 2026-12-21) Windows parity: tcp_winsock/tcp_localhost_win in the Windows harness, CI run 50658706763 484/485 + 16/16 e2e, linux-install ::1 green; the send-timeout fix (64 KiB Winsock calls) awaits its Windows run; ~2 s refused connect in SPEC §10 | Done in 16-01/16-02 |
 | 17 | Event loop (epoll/IOCP vs libuv) | Likely |
 | 18 | HTTP server API: routes, request/response, static files | Unlikely |
 | 19 | Object- and text-heavy speed (the `ptrlist` 0.35× gap); benchmarks vs Node.js and Flask | Likely |
@@ -297,4 +297,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-20 (Phase 15 complete; Phase 16 next)*
+*Last updated: 2026-12-21 (Phase 16 complete; Phase 17 next)*

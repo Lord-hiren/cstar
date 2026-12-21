@@ -15,21 +15,19 @@ status = "in_progress"
 phases = 5
 
 [phase]
-number = 16
-name = "Cross-platform TCP sockets"
-status = "in_progress"
-plans_completed = 1
+number = 17
+name = "Event loop"
+status = "not_started"
+plans_completed = 0
 
 [loop]
-position = "APPLY"
-plan = "16-02"
-plan_path = "phases/16-tcp-sockets/16-02-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 36
-total_phases = 37
-phases_completed = 15
-last_activity = "2026-12-20T16:45:00Z"
+total_plans = 37
+total_phases = 38
+phases_completed = 16
+last_activity = "2026-12-21T09:00:00Z"
