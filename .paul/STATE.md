@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-20 — after Phase 15)
 
 Milestone: v0.6 Built-in Server & JSON (started 2026-12-20; v0.4 and v0.5 code-complete, their closes wait on publishing)
 Phase: 18 of 19 — 4th of 5 in v0.6 (HTTP server API) — In progress
-Plan: 18-02 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-21 — Created .paul/phases/18-http-server/18-02-PLAN.md (app.static + Windows http_winsock). Before: 18-01 unified (.paul/phases/18-http-server/18-01-SUMMARY.md). APPLY 18-01 done on phase-18-http-server: 3c644de (SPEC §5.11.14, compiler, editor, 92 builtins), eaace2a (runtime: CS_APP/CS_REQUEST, parser, router, replies on loop entries), 10f009e (fix found while testing: a nested function read as a value took a same-named top-level function; fn_nested_value_shadow), eda260a (lingering close; tuple-body error), 92638d6 (8 http cases + httpc/httpuse fixtures, http_python = 27th CLI check, guide sections). Gates: CI=true make test 529/0, smoke 1770/0, docs links 376/0 samples 71/0, make + make windows sdk 0 warnings, runtime -Wall -Wextra clean (clang, llvm-mingw); GC-every-safepoint build gave identical output; planted route-order bug failed bi_http_app_routes. Before: Created .paul/phases/18-http-server/18-01-PLAN.md (branch phase-18-http-server from phase-17-event-loop). Before: Phase 17 complete (transition). 17-02 unified: a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (126f73d; fault-injected, no spin); local gates green (519/0, smoke 1744/0, docs 375/0 + 69/0, make windows sdk 0 warnings); push checkpoint answered "next" → later, so the WSAPoll loop and d6afe32 still wait for their first Windows run. Before: 17-01 (event loop, SPEC §5.11.13, epoll; loop_python 50 clients)
+Plan: 18-02 applying — Tasks 1–3 done, at the push checkpoint (Task 4)
+Status: APPLY at checkpoint (push phase-18-http-server for windows-test)
+Last activity: 2026-12-21 — APPLY 18-02 Tasks 1–3: 26697cf (SPEC static files, editor, guides), b651aec (runtime: mounts, cs_os_realpath/file_info both OSes, Content-Type table, 301/304/403/404/405), 18528f6 (bi_http_app_static(+_errors), fixtures lib/www, lib/www2, http_python static script, http_winsock). Gates: CI=true make test 531/0, http_python 3/3, smoke 1775/0, docs 376/0 + 72/0, 0 warnings (make, make windows sdk, -Wall -Wextra clang + llvm-mingw); planted bugs (dot-segment check, containment) caught by the case / http_python; 403 verified with root's DAC-bypass capabilities dropped. Before: Created .paul/phases/18-http-server/18-02-PLAN.md (app.static + Windows http_winsock). Before: 18-01 unified (.paul/phases/18-http-server/18-01-SUMMARY.md). APPLY 18-01 done on phase-18-http-server: 3c644de (SPEC §5.11.14, compiler, editor, 92 builtins), eaace2a (runtime: CS_APP/CS_REQUEST, parser, router, replies on loop entries), 10f009e (fix found while testing: a nested function read as a value took a same-named top-level function; fn_nested_value_shadow), eda260a (lingering close; tuple-body error), 92638d6 (8 http cases + httpc/httpuse fixtures, http_python = 27th CLI check, guide sections). Gates: CI=true make test 529/0, smoke 1770/0, docs links 376/0 samples 71/0, make + make windows sdk 0 warnings, runtime -Wall -Wextra clean (clang, llvm-mingw); GC-every-safepoint build gave identical output; planted route-order bug failed bi_http_app_routes. Before: Created .paul/phases/18-http-server/18-01-PLAN.md (branch phase-18-http-server from phase-17-event-loop). Before: Phase 17 complete (transition). 17-02 unified: a failing epoll/WSAPoll wait raises `OSError: run_loop() failed: <reason>` (126f73d; fault-injected, no spin); local gates green (519/0, smoke 1744/0, docs 375/0 + 69/0, make windows sdk 0 warnings); push checkpoint answered "next" → later, so the WSAPoll loop and d6afe32 still wait for their first Windows run. Before: 17-01 (event loop, SPEC §5.11.13, epoll; loop_python 50 clients)
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -36,7 +36,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 18-02 created, awaiting approval]
+  ✓        ◐        ○     [APPLY 18-02: tasks 1–3 done, push checkpoint open]
 ```
 
 ## Accumulated Context
@@ -184,8 +184,8 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: Plan 18-02 created
-Next action: Review and approve plan, then run /paul:apply .paul/phases/18-http-server/18-02-PLAN.md
+Stopped at: 18-02 push checkpoint (Task 4)
+Next action: your answer: push phase-18-http-server and report windows-test, or "next" (later); then /paul:unify .paul/phases/18-http-server/18-02-PLAN.md
 Resume file: .paul/phases/18-http-server/18-02-PLAN.md
 
 ---
