@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus twenty-five CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus twenty-six CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -22,7 +22,8 @@
 # (cacheless_cleanup), the built-in SHA-256 against its test vectors and
 # `sha256sum` (sha256_builtin), the HTTP builtins against a local echo server
 # (http_local; needs python3), the TCP builtins against Python's socket module
-# (tcp_python; needs python3), args()/env()
+# (tcp_python; needs python3), the event loop against 50 Python clients
+# (loop_python; needs python3), args()/env()
 # with real arguments and variables through run and build (argenv),
 # local C headers in the run-cache key (header_cache), the entry path as
 # given in the run-cache key (source_path_cache), a relative extern library
@@ -55,8 +56,9 @@ XDG_CACHE_HOME="$(mktemp -d)"
 work="$(mktemp -d)"
 http_pid=""
 tcp_pid=""
+loop_pid=""
 pm_proc=""
-trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
+trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$loop_pid" ] && kill "$loop_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
 
 pass=0
 fail=0
@@ -682,6 +684,49 @@ if [ -n "$detail" ]; then
   report_fail "$n" "tcp_python" "$detail"
 else
   report_pass "$n" "tcp_python"
+fi
+
+# Extra check (o3): loop_python — the event loop against 50 concurrent
+# clients (SPEC §5.11.13): tests/loop/server.cst echoes on the loop and writes
+# its port to a file; tests/loop/clients.py connects 50 threads at once, each
+# sending 64 KiB in random pieces, and prints "50 ok" only when every echo
+# matches. The server gives up after 20 seconds and is killed in every branch.
+n=$((n + 1))
+detail=""
+if command -v python3 >/dev/null 2>&1; then
+  rm -f "$work/loop.port"
+  "$cstar" run tests/loop/server.cst "$work/loop.port" >"$work/loop.s.out" 2>"$work/loop.s.err" &
+  loop_pid=$!
+  loop_port=""
+  for _ in $(seq 1 400); do
+    loop_port="$(head -n 1 "$work/loop.port" 2>/dev/null)"
+    [ -n "$loop_port" ] && break
+    kill -0 "$loop_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$loop_port" ]; then
+    py_out="$(python3 tests/loop/clients.py "$loop_port" 2>&1)"
+    [ "$py_out" = "50 ok" ] ||
+      detail+="  python clients printed: $(printf '%s\n' "$py_out" | head -n 5)"$'\n'
+    wait "$loop_pid"
+    loop_rc=$?
+    [ "$loop_rc" -eq 0 ] || detail+="  cstar server: exit code $loop_rc"$'\n'
+    [ "$(cat "$work/loop.s.out")" = "cstar loop server 50 3276800" ] ||
+      detail+="  cstar server printed: $(head -n 3 "$work/loop.s.out")"$'\n'
+    [ -s "$work/loop.s.err" ] && detail+="  cstar server stderr: $(head -n 3 "$work/loop.s.err")"$'\n'
+  else
+    detail+="  the cstar server did not start: $(head -n 3 "$work/loop.s.err")"$'\n'
+  fi
+  kill "$loop_pid" 2>/dev/null
+  wait "$loop_pid" 2>/dev/null
+  loop_pid=""
+else
+  detail+="  python3 not found (the Python clients need it)"$'\n'
+fi
+if [ -n "$detail" ]; then
+  report_fail "$n" "loop_python" "$detail"
+else
+  report_pass "$n" "loop_python"
 fi
 
 # Extra check (p): argenv — args() and env() with real program arguments and

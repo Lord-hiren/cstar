@@ -1,0 +1,621 @@
+// event-loop errors in SPEC order (types, values, closed objects, blocking calls on watched objects, write after shutdown/end, send/shutdown with queued data), on_error after a reset, a callback exception leaving run_loop (which runs again), a nested run_loop (SPEC §5.11.13)
+nop():
+    return None
+
+srv = tcp_listen("127.0.0.1", 0)
+c = tcp_connect("127.0.0.1", srv.port, 5)
+s = srv.accept()
+closed_lis = tcp_listen("127.0.0.1", 0)
+closed_lis.close()
+t0 = after(5, nop)
+t0.cancel()
+
+print("-- argument types and values")
+try:
+    after("1", nop)
+    print("after text: no error")
+except TypeError as e:
+    print("after text:", e)
+except ValueError as e:
+    print("after text:", e)
+except OSError as e:
+    print("after text:", e)
+except RuntimeError as e:
+    print("after text:", e)
+except AttributeError as e:
+    print("after text:", e)
+try:
+    after(1, 5)
+    print("after fn: no error")
+except TypeError as e:
+    print("after fn:", e)
+except ValueError as e:
+    print("after fn:", e)
+except OSError as e:
+    print("after fn:", e)
+except RuntimeError as e:
+    print("after fn:", e)
+except AttributeError as e:
+    print("after fn:", e)
+try:
+    after(1, None)
+    print("after none fn: no error")
+except TypeError as e:
+    print("after none fn:", e)
+except ValueError as e:
+    print("after none fn:", e)
+except OSError as e:
+    print("after none fn:", e)
+except RuntimeError as e:
+    print("after none fn:", e)
+except AttributeError as e:
+    print("after none fn:", e)
+try:
+    after(-1, nop)
+    print("after neg: no error")
+except TypeError as e:
+    print("after neg:", e)
+except ValueError as e:
+    print("after neg:", e)
+except OSError as e:
+    print("after neg:", e)
+except RuntimeError as e:
+    print("after neg:", e)
+except AttributeError as e:
+    print("after neg:", e)
+try:
+    after(float("nan"), nop)
+    print("after nan: no error")
+except TypeError as e:
+    print("after nan:", e)
+except ValueError as e:
+    print("after nan:", e)
+except OSError as e:
+    print("after nan:", e)
+except RuntimeError as e:
+    print("after nan:", e)
+except AttributeError as e:
+    print("after nan:", e)
+try:
+    after(float("inf"), nop)
+    print("after inf: no error")
+except TypeError as e:
+    print("after inf:", e)
+except ValueError as e:
+    print("after inf:", e)
+except OSError as e:
+    print("after inf:", e)
+except RuntimeError as e:
+    print("after inf:", e)
+except AttributeError as e:
+    print("after inf:", e)
+try:
+    every(0, nop)
+    print("every zero: no error")
+except TypeError as e:
+    print("every zero:", e)
+except ValueError as e:
+    print("every zero:", e)
+except OSError as e:
+    print("every zero:", e)
+except RuntimeError as e:
+    print("every zero:", e)
+except AttributeError as e:
+    print("every zero:", e)
+try:
+    every(-0.5, nop)
+    print("every neg: no error")
+except TypeError as e:
+    print("every neg:", e)
+except ValueError as e:
+    print("every neg:", e)
+except OSError as e:
+    print("every neg:", e)
+except RuntimeError as e:
+    print("every neg:", e)
+except AttributeError as e:
+    print("every neg:", e)
+try:
+    every(float("inf"), nop)
+    print("every inf: no error")
+except TypeError as e:
+    print("every inf:", e)
+except ValueError as e:
+    print("every inf:", e)
+except OSError as e:
+    print("every inf:", e)
+except RuntimeError as e:
+    print("every inf:", e)
+except AttributeError as e:
+    print("every inf:", e)
+try:
+    every(True, nop)
+    print("every bool: no error")
+except TypeError as e:
+    print("every bool:", e)
+except ValueError as e:
+    print("every bool:", e)
+except OSError as e:
+    print("every bool:", e)
+except RuntimeError as e:
+    print("every bool:", e)
+except AttributeError as e:
+    print("every bool:", e)
+try:
+    s.on_data(3)
+    print("on_data int: no error")
+except TypeError as e:
+    print("on_data int:", e)
+except ValueError as e:
+    print("on_data int:", e)
+except OSError as e:
+    print("on_data int:", e)
+except RuntimeError as e:
+    print("on_data int:", e)
+except AttributeError as e:
+    print("on_data int:", e)
+try:
+    s.on_error("x")
+    print("on_error text: no error")
+except TypeError as e:
+    print("on_error text:", e)
+except ValueError as e:
+    print("on_error text:", e)
+except OSError as e:
+    print("on_error text:", e)
+except RuntimeError as e:
+    print("on_error text:", e)
+except AttributeError as e:
+    print("on_error text:", e)
+try:
+    srv.on_accept([])
+    print("on_accept list: no error")
+except TypeError as e:
+    print("on_accept list:", e)
+except ValueError as e:
+    print("on_accept list:", e)
+except OSError as e:
+    print("on_accept list:", e)
+except RuntimeError as e:
+    print("on_accept list:", e)
+except AttributeError as e:
+    print("on_accept list:", e)
+try:
+    s.write(7)
+    print("write int: no error")
+except TypeError as e:
+    print("write int:", e)
+except ValueError as e:
+    print("write int:", e)
+except OSError as e:
+    print("write int:", e)
+except RuntimeError as e:
+    print("write int:", e)
+except AttributeError as e:
+    print("write int:", e)
+try:
+    s.write(None)
+    print("write none: no error")
+except TypeError as e:
+    print("write none:", e)
+except ValueError as e:
+    print("write none:", e)
+except OSError as e:
+    print("write none:", e)
+except RuntimeError as e:
+    print("write none:", e)
+except AttributeError as e:
+    print("write none:", e)
+try:
+    s.on_data()
+    print("on_data arity: no error")
+except TypeError as e:
+    print("on_data arity:", e)
+except ValueError as e:
+    print("on_data arity:", e)
+except OSError as e:
+    print("on_data arity:", e)
+except RuntimeError as e:
+    print("on_data arity:", e)
+except AttributeError as e:
+    print("on_data arity:", e)
+try:
+    s.write(b"a", b"b")
+    print("write arity: no error")
+except TypeError as e:
+    print("write arity:", e)
+except ValueError as e:
+    print("write arity:", e)
+except OSError as e:
+    print("write arity:", e)
+except RuntimeError as e:
+    print("write arity:", e)
+except AttributeError as e:
+    print("write arity:", e)
+try:
+    s.end(1)
+    print("end arity: no error")
+except TypeError as e:
+    print("end arity:", e)
+except ValueError as e:
+    print("end arity:", e)
+except OSError as e:
+    print("end arity:", e)
+except RuntimeError as e:
+    print("end arity:", e)
+except AttributeError as e:
+    print("end arity:", e)
+try:
+    t0.cancel(1)
+    print("cancel arity: no error")
+except TypeError as e:
+    print("cancel arity:", e)
+except ValueError as e:
+    print("cancel arity:", e)
+except OSError as e:
+    print("cancel arity:", e)
+except RuntimeError as e:
+    print("cancel arity:", e)
+except AttributeError as e:
+    print("cancel arity:", e)
+try:
+    t0.stop()
+    print("timer method: no error")
+except TypeError as e:
+    print("timer method:", e)
+except ValueError as e:
+    print("timer method:", e)
+except OSError as e:
+    print("timer method:", e)
+except RuntimeError as e:
+    print("timer method:", e)
+except AttributeError as e:
+    print("timer method:", e)
+try:
+    print(t0.closed)
+    print("timer attr: no error")
+except TypeError as e:
+    print("timer attr:", e)
+except ValueError as e:
+    print("timer attr:", e)
+except OSError as e:
+    print("timer attr:", e)
+except RuntimeError as e:
+    print("timer attr:", e)
+except AttributeError as e:
+    print("timer attr:", e)
+try:
+    srv.write(b"x")
+    print("listener write: no error")
+except TypeError as e:
+    print("listener write:", e)
+except ValueError as e:
+    print("listener write:", e)
+except OSError as e:
+    print("listener write:", e)
+except RuntimeError as e:
+    print("listener write:", e)
+except AttributeError as e:
+    print("listener write:", e)
+try:
+    s.on_accept(nop)
+    print("socket on_accept: no error")
+except TypeError as e:
+    print("socket on_accept:", e)
+except ValueError as e:
+    print("socket on_accept:", e)
+except OSError as e:
+    print("socket on_accept:", e)
+except RuntimeError as e:
+    print("socket on_accept:", e)
+except AttributeError as e:
+    print("socket on_accept:", e)
+try:
+    t0.active = True
+    print("timer set: no error")
+except TypeError as e:
+    print("timer set:", e)
+except ValueError as e:
+    print("timer set:", e)
+except OSError as e:
+    print("timer set:", e)
+except RuntimeError as e:
+    print("timer set:", e)
+except AttributeError as e:
+    print("timer set:", e)
+
+print("-- None on an unwatched object does nothing")
+s.on_data(None)
+s.on_error(None)
+srv.on_accept(None)
+run_loop()
+
+print("-- blocking calls on watched objects")
+s.on_data(nop)
+try:
+    s.recv(10)
+    print("recv watched: no error")
+except TypeError as e:
+    print("recv watched:", e)
+except ValueError as e:
+    print("recv watched:", e)
+except OSError as e:
+    print("recv watched:", e)
+except RuntimeError as e:
+    print("recv watched:", e)
+except AttributeError as e:
+    print("recv watched:", e)
+s.on_data(None)
+c.send(b"hi")
+print(s.recv(2))
+s.on_error(nop)          // on_error alone does not take the reading
+c.send(b"!")
+print(s.recv(1))
+s.on_error(None)
+srv.on_accept(nop)
+try:
+    srv.accept()
+    print("accept watched: no error")
+except TypeError as e:
+    print("accept watched:", e)
+except ValueError as e:
+    print("accept watched:", e)
+except OSError as e:
+    print("accept watched:", e)
+except RuntimeError as e:
+    print("accept watched:", e)
+except AttributeError as e:
+    print("accept watched:", e)
+srv.on_accept(None)
+
+print("-- queued data")
+big = b"0123456789abcdef"
+for i in range(18):
+    big += big            // 4 MiB
+s.write(big)
+print(s.pending > 0, s.pending <= len(big))
+try:
+    s.send(b"x")
+    print("send pending: no error")
+except TypeError as e:
+    print("send pending:", e)
+except ValueError as e:
+    print("send pending:", e)
+except OSError as e:
+    print("send pending:", e)
+except RuntimeError as e:
+    print("send pending:", e)
+except AttributeError as e:
+    print("send pending:", e)
+try:
+    s.shutdown()
+    print("shutdown pending: no error")
+except TypeError as e:
+    print("shutdown pending:", e)
+except ValueError as e:
+    print("shutdown pending:", e)
+except OSError as e:
+    print("shutdown pending:", e)
+except RuntimeError as e:
+    print("shutdown pending:", e)
+except AttributeError as e:
+    print("shutdown pending:", e)
+s.end()
+try:
+    s.write(b"x")
+    print("write after end: no error")
+except TypeError as e:
+    print("write after end:", e)
+except ValueError as e:
+    print("write after end:", e)
+except OSError as e:
+    print("write after end:", e)
+except RuntimeError as e:
+    print("write after end:", e)
+except AttributeError as e:
+    print("write after end:", e)
+try:
+    s.end()
+    print("end again: no error")
+except TypeError as e:
+    print("end again:", e)
+except ValueError as e:
+    print("end again:", e)
+except OSError as e:
+    print("end again:", e)
+except RuntimeError as e:
+    print("end again:", e)
+except AttributeError as e:
+    print("end again:", e)
+try:
+    s.on_data(nop)
+    print("on_data while ending: no error")
+except TypeError as e:
+    print("on_data while ending:", e)
+except ValueError as e:
+    print("on_data while ending:", e)
+except OSError as e:
+    print("on_data while ending:", e)
+except RuntimeError as e:
+    print("on_data while ending:", e)
+except AttributeError as e:
+    print("on_data while ending:", e)
+got = [0]
+drain(data):
+    got[0] += len(data)
+c.on_data(drain)
+run_loop()
+print(got[0] == len(big), s.closed, s.pending)
+
+print("-- closed objects")
+try:
+    s.on_data(nop)
+    print("on_data closed: no error")
+except TypeError as e:
+    print("on_data closed:", e)
+except ValueError as e:
+    print("on_data closed:", e)
+except OSError as e:
+    print("on_data closed:", e)
+except RuntimeError as e:
+    print("on_data closed:", e)
+except AttributeError as e:
+    print("on_data closed:", e)
+try:
+    s.on_error(None)
+    print("on_error closed: no error")
+except TypeError as e:
+    print("on_error closed:", e)
+except ValueError as e:
+    print("on_error closed:", e)
+except OSError as e:
+    print("on_error closed:", e)
+except RuntimeError as e:
+    print("on_error closed:", e)
+except AttributeError as e:
+    print("on_error closed:", e)
+try:
+    s.write(7)
+    print("write closed: no error")
+except TypeError as e:
+    print("write closed:", e)
+except ValueError as e:
+    print("write closed:", e)
+except OSError as e:
+    print("write closed:", e)
+except RuntimeError as e:
+    print("write closed:", e)
+except AttributeError as e:
+    print("write closed:", e)
+try:
+    s.end()
+    print("end closed: no error")
+except TypeError as e:
+    print("end closed:", e)
+except ValueError as e:
+    print("end closed:", e)
+except OSError as e:
+    print("end closed:", e)
+except RuntimeError as e:
+    print("end closed:", e)
+except AttributeError as e:
+    print("end closed:", e)
+try:
+    closed_lis.on_accept(nop)
+    print("on_accept closed: no error")
+except TypeError as e:
+    print("on_accept closed:", e)
+except ValueError as e:
+    print("on_accept closed:", e)
+except OSError as e:
+    print("on_accept closed:", e)
+except RuntimeError as e:
+    print("on_accept closed:", e)
+except AttributeError as e:
+    print("on_accept closed:", e)
+c.close()
+
+print("-- write after shutdown")
+c = tcp_connect("127.0.0.1", srv.port, 5)
+s = srv.accept()
+c.shutdown()
+try:
+    c.write(b"x")
+    print("write after shutdown: no error")
+except TypeError as e:
+    print("write after shutdown:", e)
+except ValueError as e:
+    print("write after shutdown:", e)
+except OSError as e:
+    print("write after shutdown:", e)
+except RuntimeError as e:
+    print("write after shutdown:", e)
+except AttributeError as e:
+    print("write after shutdown:", e)
+try:
+    c.write(b"")
+    print("write empty after shutdown: no error")
+except TypeError as e:
+    print("write empty after shutdown:", e)
+except ValueError as e:
+    print("write empty after shutdown:", e)
+except OSError as e:
+    print("write empty after shutdown:", e)
+except RuntimeError as e:
+    print("write empty after shutdown:", e)
+except AttributeError as e:
+    print("write empty after shutdown:", e)
+c.close()
+s.close()
+
+print("-- on_error: the peer resets the connection; the socket is closed first")
+c = tcp_connect("127.0.0.1", srv.port, 5)
+s = srv.accept()
+s.send(b"unread")
+report(e):
+    print("on_error", type(e), s.closed, e)
+first(data):
+    print("on_data", data)
+s.on_error(report)
+s.on_data(first)
+c.close()                 // with unread data: the other side sees a reset
+run_loop()
+print(s.closed)
+
+print("-- the same without on_error: run_loop raises")
+c = tcp_connect("127.0.0.1", srv.port, 5)
+s = srv.accept()
+s.send(b"unread")
+s.on_data(first)
+c.close()
+try:
+    run_loop()
+    print("run_loop reset: no error")
+except TypeError as e:
+    print("run_loop reset:", e)
+except ValueError as e:
+    print("run_loop reset:", e)
+except OSError as e:
+    print("run_loop reset:", e)
+except RuntimeError as e:
+    print("run_loop reset:", e)
+except AttributeError as e:
+    print("run_loop reset:", e)
+print(s.closed)
+run_loop()
+
+print("-- a callback exception leaves run_loop; the rest stays")
+log = []
+boom():
+    log.append("boom")
+    raise ValueError("from a timer")
+later():
+    log.append("later")
+after(0, boom)
+after(0.01, later)
+try:
+    run_loop()
+except ValueError as e:
+    print("caught", e, log)
+run_loop()
+print(log)
+
+print("-- nested run_loop")
+inner():
+    try:
+        run_loop()
+        print("nested: no error")
+    except TypeError as e:
+        print("nested:", e)
+    except ValueError as e:
+        print("nested:", e)
+    except OSError as e:
+        print("nested:", e)
+    except RuntimeError as e:
+        print("nested:", e)
+    except AttributeError as e:
+        print("nested:", e)
+after(0, inner)
+run_loop()
+srv.close()
+print("done")

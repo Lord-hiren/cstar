@@ -1,0 +1,29 @@
+// cstar side of the loop_python check: an event-loop echo server on a free 127.0.0.1 port (written to the file args()[0]) that serves 50 connections at once, each echoed back and ended when the client shuts down, then closes; gives up after 20 s (SPEC §5.11.13)
+srv = tcp_listen("127.0.0.1", 0, 64)
+f = open(args()[0], "w")
+f.write(str(srv.port) + "\n")
+f.close()
+
+stats = [0, 0]       // connections finished, bytes echoed
+
+give_up():
+    print("cstar loop server gave up after 20 s:", stats)
+    stop_loop()
+guard = after(20, give_up)
+
+serve(s):
+    echo(data):
+        if data == b"":
+            s.end()
+            stats[0] += 1
+            if stats[0] == 50:
+                srv.close()
+                guard.cancel()
+        else:
+            stats[1] += len(data)
+            s.write(data)
+    s.on_data(echo)
+
+srv.on_accept(serve)
+run_loop()
+print("cstar loop server", stats[0], stats[1])

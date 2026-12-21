@@ -1,0 +1,67 @@
+// event-loop echo: a listener with on_accept, sockets with on_data/write/end, three clients in the same loop, b"" once at the end, closed objects unwatched, accepted sockets kept alive by the loop (SPEC §5.11.13)
+srv = tcp_listen("127.0.0.1", 0)
+events = []
+
+serve(s):
+    events.append("accept " + str(s.peer_host == "127.0.0.1") + " " + str(s.timeout))
+    got = []
+    echo(data):
+        if data == b"":
+            events.append("server saw the end")
+            s.end()
+        else:
+            got.append(len(data))
+            s.write(data)
+    s.on_data(echo)
+
+srv.on_accept(serve)
+
+results = {}
+sent = {}
+
+client(name, payload):
+    sent[name] = payload
+    c = tcp_connect("127.0.0.1", srv.port, 5)
+    back = [b""]
+    total = 0
+    reply(data):
+        nonlocal total
+        if data == b"":
+            results[name] = back[0]
+            c.close()
+            if len(results) == 3:
+                srv.close()
+            return
+        back[0] += data
+        total += len(data)
+        if total == len(payload):
+            c.shutdown()
+    c.on_data(reply)
+    // in pieces, and as text, bytes and a buffer
+    half = int(len(payload) / 2)
+    c.write(payload[:half])
+    c.write(buffer_from(payload[half:]))
+    return c
+
+rep(piece, n):
+    out = b""
+    for i in range(n):
+        out += piece
+    return out
+
+client("a", b"hello")
+client("b", rep(b"0123456789", 10000))
+client("c", rep(encode("naïve "), 1000))
+run_loop()
+for k in sorted(results.keys()):
+    print(k, len(results[k]), results[k][:12], results[k] == sent[k])
+accepts = 0
+ends = 0
+for e in events:
+    if e[:6] == "accept":
+        accepts += 1
+    if e == "server saw the end":
+        ends += 1
+print(ends, accepts)
+print(events[0])
+print(srv.closed)

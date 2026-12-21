@@ -20,7 +20,8 @@
 # directly, an uncaught error's exit code, a %TEMP% path with non-ASCII
 # characters, the HTTP builtins (WinHTTP) against the local echo server of
 # run_tests.sh's http_local check, TCP (Winsock) against Python's socket
-# module (tcp_winsock, run_tests.sh's tcp_python), the time of a refused ::1
+# module (tcp_winsock, run_tests.sh's tcp_python), the event loop (WSAPoll)
+# against 50 Python clients (loop_winsock, loop_python), the time of a refused ::1
 # connect and of the `localhost` fallback to 127.0.0.1 (tcp_localhost_win,
 # printed in the end-to-end summary line), args()/env() with non-ASCII arguments and
 # variables (the argenv check), the missing-compiler message, and extern on
@@ -429,6 +430,44 @@ else
   fi
   tcp_pid=""
   e2e tcp_winsock "$d"
+fi
+
+# The event loop (WSAPoll, SPEC §5.11.13): run_tests.sh's loop_python check
+# through cstar.exe — tests/loop/server.cst echoes on the loop for 50
+# concurrent Python clients (tests/loop/clients.py), 64 KiB each in random
+# pieces. The server gives up after 20 seconds and is killed in every branch.
+d=""
+if [ -z "$py" ]; then
+  e2e_skipped loop_winsock "no Python on this machine"
+else
+  rm -f "$w/loop.port"
+  win_cstar "$run_root/cache" "$run_root/tmp" run tests/loop/server.cst "$(winpath "$w/loop.port")" \
+    >"$w/loop.s.out" 2>"$w/loop.s.err" &
+  tcp_pid=$!
+  loop_port=""
+  for _ in $(seq 1 600); do  # the first run of server.cst compiles it
+    loop_port="$(head -n 1 "$w/loop.port" 2>/dev/null | tr -d '\r')"
+    [ -n "$loop_port" ] && break
+    kill -0 "$tcp_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [ -n "$loop_port" ]; then
+    py_out="$("$py" tests/loop/clients.py "$loop_port" 2>&1 | tr -d '\r')"
+    [ "$py_out" = "50 ok" ] ||
+      d+="  python clients printed: $(printf '%s\n' "$py_out" | head -n 5)"$'\n'
+    wait "$tcp_pid"
+    rc=$?
+    [ "$rc" -eq 0 ] || d+="  cstar server: exit $rc"$'\n'
+    [ "$(tr -d '\r' <"$w/loop.s.out")" = "cstar loop server 50 3276800" ] ||
+      d+="  cstar server printed: $(head -n 3 "$w/loop.s.out")"$'\n'
+    [ -s "$w/loop.s.err" ] && d+="  cstar server stderr: $(head -n 3 "$w/loop.s.err")"$'\n'
+  else
+    d+="  the cstar server did not start: $(head -n 3 "$w/loop.s.err")"$'\n'
+  fi
+  kill "$tcp_pid" 2>/dev/null
+  wait "$tcp_pid" 2>/dev/null
+  tcp_pid=""
+  e2e loop_winsock "$d"
 fi
 
 # tcp_connect on loopback, timed (SPEC §5.11.12): ::1 is refused by a

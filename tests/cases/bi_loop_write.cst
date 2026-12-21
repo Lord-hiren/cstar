@@ -1,0 +1,52 @@
+// write() to a slow reader: the OS takes part at once, the rest is queued (pending) and sent by the loop as the reader drains it; end() closes after the queue; every byte arrives in order (SPEC §5.11.13)
+mk(n):
+    piece = b"0123456789abcdef"
+    out = b""
+    for i in range(n):
+        out += piece
+    return out
+
+payload = mk(262144)     // 4 MiB
+srv = tcp_listen("127.0.0.1", 0)
+seen = []
+
+serve(s):
+    s.write(payload)
+    seen.append(s.pending > 0)
+    seen.append(s.pending < len(payload))
+    s.end()
+    s.end()
+    seen.append(s.closed)
+    watch(s)
+    srv.close()
+
+// samples the server socket's queue while it drains
+watch(s):
+    probe():
+        if s.closed:
+            seen.append("closed after the queue")
+            p.cancel()
+    p = every(0.002, probe)
+
+srv.on_accept(serve)
+
+c = tcp_connect("127.0.0.1", srv.port, 5)
+c.set_timeout(0.05)
+got = [b""]
+pulls = [0]
+pull():
+    pulls[0] += 1
+    try:
+        data = c.recv(65536)
+    except OSError as e:
+        return            // nothing yet: the server's loop turn comes first
+    if data == b"":
+        t.cancel()
+        c.close()
+        return
+    got[0] += data
+t = every(0.001, pull)
+run_loop()
+print(seen)
+print(len(got[0]), got[0] == payload, pulls[0] > 10)
+print(c.closed, srv.closed)

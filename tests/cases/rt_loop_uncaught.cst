@@ -1,0 +1,9 @@
+// An exception a callback does not catch leaves run_loop() and, uncaught there too, prints file:line: runtime error: with the callback's line and exits 1 (SPEC §5.11.13, §9.3)
+fail():
+    print("in the callback")
+    x = [1, 2][5]
+    print("not reached")
+after(0, fail)
+print("before")
+run_loop()
+print("not reached")

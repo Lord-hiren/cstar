@@ -1,0 +1,78 @@
+// timers: after/every order (due time, then creation order), cancel, after(0) waits for the next turn, stop_loop, run_loop again, the timer value (SPEC §5.11.13)
+log = []
+
+note(s):
+    log.append(s)
+
+mk(s):
+    f():
+        note(s)
+    return f
+
+// the same due time runs in creation order; earlier due first
+after(0.03, mk("c"))
+after(0.01, mk("a"))
+after(0.01, mk("b"))
+t = after(0.02, mk("never"))
+t.cancel()
+t.cancel()
+print(t.active, t.seconds, type(t), t, repr(t))
+run_loop()
+print(log)
+
+// after(0) made inside a callback runs at the next turn, after the others due now
+log = []
+first():
+    note("first")
+    after(0, mk("zero"))
+after(0, first)
+after(0, mk("second"))
+run_loop()
+print(log)
+
+// every: runs until cancelled from its own callback
+n = 0
+tick = None
+step():
+    variable.global n += 1
+    note("tick" + str(n))
+    if n == 3:
+        tick.cancel()
+log = []
+tick = every(0.01, step)
+print(tick.active, tick.seconds)
+run_loop()
+print(log, tick.active)
+
+// stop_loop returns after the current callback; the rest stays for the next run_loop
+log = []
+stopper():
+    note("stop")
+    stop_loop()
+    note("after stop_loop")
+after(0.01, stopper)
+after(0.05, mk("later"))
+run_loop()
+print(log)
+run_loop()
+print(log)
+
+// nothing to do: returns at once; stop_loop outside the loop does nothing
+print(run_loop(), stop_loop())
+
+// a timer runs even when the program keeps no reference to it
+log = []
+after(0, mk("kept by the loop"))
+collect()
+run_loop()
+print(log)
+
+// the timer value
+a = after(0, mk("x"))
+b = a
+c = after(1, mk("y"))
+print(a == b, a is b, a == c, bool(a), hasattr(a, "active"), hasattr(a, "closed"))
+c.cancel()
+log = []
+run_loop()
+print(log, a.active, c.active)

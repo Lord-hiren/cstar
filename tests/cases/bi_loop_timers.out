@@ -1,0 +1,11 @@
+False 0.02 timer <timer> <timer>
+[a, b, c]
+[first, second, zero]
+True 0.01
+[tick1, tick2, tick3] False
+[stop, after stop_loop]
+[stop, after stop_loop, later]
+None None
+[kept by the loop]
+True True False True True False
+[x] False False

@@ -1,0 +1,60 @@
+-- argument types and values
+after text: TypeError: after() argument 'seconds' must be int or float, got text
+after fn: TypeError: after() argument 'fn' must be callable, got int
+after none fn: TypeError: after() argument 'fn' must be callable, got None
+after neg: ValueError: after() seconds must not be negative, got -1
+after nan: ValueError: after() seconds must not be negative, got nan
+after inf: ValueError: after() seconds must not be negative, got inf
+every zero: ValueError: every() seconds must be a positive number, got 0
+every neg: ValueError: every() seconds must be a positive number, got -0.5
+every inf: ValueError: every() seconds must be a positive number, got inf
+every bool: TypeError: every() argument 'seconds' must be int or float, got bool
+on_data int: TypeError: on_data() argument 'fn' must be callable or None, got int
+on_error text: TypeError: on_error() argument 'fn' must be callable or None, got text
+on_accept list: TypeError: on_accept() argument 'fn' must be callable or None, got list
+write int: TypeError: write() argument 'data' must be text, bytes or buffer, got int
+write none: TypeError: write() argument 'data' must be text, bytes or buffer, got None
+on_data arity: TypeError: 'socket.on_data() takes 1 argument(s), got 0
+write arity: TypeError: 'socket.write() takes 1 argument(s), got 2
+end arity: TypeError: 'socket.end() takes 0 argument(s), got 1
+cancel arity: TypeError: 'timer.cancel() takes 0 argument(s), got 1
+timer method: TypeError: 'timer' object has no method 'stop'
+timer attr: AttributeError: 'timer' object has no attribute 'closed'
+listener write: TypeError: 'listener' object has no method 'write'
+socket on_accept: TypeError: 'socket' object has no method 'on_accept'
+timer set: TypeError: cannot assign attribute 'active' on 'timer'
+-- None on an unwatched object does nothing
+-- blocking calls on watched objects
+recv watched: OSError: recv() on a socket watched by the loop
+b"hi"
+b"!"
+accept watched: OSError: accept() on a listener watched by the loop
+-- queued data
+True True
+send pending: OSError: send() while write() data is pending
+shutdown pending: OSError: shutdown() while write() data is pending
+write after end: OSError: write() after end()
+end again: no error
+on_data while ending: no error
+True True 0
+-- closed objects
+on_data closed: OSError: on_data() on a closed socket
+on_error closed: OSError: on_error() on a closed socket
+write closed: OSError: write() on a closed socket
+end closed: no error
+on_accept closed: OSError: on_accept() on a closed listener
+-- write after shutdown
+write after shutdown: OSError: write() after shutdown()
+write empty after shutdown: OSError: write() after shutdown()
+-- on_error: the peer resets the connection; the socket is closed first
+on_error OSError True OSError: recv() failed: connection reset by peer
+True
+-- the same without on_error: run_loop raises
+run_loop reset: OSError: recv() failed: connection reset by peer
+True
+-- a callback exception leaves run_loop; the rest stays
+caught ValueError: from a timer [boom]
+[boom, later]
+-- nested run_loop
+nested: RuntimeError: run_loop() is already running
+done

@@ -1,0 +1,26 @@
+// imp: a module's after(), every(), run_loop() and stop_loop() calls stay the builtins when the entry declares its own functions of those names; parameters and locals of the names shadow them too (SPEC §3.5, §14.3, §5.11.13)
+import lib.loopuse as lu
+
+after(a, b):
+    return "entry after " + str(a + b)
+
+every(a, b):
+    return "entry every " + str(a * b)
+
+run_loop():
+    return "entry run_loop"
+
+stop_loop(x):
+    return "entry stop_loop " + str(x)
+
+param(run_loop):
+    return run_loop + 1
+
+local():
+    every = "local every"
+    return every
+
+print(lu.ticks())
+print(after(1, 2), every(3, 4))
+print(run_loop(), stop_loop(5))
+print(param(41), local())

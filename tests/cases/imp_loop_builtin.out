@@ -1,0 +1,4 @@
+[tick, tick, tick, after]
+entry after 3 entry every 12
+entry run_loop entry stop_loop 5
+42 local every

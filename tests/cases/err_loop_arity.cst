@@ -1,0 +1,11 @@
+// after and every take exactly 2 arguments, run_loop and stop_loop none, and none takes named arguments; all are compile errors (SPEC §5.11.13)
+f():
+    return 1
+print(after(1))
+print(after(1, f, 2))
+print(after(seconds=1, fn=f))
+print(every())
+print(every(1, f, 3))
+print(run_loop(1))
+print(run_loop(timeout=1))
+print(stop_loop(f))

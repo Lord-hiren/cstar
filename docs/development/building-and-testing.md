@@ -219,6 +219,9 @@ runs end-to-end checks of the Windows run path:
   socket module (`tests/tcp/peer.py`): `tests/tcp/client.cst` against a
   Python echo server, then a Python client against `tests/tcp/server.cst`.
   Every side gives up after 20 seconds. Without Python the check is skipped.
+- `loop_winsock`: the `loop_python` check through `cstar.exe`: the event loop
+  (`WSAPoll`, SPEC §5.11.13) serving 50 concurrent Python clients. Without
+  Python the check is skipped.
 - `tcp_localhost_win`: a `tcp_connect("::1", …)` to a listener on `127.0.0.1`
   only must be refused, and `tcp_connect("localhost", …)` must try `::1` first
   and then connect to `127.0.0.1`. Linux refuses at once; Windows first retries
@@ -399,7 +402,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **509 checks = 485 program cases + 24 extra checks**. A full run
+Current size: **519 checks = 493 program cases + 26 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -436,7 +439,7 @@ returns (the `extern_cache` check builds two libraries that differ only there).
 names a Windows-targeting clang, and a compiler that is a `.exe` gets its paths in
 Windows form (the Windows harness uses this with the SDK's `clang.exe`).
 
-Twenty-five extra CLI-level checks follow the cases:
+Twenty-six extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -456,6 +459,7 @@ Twenty-five extra CLI-level checks follow the cases:
 | `sha256_builtin` | the built-in SHA-256 (`src/sha256.cpp`) passes the FIPS 180-4 vectors and matches `sha256sum` on random buffers of every length 0–300 and around 64 KiB and 1 MiB |
 | `http_local` | the HTTP builtins against a local echo server (`tests/http/echo_server.py`, needs `python3`). It covers headers, POST bodies, a `None` body, a 404, an unfollowed redirect, a UTF-8 body, a 300 KB body and a closed port. The output must equal `tests/http/expected.out`, the same file the Windows run is held to. Data is piped into stdin, which a `None` body must never send |
 | `tcp_python` | the TCP builtins against Python's `socket` module (`tests/tcp/peer.py`, needs `python3`): 4 MiB each way on 127.0.0.1, the cstar client (`tests/tcp/client.cst`) against a Python echo server, then a Python client against the cstar echo server (`tests/tcp/server.cst`). Each side gives up after 20 seconds |
+| `loop_python` | the event loop against 50 concurrent clients (`tests/loop/clients.py`, needs `python3`): `tests/loop/server.cst` echoes on the loop, each client sends 64 KiB in random pieces, and the check passes only on `50 ok` and the server's `cstar loop server 50 3276800`. The server gives up after 20 seconds and is killed in every branch (SPEC §5.11.13) |
 | `argenv` | `args()` and `env()` see real arguments and environment variables through both `run` and `build` |
 | `header_cache` | local C headers key the run cache (SPEC §15.3): editing a header reached through a nested `#include "…"`, then the header the program names, recompiles and changes the output each time; an unchanged rerun is served from the cache |
 | `source_path_cache` | the entry path as given keys the run cache (SPEC §14.7): the same failing text run as `t.cst`, then `a/t.cst`, prints its own path each time (the 12-02 driver printed `t.cst` twice), and the reruns are cache hits |
@@ -521,7 +525,7 @@ applies.
 ## The editor extension's tests
 
 ```bash
-node editors/vscode/test/smoke.js     # 1363 checks; needs only node
+node editors/vscode/test/smoke.js     # 1744 checks; needs only node
 ```
 
 See [editor extension](editor-extension.md).

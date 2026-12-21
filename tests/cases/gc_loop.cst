@@ -1,0 +1,64 @@
+// The loop keeps watched sockets, their callbacks and active timers alive with no other reference, through collections; closed sockets, finished timers and their callbacks are collected: 2 000 echo rounds and 20 000 timers leave the open-handle count and memory bounded (SPEC §5.11.13)
+cinclude "lib/proctest.h"
+cinclude "lib/memtest.h"
+cfunc handles() -> int:
+    return proctest_handles();
+
+cfunc rss() -> int:
+    return memtest_resident_pages();
+
+srv = tcp_listen("127.0.0.1", 0)
+serve(s):
+    echo(data):
+        if data == b"":
+            s.end()
+        else:
+            s.write(data)
+    s.on_data(echo)      // nothing else refers to s or echo
+srv.on_accept(serve)
+
+done = [0, 0]
+peak = [0]
+go(i):
+    c = tcp_connect("127.0.0.1", srv.port, 5)
+    junk = buffer(65536)     // allocation pressure: a collection every few rounds
+    reply(data):
+        if data == b"":
+            c.close()
+            done[1] += 1
+            if done[1] % 100 == 0:
+                collect()
+                h = handles()
+                if h > peak[0]:
+                    peak[0] = h
+            if done[1] < 2000:
+                go(done[1])
+            else:
+                srv.close()
+        elif data == encode("msg " + str(i)):
+            done[0] += 1
+            c.shutdown()
+    c.on_data(reply)
+    c.write("msg " + str(i))
+
+collect()
+before = handles()
+mem = rss()
+peak[0] = before
+go(0)
+run_loop()
+print(done, srv.closed)
+print("handles bounded" if peak[0] - before < 300 else "handles grew by " + str(peak[0] - before))
+
+fired = [0]
+fire():
+    fired[0] += 1
+for i in range(20000):
+    after(0, fire)
+    if i % 1000 == 0:
+        collect()
+run_loop()
+collect()
+print(fired[0])
+grown = rss() - mem
+print("memory flat" if mem < 0 or grown < 8192 else "memory grew by " + str(grown) + " pages")

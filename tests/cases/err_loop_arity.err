@@ -1,0 +1,9 @@
+err_loop_arity.cst:4:7: error: 'after' expects 2 argument(s), got 1
+err_loop_arity.cst:5:7: error: 'after' expects 2 argument(s), got 3
+err_loop_arity.cst:6:7: error: builtin 'after' does not take named arguments
+err_loop_arity.cst:7:7: error: 'every' expects 2 argument(s), got 0
+err_loop_arity.cst:8:7: error: 'every' expects 2 argument(s), got 3
+err_loop_arity.cst:9:7: error: 'run_loop' expects 0 argument(s), got 1
+err_loop_arity.cst:10:7: error: builtin 'run_loop' does not take named arguments
+err_loop_arity.cst:10:7: error: 'run_loop' expects 0 argument(s), got 1
+err_loop_arity.cst:11:7: error: 'stop_loop' expects 0 argument(s), got 1

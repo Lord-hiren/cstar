@@ -1,0 +1,15 @@
+# fixture for imp_loop_builtin: a module whose after(), every(), run_loop() and stop_loop() calls reach the builtins whatever the entry binds.
+ticks():
+    log = []
+    tick():
+        log.append("tick")
+        if len(log) == 3:
+            t.cancel()
+    one():
+        log.append("after")
+        stop_loop()
+    t = every(0.001, tick)
+    run_loop()
+    after(0, one)
+    run_loop()
+    return log

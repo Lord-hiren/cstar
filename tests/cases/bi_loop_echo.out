@@ -1,0 +1,6 @@
+a 5 b"hello" True
+b 100000 b"012345678901" True
+c 7000 b"na\xc3\xafve na\xc3\xafv" True
+3 3
+accept True None
+True
