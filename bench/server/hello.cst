@@ -1,0 +1,26 @@
+// bench/server/hello.cst — the cstar side of bench/run-server.sh (Phase 19): GET /plain, GET /json and POST /echo/<id> as in hello.js (JSON bodies from json_text, so ", " and ": " separators); writes its free port to the file args()[0]; GET /stop ends it (SPEC §5.11.14)
+app = http_app()
+PLAIN = {"Content-Type": "text/plain; charset=utf-8"}
+
+plain(req):
+    return ("Hello, World!", 200, PLAIN)
+
+message(req):
+    return {"message": "Hello, World!", "id": 1}
+
+echo(req):
+    return {"id": int(req.params["id"]), "got": req.json()}
+
+stop(req):
+    app.close()
+    return "stopping"
+
+app.route("GET", "/plain", plain)
+app.route("GET", "/json", message)
+app.route("POST", "/echo/<id>", echo)
+app.route("GET", "/stop", stop)
+app.listen("127.0.0.1", 0)
+f = open(args()[0], "w")
+f.write(str(app.port) + "\n")
+f.close()
+run_loop()

@@ -19,6 +19,7 @@ back to unpinned otherwise). Build the toolchain first (`make`).
 | `bench/run-m2b.sh` | current `build/cstar` | `bench/cases/m2b/` — real loops, collections, closures | `m2b-baseline.md`, `*-m2b.txt` |
 | `bench/run-m2c.sh` | current `build/cstar` | the same `m2b/` cases | `m2c-baseline.md`, `*-m2c.txt` (including before/after tables vs the recorded 2B run) |
 | `bench/run-varq.sh` | current `build/cstar` | `bench/cases/varq/cross_scope.{cst,cpp}` | `varq-baseline.md` |
+| `bench/run-server.sh` | current `build/cstar` against Node.js (`node` on `PATH`) | `bench/server/hello.{cst,js}`: three HTTP scenarios (below) | nothing: it prints Markdown tables |
 
 > **Warning — the runners overwrite recorded baselines.** `run-m2b.sh`,
 > `run-m2c.sh` and `run-varq.sh` all measure whatever `build/cstar` currently is
@@ -79,6 +80,59 @@ For each case (a `<name>.cst` and a `<name>.cpp` twin):
   workload in under 20 ms *or* is at least as fast as the C twin
   ([cross-scope access](../reference/cross-scope-access.md) §6); it exits non-zero
   only if both miss.
+
+## Against Node.js: the HTTP server
+
+`bash bench/run-server.sh [ROUNDS]` (default 5 rounds) compares cstar's `http_app`
+([SPEC §5.11.14](../../SPEC.md)) with the `http` module built into Node.js. The two servers,
+`bench/server/hello.cst` and `bench/server/hello.js`, answer the same three routes:
+
+| Scenario | Request | Reply |
+|---|---|---|
+| `plain` | `GET /plain` | `Hello, World!`, `text/plain; charset=utf-8` |
+| `json` | `GET /json` | `{"message": "Hello, World!", "id": 1}`, `application/json` |
+| `echo` | `POST /echo/7` with a 50-byte JSON body | `{"id": 7, "got": <the body's value>}`, `application/json` |
+
+Each server writes JSON with its own serializer, as a real program would: cstar with
+`json_text` (`", "` and `": "` between items), Node.js with `JSON.stringify` (no spaces). Their
+JSON bodies therefore differ by those spaces. The runner holds one value per scenario,
+derives both servers' exact bytes from it, checks each server against its own bytes, and
+checks that both bodies decode to the same value.
+
+The runner (`bench/server/run.py`):
+
+1. builds `bench/bin/hello_cstar` with `build/cstar build` and the load generator
+   `bench/bin/httpload` from `bench/tools/httpload.c` (`clang -O2`);
+2. starts both servers once and fetches each scenario with Python's `http.client`. It fails
+   unless the status, `Content-Type` and the other headers match. `Date`, `Connection` and
+   `Keep-Alive` (only Node.js sends them) and `Content-Length` are left out of the comparison;
+3. runs `ROUNDS` rounds. Each round starts every server fresh, and the first server and the
+   scenario order rotate from round to round. For each scenario it runs `httpload`: 50
+   keep-alive connections, 10 000 warm-up requests, then 200 000 timed ones. Every reply is
+   checked byte for byte, and any error fails the run;
+4. pins each server to CPU 0 and `httpload` to CPU 1 with `taskset`, so each side has one
+   core (Node.js's helper threads share its core). Without `taskset`, or on a single CPU, it
+   runs unpinned and says so;
+5. prints a Markdown table: best and median requests per second, the median p99 latency,
+   and the server's CPU use during the runs. A server below about 100% was waiting on
+   something else, such as the load generator or the machine. It also prints each
+   server's peak RSS and the cstar/Node.js ratio of the medians.
+
+`httpload` works on its own too. It keeps one request in flight per connection (no
+pipelining), parses every reply and counts any wrong status, body or `Content-Type`, closed
+connection or malformed reply as an error, which makes its exit code 1. It prints one line:
+`requests=… errors=… seconds=… rps=… p50_us=… p90_us=… p99_us=… max_us=…`. Its options are
+listed at the top of `bench/tools/httpload.c`. It waits with epoll on Linux and with
+`WSAPoll` on Windows (`-lws2_32`).
+
+Environment variables: `SERVER_BENCH_CONNS` (50), `SERVER_BENCH_REQUESTS` (200 000),
+`SERVER_BENCH_WARMUP` (10 000). The server CPU and RSS columns read `/proc`, so the runner is
+meant for Linux.
+
+The runner never writes a results file. To record a run, copy its header lines and tables
+into `docs/performance/vs-node.md` with the date. Loopback benchmarks on a small
+virtual machine vary by 10–20% from run to run, so compare medians over several rounds,
+never single runs.
 
 ## Adding a case
 

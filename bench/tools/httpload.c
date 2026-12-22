@@ -1,7 +1,8 @@
 /* bench/tools/httpload.c: a keep-alive HTTP/1.1 load generator for bench/run-server.sh (Phase 19).
  *
- * One thread drives --conns connections with poll() (WSAPoll on Windows). Each connection keeps one
- * request in flight (no pipelining), so a run measures request handling, not just the server's parser.
+ * One thread drives --conns connections: with epoll on Linux (each socket registered once), poll()
+ * on other POSIX systems and WSAPoll on Windows. Each connection keeps one request in flight (no
+ * pipelining), so a run measures request handling, not just the server's parser.
  * Every reply is parsed (status line, headers, a Content-Length body; chunked replies are errors) and
  * checked: the status, the body byte for byte against --expect-body, and the Content-Type against
  * --expect-type when given. Latencies go into a log-linear histogram (1 us steps below 1 ms, then 512
@@ -42,6 +43,9 @@
 #  include <sys/types.h>
 #  include <time.h>
 #  include <unistd.h>
+#  ifdef __linux__
+#    include <sys/epoll.h>
+#  endif
 #endif
 
 #include <limits.h>
@@ -144,6 +148,7 @@ static long net_recv(sock_t fd, char *p, size_t n) {
 #endif
 }
 
+#ifndef __linux__   /* Linux waits with epoll (watch_wait below) */
 static int net_poll(pollfd_t *fds, size_t n, int timeout_ms) {
 #ifdef _WIN32
     return WSAPoll(fds, (ULONG)n, timeout_ms);
@@ -153,6 +158,7 @@ static int net_poll(pollfd_t *fds, size_t n, int timeout_ms) {
     return r;
 #endif
 }
+#endif
 
 /* ---- options --------------------------------------------------------------------------------- */
 
@@ -297,7 +303,9 @@ enum { C_IDLE, C_SEND, C_RECV, C_DEAD };
 
 typedef struct {
     sock_t fd;
+    size_t idx;             /* its place in conns[] */
     int state;
+    int want_write;         /* readiness asked for: 1 writable (a send would block), 0 readable */
     size_t sent;            /* bytes of the request already sent */
     char *buf;              /* the reply received so far */
     size_t len, cap, scan;  /* scan: where the next search for the end of the head starts */
@@ -475,6 +483,89 @@ static int parse_reply(conn_t *c) {
 static conn_t *conns;
 static size_t n_conns;
 
+static void fatal(const char *what) {
+    fprintf(stderr, "httpload: %s\n", what);
+    exit(1);
+}
+
+/* Readiness. Linux: epoll, each socket registered once (readable), switched to writable only while a
+ * send would block, so a request costs one send and one recv. Elsewhere: poll()/WSAPoll over the
+ * connections that have a request in flight, rebuilt on every wait. watch_wait() fills idx/ev with
+ * ready connections (ev in POLLIN/POLLOUT/POLLERR/POLLHUP terms) and returns how many, 0 on timeout. */
+#ifdef __linux__
+static int ep_fd = -1;
+
+static void watch_init(void) {
+    ep_fd = epoll_create1(EPOLL_CLOEXEC);
+    if (ep_fd < 0) fatal("epoll_create1 failed");
+}
+
+static void watch_set(conn_t *c, int want_write, int add) {
+    struct epoll_event e;
+    memset(&e, 0, sizeof e);
+    e.events = want_write ? EPOLLOUT : EPOLLIN;
+    e.data.u64 = c->idx;
+    if (epoll_ctl(ep_fd, add ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, c->fd, &e) != 0) fatal("epoll_ctl failed");
+    c->want_write = want_write;
+}
+
+static int watch_wait(size_t *idx, short *ev, int timeout_ms) {
+    struct epoll_event es[256];
+    int n = epoll_wait(ep_fd, es, 256, timeout_ms);
+    if (n < 0) {
+        if (errno == EINTR) return 0;
+        fatal("epoll_wait failed");
+    }
+    for (int k = 0; k < n; k++) {
+        short v = 0;
+        if (es[k].events & EPOLLIN) v |= POLLIN;
+        if (es[k].events & EPOLLOUT) v |= POLLOUT;
+        if (es[k].events & EPOLLERR) v |= POLLERR;
+        if (es[k].events & EPOLLHUP) v |= POLLHUP;
+        idx[k] = (size_t)es[k].data.u64;
+        ev[k] = v;
+    }
+    return n;
+}
+#else
+static pollfd_t *pfds;
+static size_t *pfd_who;
+
+static void watch_init(void) {
+    pfds = calloc(n_conns, sizeof *pfds);
+    pfd_who = calloc(n_conns, sizeof *pfd_who);
+    if (!pfds || !pfd_who) fatal("out of memory");
+}
+
+static void watch_set(conn_t *c, int want_write, int add) {
+    (void)add;                       /* poll() is told on every wait */
+    c->want_write = want_write;
+}
+
+static int watch_wait(size_t *idx, short *ev, int timeout_ms) {
+    size_t np = 0;
+    for (size_t i = 0; i < n_conns; i++) {
+        conn_t *c = &conns[i];
+        if (c->state != C_SEND && c->state != C_RECV) continue;
+        pfds[np].fd = c->fd;
+        pfds[np].events = (short)(c->want_write ? POLLOUT : POLLIN);
+        pfds[np].revents = 0;
+        pfd_who[np] = i;
+        np++;
+    }
+    int pr = net_poll(pfds, np, timeout_ms);
+    if (pr < 0) fatal("poll failed");
+    int n = 0;
+    for (size_t k = 0; k < np && pr > 0; k++) {
+        if (pfds[k].revents == 0) continue;
+        idx[n] = pfd_who[k];
+        ev[n] = pfds[k].revents;
+        n++;
+    }
+    return n;
+}
+#endif
+
 static sock_t connect_one(void) {
     struct addrinfo hints, *res = NULL, *ai;
     memset(&hints, 0, sizeof hints);
@@ -504,10 +595,7 @@ static sock_t connect_one(void) {
     }
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
-    if (!net_nonblock(fd)) {
-        fprintf(stderr, "httpload: cannot make a socket non-blocking\n");
-        exit(1);
-    }
+    if (!net_nonblock(fd)) fatal("cannot make a socket non-blocking");
     return fd;
 }
 
@@ -523,7 +611,10 @@ static void lose(conn_t *c, uint64_t *done, const char *why) {
 static int pump_send(conn_t *c, uint64_t *done) {
     while (c->sent < req_len) {
         long r = net_send(c->fd, req_text + c->sent, req_len - c->sent);
-        if (r == -1) return 1;            /* wait for POLLOUT */
+        if (r == -1) {                    /* the socket is full: wait until it is writable */
+            if (!c->want_write) watch_set(c, 1, 0);
+            return 1;
+        }
         if (r < 0) {
             n_closed++;
             lose(c, done, "send failed (the server closed the connection?)");
@@ -531,6 +622,7 @@ static int pump_send(conn_t *c, uint64_t *done) {
         }
         c->sent += (size_t)r;
     }
+    if (c->want_write) watch_set(c, 0, 0);
     c->state = C_RECV;
     return 1;
 }
@@ -544,15 +636,61 @@ static void start_request(conn_t *c, uint64_t *done) {
     pump_send(c, done);
 }
 
+/* reads what a readable connection has; on a complete reply, starts its next request */
+static void on_readable(conn_t *c, uint64_t *issued, uint64_t *done, uint64_t total, int timed,
+                        uint64_t *last_progress) {
+    for (;;) {
+        if (c->cap - c->len < 4096) {
+            size_t ncap = c->cap ? c->cap * 2 : 16384;
+            if (ncap > ((size_t)64 << 20)) {
+                n_proto++;
+                lose(c, done, "reply over 64 MiB");
+                return;
+            }
+            char *nb = realloc(c->buf, ncap);
+            if (!nb) fatal("out of memory");
+            c->buf = nb;
+            c->cap = ncap;
+        }
+        long r = net_recv(c->fd, c->buf + c->len, c->cap - c->len);
+        if (r == -1) return;              /* nothing more for now */
+        if (r == 0 || r == -2) {
+            n_closed++;
+            lose(c, done, r == 0 ? "the server closed the connection" : "recv failed");
+            return;
+        }
+        if (c->state == C_IDLE) {         /* bytes nobody asked for */
+            n_proto++;
+            lose(c, done, "data on an idle connection");
+            return;
+        }
+        c->len += (size_t)r;
+        int pr = parse_reply(c);
+        if (pr == R_MORE) continue;
+        if (pr == R_FATAL) {
+            lose(c, done, "malformed reply");
+            return;
+        }
+        uint64_t t1 = now_ns();          /* R_DONE */
+        if (timed) hist_add(t1 - c->t0);
+        (*done)++;
+        *last_progress = t1;
+        if (*issued < total) {
+            (*issued)++;
+            start_request(c, done);
+        } else {
+            c->state = C_IDLE;
+        }
+        return;
+    }
+}
+
 /* Runs `total` requests over the live connections; times them when `timed`. Returns elapsed ns. */
 static uint64_t run_phase(uint64_t total, int timed) {
     uint64_t issued = 0, done = 0;
-    pollfd_t *pfds = calloc(n_conns, sizeof *pfds);
-    size_t *who = calloc(n_conns, sizeof *who);
-    if (!pfds || !who) {
-        fprintf(stderr, "httpload: out of memory\n");
-        exit(1);
-    }
+    size_t *idx = calloc(n_conns > 256 ? n_conns : 256, sizeof *idx);
+    short *ev = calloc(n_conns > 256 ? n_conns : 256, sizeof *ev);
+    if (!idx || !ev) fatal("out of memory");
     uint64_t t_start = now_ns(), last_progress = t_start;
     for (size_t i = 0; i < n_conns && issued < total; i++) {
         if (conns[i].state == C_DEAD) continue;
@@ -560,30 +698,18 @@ static uint64_t run_phase(uint64_t total, int timed) {
         start_request(&conns[i], &done);
     }
     while (done < total) {
-        size_t np = 0;
-        for (size_t i = 0; i < n_conns; i++) {
-            conn_t *c = &conns[i];
-            if (c->state != C_SEND && c->state != C_RECV) continue;
-            pfds[np].fd = c->fd;
-            pfds[np].events = (short)(c->state == C_SEND ? POLLOUT : POLLIN);
-            pfds[np].revents = 0;
-            who[np] = i;
-            np++;
-        }
-        if (np == 0) {
+        int busy = 0;
+        for (size_t i = 0; i < n_conns && !busy; i++)
+            busy = conns[i].state == C_SEND || conns[i].state == C_RECV;
+        if (!busy) {
             /* every connection died; the rest of the requests can never be sent */
             n_errors += total - done;
             describe("no connection left", NULL, 0);
             break;
         }
-        int pr = net_poll(pfds, np, 1000);
-        if (pr < 0) {
-            fprintf(stderr, "httpload: poll failed\n");
-            exit(1);
-        }
-        uint64_t now = now_ns();
-        if (pr == 0) {
-            if (now - last_progress > (uint64_t)opt_timeout * 1000000000u) {
+        int n = watch_wait(idx, ev, 1000);
+        if (n == 0) {
+            if (now_ns() - last_progress > (uint64_t)opt_timeout * 1000000000u) {
                 n_stalled++;
                 n_errors += total - done;
                 describe("no reply for --timeout seconds", NULL, 0);
@@ -591,67 +717,25 @@ static uint64_t run_phase(uint64_t total, int timed) {
             }
             continue;
         }
-        for (size_t k = 0; k < np; k++) {
-            short ev = pfds[k].revents;
-            if (ev == 0) continue;
-            conn_t *c = &conns[who[k]];
+        for (int k = 0; k < n; k++) {
+            conn_t *c = &conns[idx[k]];
+            short e = ev[k];
+            if (c->state == C_DEAD) continue;
             if (c->state == C_SEND) {
-                if (ev & (POLLERR | POLLNVAL)) {
+                if (e & (POLLERR | POLLNVAL)) {
                     n_closed++;
                     lose(c, &done, "connection error while sending");
                     continue;
                 }
-                if (!pump_send(c, &done)) continue;
-                continue;                    /* the reply is read on a later POLLIN */
+                pump_send(c, &done);      /* the reply is read on a later readable event */
+                continue;
             }
-            /* C_RECV: read what is there (also on POLLHUP/POLLERR: data may come with them) */
-            for (;;) {
-                if (c->cap - c->len < 4096) {
-                    size_t ncap = c->cap ? c->cap * 2 : 16384;
-                    if (ncap > ((size_t)64 << 20)) {
-                        n_proto++;
-                        lose(c, &done, "reply over 64 MiB");
-                        break;
-                    }
-                    char *nb = realloc(c->buf, ncap);
-                    if (!nb) {
-                        fprintf(stderr, "httpload: out of memory\n");
-                        exit(1);
-                    }
-                    c->buf = nb;
-                    c->cap = ncap;
-                }
-                long r = net_recv(c->fd, c->buf + c->len, c->cap - c->len);
-                if (r == -1) break;          /* nothing more for now */
-                if (r == 0 || r == -2) {
-                    n_closed++;
-                    lose(c, &done, r == 0 ? "the server closed the connection" : "recv failed");
-                    break;
-                }
-                c->len += (size_t)r;
-                int pr2 = parse_reply(c);
-                if (pr2 == R_MORE) continue;
-                if (pr2 == R_FATAL) {
-                    lose(c, &done, "malformed reply");
-                    break;
-                }
-                /* R_DONE */
-                uint64_t t1 = now_ns();
-                if (timed) hist_add(t1 - c->t0);
-                done++;
-                last_progress = t1;
-                if (issued < total) {
-                    issued++;
-                    start_request(c, &done);
-                } else {
-                    c->state = C_IDLE;
-                }
-                break;
-            }
+            /* C_RECV or C_IDLE: read what is there (also on POLLHUP/POLLERR: data may come with them) */
+            on_readable(c, &issued, &done, total, timed, &last_progress);
         }
     }
-    free(pfds);
-    free(who);
+    free(idx);
+    free(ev);
     return now_ns() - t_start;
 }
 
@@ -680,9 +764,12 @@ int main(int argc, char **argv) {
     n_conns = (size_t)opt_conns;
     conns = calloc(n_conns, sizeof *conns);
     if (!conns) return 1;
+    watch_init();
     for (size_t i = 0; i < n_conns; i++) {
         conns[i].fd = connect_one();
+        conns[i].idx = i;
         conns[i].state = C_IDLE;
+        watch_set(&conns[i], 0, 1);
     }
 
     if (opt_warmup > 0) run_phase((uint64_t)opt_warmup, 0);
