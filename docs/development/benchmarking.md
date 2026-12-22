@@ -134,6 +134,24 @@ into [vs-node.md](../performance/vs-node.md) with the date. Loopback benchmarks 
 virtual machine vary by 10–20% from run to run, so compare medians over several rounds,
 never single runs.
 
+## Against Node.js: programs (`tools/hpcbench`)
+
+`python3 tools/hpcbench/run.py` is the scoreboard of whole programs, described in the
+[hpcbench README](../../tools/hpcbench/README.md). Besides its `pen` (cstar) and `c`
+variants, it has a `js` kind: `node <file>.js` with default flags, no build step. Two
+workloads have one:
+
+* `ptrlist` (`ptrlist.js`): a linked list of 1 million class instances walked 6 times;
+* `wordfreq` (`wordfreq.cst`, `wordfreq.js`): a 5 MB text split into words, lower-cased,
+  counted in a map and ranked by count.
+
+The runner asserts that every variant of a workload prints the same checksum, in every
+round. It reports each variant's kernel time (the program's own clock), whole-process CPU
+and wall time and peak RSS, plus the ratios `vs js` (kernel) and `vs js (wall)`. When `node`
+is not on `PATH` it prints a note and skips the `js` variants. Like `run-server.sh`, it only
+prints, unless you pass `--write`, which replaces the recorded `tools/hpcbench/RESULTS.md`.
+The numbers recorded for Phase 19 are in [vs-node.md](../performance/vs-node.md).
+
 ## Adding a case
 
 Add the generator entry (or a hand-written pair) so that `<name>.cst` and
