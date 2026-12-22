@@ -5,7 +5,8 @@ optimized C, plus the categories where C should win outright (branchy
 logic, pointer chasing, I/O) so the scoreboard stays honest. It exists to
 answer one question per workload: *does the fused cstar program match
 hand-written single-pass C, and by how much does it beat the unfused
-forms?*
+forms?* Since Phase 19 the object and text workloads also run in Node.js
+(`js` variants), the rival named in the project's speed goal.
 
 ## Workloads
 
@@ -15,8 +16,9 @@ forms?*
 | `chain3` | `z = (2.0 * x + 1.0) * 3.0 + 0.5`, 30 passes | `pen-fused`, `pen-dyn`, `c-multi`, `c-fused` |
 | `dot` | `s = dot(x, y)`, 50 passes over 8M doubles | `pen-fused`, `c-fused` |
 | `collatz` | total stopping steps over 1M..4M — unpredictable branches | `pen`, `c` |
-| `ptrlist` | 6 passes over a shuffled 1M-node linked list — dependent loads | `pen`, `c` |
+| `ptrlist` | 6 passes over a shuffled 1M-node linked list — dependent loads | `pen`, `c`, `js` |
 | `io` | write 600k formatted records, read the file back, 4 reps | `pen`, `pen-join`, `c-stdio`, `c-raw` |
+| `wordfreq` | split a ~5 MB text into lines and 700k words, lower-case them, count them in a map, rank by count; 5 timed runs | `pen`, `js` |
 
 8M doubles = 64 MB per array — comfortably past any LLC, so every pass
 pays real DRAM bandwidth and *pass count is the structural term*.
@@ -46,6 +48,23 @@ pays real DRAM bandwidth and *pass count is the structural term*.
   preformats into one `fwrite` (each language's fused-write form). The
   runner deletes the data file the workloads leave in the temp dir
   (cstar has no file-delete builtin).
+* **wordfreq** — text and map work: a Lehmer LCG builds the same
+  ~5 MB text in both languages (words from a 2 000-word vocabulary,
+  skewed toward the first words, in lower, Title or UPPER case), and the
+  timed section splits it on newlines and spaces, lower-cases every word,
+  counts the words in a map and ranks them by count, ties by word. The
+  checksum covers the top 100 (rank, count and a hash of each word), so
+  a different count or order fails the run. One untimed warm-up run
+  comes first, as elsewhere.
+* **js** — the same program in plain idiomatic JavaScript, run with
+  `node <file>.js` and no flags: `ptrlist.js` gives its class a
+  constructor that sets both fields (one fixed object shape, the case
+  V8 handles best); `wordfreq.js` counts in a `Map` and ranks with one
+  `Array.prototype.sort` and a two-key comparator, where `wordfreq.cst`
+  uses two stable `sorted` passes (by word, then by count). The kernel
+  is timed with `process.hrtime.bigint()`, the same monotonic clock.
+  When `node` is not on `PATH` the runner prints a note and skips the
+  `js` variants.
 
 All three `.cst` files exercise the fused kernel emitter
 (`analyze_native_fvecs`); all C files compile with the driver's own line:
@@ -64,9 +83,13 @@ contract).
   explicit untimed statement (which also parks the buffer in the
   runtime's reuse pool). The warm-up is value-neutral, or applied
   symmetrically when it is not (saxpy gets 41 passes in every variant).
-* **Secondary: whole-process CPU time** from `getrusage(RUSAGE_CHILDREN)`
-  around each run (single-threaded work, so it corroborates rather than
-  replaces the kernel clock).
+* **Secondary: whole-process CPU time** (user + system), read with
+  `wait4` for each run's own process (single-threaded work, so it
+  corroborates rather than replaces the kernel clock; Node.js also runs
+  helper threads, so its CPU time can exceed its wall time).
+* **Whole-process wall time and peak RSS** (`wait4`'s `ru_maxrss`) show
+  what the kernel clock leaves out: process startup, building the data
+  (ptrlist's 1M objects, wordfreq's text) and memory.
 * **Interleaved, rotated, min-of-N.** The runner executes rounds in
   rotating start order (defeats thermal/scheduler drift) and reports the
   minimum of `HPCBENCH_ROUNDS` samples (default 5).
@@ -80,9 +103,12 @@ contract).
 
 ```bash
 make                                   # build/cstar must exist
-python3 tools/hpcbench/run.py --write  # builds, verifies, runs, saves RESULTS.md
+python3 tools/hpcbench/run.py          # builds, verifies, runs, prints the tables
 HPCBENCH_ROUNDS=9 python3 tools/hpcbench/run.py   # more samples
 ```
+
+`--write` also saves the tables to `RESULTS.md`, replacing the run
+recorded there; keep that file as it is unless you mean to re-record.
 
 Build artifacts go to a temporary directory — nothing is left in the
 tree. Exit code 1 means a build failure, a crash, or a checksum
@@ -105,5 +131,10 @@ numbers).
   the instruction overhead); `io` prices formatted write throughput.
   These three are where C is expected to win — the `vs fastest C`
   ratio column exists mainly for them.
+* `vs js` compares kernel times after one warm-up run, so Node.js's JIT
+  has compiled the hot loop; `vs js (wall)` compares whole processes,
+  startup and data building included. Above 1× means cstar is faster.
 
-Recorded runs live in [RESULTS.md](RESULTS.md).
+Recorded runs live in [RESULTS.md](RESULTS.md) (2026-10-18, before the
+`js` variants). The comparison with Node.js recorded for Phase 19 is in
+[vs-node.md](../../docs/performance/vs-node.md).

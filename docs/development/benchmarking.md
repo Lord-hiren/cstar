@@ -130,7 +130,7 @@ Environment variables: `SERVER_BENCH_CONNS` (50), `SERVER_BENCH_REQUESTS` (200 0
 meant for Linux.
 
 The runner never writes a results file. To record a run, copy its header lines and tables
-into `docs/performance/vs-node.md` with the date. Loopback benchmarks on a small
+into [vs-node.md](../performance/vs-node.md) with the date. Loopback benchmarks on a small
 virtual machine vary by 10–20% from run to run, so compare medians over several rounds,
 never single runs.
 

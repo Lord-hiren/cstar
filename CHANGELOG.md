@@ -53,6 +53,15 @@ the Unreleased section use the names of their time. For the narrative see
   by extension, `index.html` for a folder, `Last-Modified` with 304 for
   `If-Modified-Since`, and nothing outside the folder (`..`, dot files and
   links out of it are 404).
+- **Benchmarks against Node.js.** `bash bench/run-server.sh` serves the same
+  three routes (`GET /plain`, `GET /json`, `POST /echo/<id>`) from cstar's
+  `http_app` and from Node.js's `http` module, checks every reply byte for
+  byte, and times both with a new keep-alive load generator,
+  `bench/tools/httpload.c` (epoll on Linux, `WSAPoll` on Windows).
+  `tools/hpcbench` gains `js` variants run with `node` (ptrlist), a text and
+  map workload (`wordfreq`), and whole-process wall time and peak RSS
+  columns. The numbers measured for Phase 19 are in
+  [docs/performance/vs-node.md](docs/performance/vs-node.md).
 
 ### Fixed
 

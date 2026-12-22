@@ -1,0 +1,88 @@
+# scoreboard: wordfreq — text and map work. A ~5 MB text of 700 000 words
+# (a Lehmer LCG picks each word from a 2 000-word vocabulary, skewed toward
+# the first words, and spells it in lower, Title or UPPER case; 12 words to a
+# line) is split into lines and words, lower-cased and counted in a map; the
+# counts are then ranked by count (most first), ties by word. The Node.js
+# variant (wordfreq.js) builds the same text from the same LCG and must print
+# the same checksum. One untimed warm-up run, then REPS timed runs.
+# Output contract: line 1 = checksum over the top 100 (sum of
+# rank x (count x 1000003 + a hash of the word)), line 2 = kernel seconds.
+V = 2000
+N_WORDS = 700000
+PER_LINE = 12
+REPS = 5
+ALPHA = "abcdefghijklmnopqrstuvwxyz"
+
+x = 12345
+
+# the vocabulary: V words of 3 to 10 letters, each in three spellings
+lower_v = []
+title_v = []
+upper_v = []
+for i in range(V):
+    x = (x * 48271) % 2147483647
+    n = 3 + x % 8
+    letters = []
+    for j in range(n):
+        x = (x * 48271) % 2147483647
+        letters.append(ALPHA[x % 26])
+    w = "".join(letters)
+    lower_v.append(w)
+    title_v.append(w[0].upper() + w[1:])
+    upper_v.append(w.upper())
+
+# the text: the smaller of two draws picks the word, a third draw its spelling
+lines = []
+words = []
+for i in range(N_WORDS):
+    x = (x * 48271) % 2147483647
+    a = x % V
+    x = (x * 48271) % 2147483647
+    b = x % V
+    x = (x * 48271) % 2147483647
+    k = min(a, b)
+    s = x % 3
+    if s == 0:
+        words.append(lower_v[k])
+    elif s == 1:
+        words.append(title_v[k])
+    else:
+        words.append(upper_v[k])
+    if len(words) == PER_LINE:
+        lines.append(" ".join(words))
+        words = []
+if len(words) > 0:
+    lines.append(" ".join(words))
+text = "\n".join(lines)
+
+word_of(pair):
+    return pair[0]
+
+minus_count(pair):
+    return -pair[1]
+
+count_words(text):
+    counts = {}
+    for line in text.split("\n"):
+        for w in line.split(" "):
+            k = w.lower()
+            counts[k] = counts.get(k, 0) + 1
+    # two stable sorts: by word, then by count (most first), so ties stay in word order
+    return sorted(sorted(counts.items(), key=word_of), key=minus_count)
+
+ranked = count_words(text)   # warm-up: one untimed run
+
+t0 = clock()
+for r in range(REPS):
+    ranked = count_words(text)
+t1 = clock()
+
+total = 0
+for i in range(100):
+    pair = ranked[i]
+    h = 0
+    for ch in pair[0]:
+        h = (h * 31 + ord(ch)) % 1000003
+    total = total + (i + 1) * (pair[1] * 1000003 + h)
+print(total)
+print(t1 - t0)
