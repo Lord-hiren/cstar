@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 under way: JSON (Phase 15), TCP sockets (Phase 16) and the event loop (Phase 17) done; next the HTTP server API (Phase 18) |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 under way: JSON (Phase 15), TCP sockets (Phase 16) and the event loop (Phase 17) and the HTTP server API (Phase 18) done; next speed vs Node.js/Flask (Phase 19) |
 | Last Updated | 2026-12-21 |
 
 ## Requirements
@@ -69,6 +69,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] JSON in and out: `json_text(value[, indent])` writes JSON byte for byte as Python's `json.dumps`, and `json_parse(source)` reads JSON text or UTF-8 bytes as Python's `json.loads`, with its error messages and positions; both shadowable; 85 builtins (SPEC §5.11.11) — Phase 15 (Linux verified, 0 differences against Python over 780 000 generated cases; Windows CI pending a push)
 - [x] TCP sockets: `tcp_connect(host, port[, timeout])` → `socket` (send/recv/shutdown/set_timeout/close) and `tcp_listen(host, port[, backlog])` → `listener` (accept), blocking with optional timeouts, IPv4/IPv6 and DNS, the same OSError texts on Linux and Windows; 87 builtins (SPEC §5.11.12) — Phase 16 (Linux verified; Windows ran in CI 484/485, the send-timeout fix awaits its run)
 - [x] Event loop: Node-style callbacks — `l.on_accept`, `s.on_data`/`on_error`, a never-waiting `s.write` with `end()`/`pending`, `after`/`every` timers, `run_loop`/`stop_loop`; epoll on Linux, WSAPoll on Windows, nothing shipped; a failing wait raises instead of spinning; 91 builtins (SPEC §5.11.13) — Phase 17 (Linux verified incl. 50 concurrent Python clients; Windows CI pending a push)
+- [x] HTTP server: `app = http_app()`, `app.route(method, pattern, fn)` with `<name>`/`<path:name>` parameters, Flask-style return values (text, map/list → JSON, bytes, None → 204, `(body, status[, headers])`), `app.listen`, HTTP/1.1 keep-alive and pipelining with automatic 404/405/400/413/431/500/501; `app.static(prefix, folder)` serves files with Content-Type, index.html, 301, Last-Modified/304 and no escape from the folder; 92 builtins (SPEC §5.11.14) — Phase 18 (Linux verified; Windows CI pending a push)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
@@ -79,7 +80,7 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ### Planned (Next)
 
-- [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); next the HTTP server API (18), speed vs Node.js/Flask (19)
+- [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); next speed vs Node.js/Flask (19)
 - [ ] v0.7 Package Manager
 - [ ] v0.8 Tensors & Auto-GPU
 - [ ] v0.9 AI Training
@@ -120,6 +121,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | Decision | Rationale | Date | Status |
 |----------|-----------|------|--------|
 | Rename the project to cstar | Project vision: the fastest and easiest language | 2026-11-04 | Active |
+| HTTP server = an app object with Flask-style returns; static files as one method `app.static(prefix, folder)` (no Range/ETag, files read whole) | A few lines per API like Flask/Node; one method keeps the builtin count at 92 | 2026-12-21 | Active (Phase 18; Windows run pending) |
 | Winsock send calls capped at 64 KiB; Windows' ~2 s refused connect documented, not worked around | Winsock accepts a whole non-blocking send under SO_SNDBUF, so timeouts never fired; Python behaves the same on refusal | 2026-12-21 | Active (Windows run pending) |
 | Milestone order: rename → SDK → interop → server → packages → GPU → training → rules | Each milestone unlocks the next; the rename is cheapest now | 2026-11-04 | Active |
 | GPU/AI libraries are loaded at runtime, never linked | The same binary must run on machines without a GPU | 2026-11-04 | Proposed |
@@ -201,4 +203,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-21 after Phase 17 (event loop, SPEC §5.11.13)*
+*Last updated: 2026-12-22 after Phase 18 (HTTP server API, SPEC §5.11.14)*
