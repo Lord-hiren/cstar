@@ -1,0 +1,29 @@
+// GC: a collection at a function's entry keeps the cells of its captured variables, before any closure holds them (SPEC §7.3)
+
+// Eight captured variables: most of what a call allocates is its cells, so
+// most collections start at the entry, between the cells and the closure.
+make(p, q):
+    a = p + 1
+    b = p + 2
+    c = p + 3
+    d = q + "d"
+    e = [p]
+    f = (p, q)
+    get():
+        return [a, b, c, d, e, f, p, q]
+    return get
+
+expected(p):
+    q = "t" + str(p)
+    return [p + 1, p + 2, p + 3, q + "d", [p], (p, q), p, q]
+
+// The last 100 closures stay alive; each is checked when it is replaced.
+ring = []
+for i in range(100):
+    ring.append(make(i, "t" + str(i)))
+bad = 0
+for i in range(100, 30000):
+    if ring[i % 100]() != expected(i - 100):
+        bad += 1
+    ring[i % 100] = make(i, "t" + str(i))
+print("closures:", len(ring), "wrong answers:", bad)

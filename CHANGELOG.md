@@ -65,6 +65,12 @@ the Unreleased section use the names of their time. For the narrative see
 
 ### Fixed
 
+- **Captured variables survive a collection at a function's entry.** When a
+  function whose variables are captured by a nested function was called just
+  as the collector was due, the storage of those variables was freed while
+  the function still used it. The closure it returned could then read another
+  closure's values (or the program could crash). The collector now keeps that
+  storage for as long as the function runs (`gc_closure_cells`).
 - **A nested function used as a value is the nested one.** Inside a
   function that declares `inner():`, reading `inner` (`f = inner`,
   `pass_on(inner)`) took a top-level function of the same name if there

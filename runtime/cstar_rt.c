@@ -1013,6 +1013,7 @@ _Static_assert(sizeof(cs_gcblk) == 32, "cs_gcblk header must stay 32 bytes");
 #define CS_GC_TEXT 100u
 #define CS_GC_BYTES 101u
 #define CS_GC_CELL 102u
+#define CS_GC_FREE 255u /* a free slot of a small-block page (below) */
 
 /* SPEC §15.5: a buffer's storage size — at least 1 byte, so even an empty
  * buffer has a non-NULL address (b.ptr() is never None). */
@@ -1030,7 +1031,8 @@ size_t cs_gc_limit = 1048576u; /* collect at next safe point past this */
  * re-decode-per-query machinery becomes O(1) (or one amortized forward
  * walk) for hot loops. Soundness rules — all enforced at *query* time by
  * cs_cp_bind (defined next to the UTF-8 helpers below):
- *   - the memo only ever NAMES registered TEXT/BYTES payloads (tset hit),
+ *   - the memo only ever NAMES registered TEXT/BYTES payloads
+ *     (cs_gc_is_heap_text),
  *     never literals or plain-malloc buffers — those take the direct
  *     path, exactly the pre-memo code;
  *   - identity = payload pointer + byte length + the block's allocation
@@ -1060,8 +1062,164 @@ typedef struct cs_cp_memo {
 static cs_cp_memo cs_cp = {0};
 static uint32_t cs_gc_text_gen = 0; /* bumped per TEXT/BYTES allocation */
 
+/* ---- small-block pages (contract m2c §1.2, amendment 2026-12-23) -------- *
+ * A block of at most CS_PG_MAX bytes (header included) is a slot in a
+ * 64 KiB page whose slots all have one size. Pages are 64 KiB aligned, so
+ * `payload & ~0xFFFF` is a payload's page. Kinds whose sweep has an effect
+ * outside the heap (cs_gc_list_only) and larger blocks use the linked list.
+ *
+ * A slot is in one of three states:
+ *   - never handed out: its index is >= the page's hw; only a class's
+ *     current page has such slots;
+ *   - in use: h.kind is the block's kind, h.sz the REQUESTED size (this is
+ *     what cs_gc_bytes counts, so pages do not move a single collection);
+ *   - free: h.kind is CS_GC_FREE and h.next links the class's free list.
+ * h.prev is unused in a slot. Only the sweep frees slots; it rebuilds every
+ * free list from the pages. A page whose slots are all free leaves its class
+ * for the empty-page cache, from which any class may take it. */
+#define CS_PG_SIZE 65536u
+#define CS_PG_HEAD 64u       /* offset of slot 0; keeps payloads 16-aligned */
+#define CS_PG_MAX 512u       /* largest block (header + payload) in a page */
+#define CS_PG_CLASSES (CS_PG_MAX / 16u + 1u) /* index = slot size / 16 */
+#define CS_PG_CACHE_MAX 64u  /* empty pages kept (4 MiB); the rest are freed */
+
+typedef struct cs_page {
+  struct cs_page* next; /* next page of the class, or next cached page */
+  uint32_t slot;        /* slot size in bytes */
+  uint32_t count;       /* slots in the page */
+  uint32_t hw;          /* slots [0, hw) have been handed out */
+  uint32_t live;        /* slots in use after the last sweep */
+  uint32_t cls;         /* slot / 16 */
+} cs_page;
+
+_Static_assert(sizeof(cs_page) <= CS_PG_HEAD, "page header must fit before slot 0");
+
+static cs_page* cs_pg_pages[CS_PG_CLASSES]; /* newest first */
+static cs_page* cs_pg_cur[CS_PG_CLASSES];   /* the page being bumped */
+static cs_gcblk* cs_pg_free[CS_PG_CLASSES]; /* free slots */
+static cs_page* cs_pg_cache = NULL;         /* empty pages */
+static size_t cs_pg_cache_n = 0;
+
+/* The bases of the pages that belong to a class: what makes it safe to read
+ * a page header for an arbitrary text pointer. Open addressing, at most half
+ * full; only inserts between sweeps, rebuilt when a sweep retires a page. */
+static uintptr_t* cs_pg_set = NULL;
+static size_t cs_pg_set_cap = 0; /* power of two; 0 = empty entry */
+static size_t cs_pg_set_n = 0;
+
+/* AddressSanitizer builds: the payload of a slot that is not in use, and the
+ * slack behind a block's requested size, are poisoned. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#define CS_PG_ASAN 1
+#endif
+#endif
+#ifdef CS_PG_ASAN
+#define CS_PG_POISON(p, n) __asan_poison_memory_region((p), (n))
+#define CS_PG_UNPOISON(p, n) __asan_unpoison_memory_region((p), (n))
+#else
+#define CS_PG_POISON(p, n) ((void)0)
+#define CS_PG_UNPOISON(p, n) ((void)0)
+#endif
+
+static inline cs_gcblk* cs_pg_slot(cs_page* pg, uint32_t i) {
+  return (cs_gcblk*)((char*)pg + CS_PG_HEAD + (size_t)i * pg->slot);
+}
+
+static inline size_t cs_pg_hash(uintptr_t base) {
+  return (size_t)((base >> 16) * 2654435761u);
+}
+
+static inline int cs_pg_set_has(uintptr_t base) {
+  size_t mask, i;
+  if (cs_pg_set_cap == 0) return 0;
+  mask = cs_pg_set_cap - 1u;
+  for (i = cs_pg_hash(base) & mask; cs_pg_set[i] != 0; i = (i + 1u) & mask)
+    if (cs_pg_set[i] == base) return 1;
+  return 0;
+}
+
+static void cs_pg_set_put(uintptr_t* set, size_t cap, uintptr_t base) {
+  size_t i = cs_pg_hash(base) & (cap - 1u);
+  while (set[i] != 0) i = (i + 1u) & (cap - 1u);
+  set[i] = base;
+}
+
+static void cs_pg_set_insert(uintptr_t base, int line) {
+  if ((cs_pg_set_n + 1u) * 2u > cs_pg_set_cap) {
+    size_t cap = (cs_pg_set_cap != 0) ? cs_pg_set_cap * 2u : 64u;
+    size_t j;
+    uintptr_t* ns = (uintptr_t*)calloc(cap, sizeof(uintptr_t));
+    if (ns == NULL) cs_runtime_error(line, "out of memory");
+    for (j = 0; j < cs_pg_set_cap; j++)
+      if (cs_pg_set[j] != 0) cs_pg_set_put(ns, cap, cs_pg_set[j]);
+    free(cs_pg_set);
+    cs_pg_set = ns;
+    cs_pg_set_cap = cap;
+  }
+  cs_pg_set_put(cs_pg_set, cs_pg_set_cap, base);
+  cs_pg_set_n++;
+}
+
+/* Give class `cls` a page: a cached empty one, else a new one. */
+static cs_page* cs_pg_new(uint32_t cls, int line) {
+  cs_page* pg = cs_pg_cache;
+  if (pg != NULL) {
+    cs_pg_cache = pg->next;
+    cs_pg_cache_n--;
+  } else {
+    pg = (cs_page*)cs_os_aligned_alloc(CS_PG_SIZE, CS_PG_SIZE);
+    if (pg == NULL) cs_runtime_error(line, "out of memory");
+  }
+  cs_pg_set_insert((uintptr_t)pg, line);
+  pg->slot = cls * 16u;
+  pg->count = (CS_PG_SIZE - CS_PG_HEAD) / pg->slot;
+  pg->hw = 0;
+  pg->live = 0;
+  pg->cls = cls;
+  pg->next = cs_pg_pages[cls];
+  cs_pg_pages[cls] = pg;
+  cs_pg_cur[cls] = pg;
+  CS_PG_POISON((char*)pg + CS_PG_HEAD, CS_PG_SIZE - CS_PG_HEAD);
+  return pg;
+}
+
+/* A slot for a block of `sz` <= CS_PG_MAX bytes; the caller writes the
+ * header. */
+static inline cs_gcblk* cs_pg_alloc(size_t sz, int line) {
+  uint32_t cls = (uint32_t)((sz + 15u) >> 4);
+  cs_gcblk* b = cs_pg_free[cls];
+  if (b != NULL) {
+    cs_pg_free[cls] = b->h.next;
+  } else {
+    cs_page* pg = cs_pg_cur[cls];
+    if (pg == NULL || pg->hw == pg->count) pg = cs_pg_new(cls, line);
+    b = cs_pg_slot(pg, pg->hw++);
+  }
+  CS_PG_UNPOISON(b, sz);
+  return b;
+}
+
+/* Kinds that stay on the linked list whatever their size: their sweep closes
+ * or releases something outside the heap, in allocation order. */
+static inline int cs_gc_list_only(unsigned char kind) {
+  switch (kind) {
+    case CS_FILE:
+    case CS_SOCKET:
+    case CS_LISTENER:
+    case CS_PROCESS:
+    case CS_APP:
+    case CS_BUFFER:
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 /* ---- swept-block parking (exact size + kind) -------------------------- *
- * The sweep parks dead blocks of the churn-prone kinds in exact-
+ * Large blocks only (see the pages above for the small ones). The sweep
+ * parks dead blocks of the churn-prone kinds in exact-
  * (size, kind) buckets — the cs_vp[] lane-buffer precedent, generalized to
  * GC blocks — and cs_gc_new_full hands them straight back out instead of
  * paying a malloc/free round trip per cell / list object / function
@@ -1077,8 +1235,8 @@ static uint32_t cs_gc_text_gen = 0; /* bumped per TEXT/BYTES allocation */
  *     cs_gc_new_full re-inserts the payload into the tset and bumps the
  *     allocation generation (TEXT/BYTES branch), so a memo keyed on the
  *     old (payload, length, generation) can never be impersonated by the
- *     block's next life; cs_cp_named/cs_cp_bind consult the tset BEFORE
- *     dereferencing the header, so a parked-or-freed payload is never
+ *     block's next life; cs_cp_named/cs_cp_bind ask cs_gc_is_heap_text
+ *     BEFORE dereferencing the header, so a parked-or-freed payload is never
  *     read through a stale entry;
  *   - a parked block is UNLINKED from the main list — the tracer and the
  *     sweep never see it (it is dead: post-sweep-unreachable by
@@ -1165,20 +1323,24 @@ static cs_gcblk* cs_bp_pop(unsigned char kind, size_t sz) {
    (kind) == CS_IVEC || (kind) == CS_GC_TEXT || (kind) == CS_GC_BYTES)
 
 static void cs_gc_tset_insert(void* p); /* payload set, defined below */
-static int cs_gc_tset_has(const void* p); /* payload set, defined below */
+static int cs_gc_is_heap_text(const void* p); /* defined below */
 static cs_gcblk* cs_gc_blk_of(const void* payload); /* defined below */
 
 static void* cs_gc_new_full(unsigned char kind, size_t payload, int line,
                             int zero) {
   size_t sz = sizeof(cs_gcblk) + payload;
-  cs_gcblk* b = cs_bp_pop(kind, sz);
-  if (b == NULL) {
-    b = (cs_gcblk*)malloc(sz);
-    if (b == NULL) cs_runtime_error(line, "out of memory");
+  int small = sz <= CS_PG_MAX && !cs_gc_list_only(kind);
+  cs_gcblk* b;
+  if (small) {
+    b = cs_pg_alloc(sz, line);
+  } else {
+    b = cs_bp_pop(kind, sz);
+    if (b == NULL) {
+      b = (cs_gcblk*)malloc(sz);
+      if (b == NULL) cs_runtime_error(line, "out of memory");
+    }
   }
   if (zero) memset((void*)(b + 1), 0, payload); /* zeroed like the old calloc */
-  b->h.next = NULL;
-  b->h.prev = cs_gc_tail;
   b->h.sz = sz;
   b->h.kind = kind;
   b->h.marked = 0;
@@ -1196,12 +1358,15 @@ static void* cs_gc_new_full(unsigned char kind, size_t payload, int line,
     }
     b->h.gen = cs_gc_text_gen;
   } else {
-    b->h.gen = 0; /* never read (tset names TEXT/BYTES payloads only) */
+    b->h.gen = 0; /* never read (only TEXT/BYTES blocks are asked) */
   }
+  cs_gc_bytes += sz;
+  if (small) return (void*)(b + 1); /* registered by its page */
+  b->h.next = NULL;
+  b->h.prev = cs_gc_tail;
   if (cs_gc_tail != NULL) cs_gc_tail->h.next = b;
   else cs_gc_head = b;
   cs_gc_tail = b;
-  cs_gc_bytes += b->h.sz;
   if (kind == CS_GC_TEXT || kind == CS_GC_BYTES) cs_gc_tset_insert((void*)(b + 1));
   return (void*)(b + 1);
 }
@@ -1228,8 +1393,8 @@ static cs_value cs_concat(cs_value a, cs_value b, int line) {
   char* p;
   cs_value r;
   /* The GC block kind is NOT the value tag: text buffers are CS_GC_TEXT /
-   * CS_GC_BYTES (registered in the tset, so CS_STRING values pointing into
-   * them mark the block). Passing a.tag here made every concatenated
+   * CS_GC_BYTES (cs_gc_is_heap_text knows them, so CS_STRING values
+   * pointing into them mark the block). Passing a.tag here made every concatenated
    * string invisible to the collector — swept while still live (use-after-
    * free once a collection ran mid-program). Both parts and the NUL are
    * written below, so the zeroing memset is pure waste — the caller-fill
@@ -1259,13 +1424,13 @@ static cs_value cs_concat(cs_value a, cs_value b, int line) {
  * copy volume O(final length) — the C realloc idiom.
  *
  * may_grow is a PERMISSION, not a promise: the runtime re-checks that `a`
- * really is a heap-allocated text/bytes block (exact-payload tset probe —
+ * really is a heap-allocated text/bytes block (cs_gc_is_heap_text —
  * a literal points at static storage and is registered nowhere) whose
  * header carries the grow flag (h.grow: a block a previous cat2 created
  * WITH spare capacity). A literal or any unflagged block takes the fresh-
  * block path with doubled capacity, so the loop's first iteration over a
  * literal seed is correct and the loop amortizes from the second on. The
- * tset probe answers heap-ness WITHOUT touching `a`'s storage — reading h
+ * probe answers heap-ness WITHOUT touching `a`'s storage — reading h
  * before a literal would be invalid memory.
  *
  * Safety of the in-place step under may_grow=1 (what the codegen proof
@@ -1292,7 +1457,7 @@ static cs_value cs_text_cat_grow(cs_value a, cs_value b, unsigned char kind,
   size_t la = a.as.s.len, lb = b.as.s.len;
   const char* p = a.as.s.p;
   size_t oldcap = 0;
-  int heap = (p != NULL) && cs_gc_tset_has((const void*)p);
+  int heap = (p != NULL) && cs_gc_is_heap_text((const void*)p);
   if (heap) oldcap = cs_gc_blk_of((const void*)p)->h.sz - sizeof(cs_gcblk);
   if (heap && cs_gc_blk_of((const void*)p)->h.grow && la + lb + 1u <= oldcap) {
     /* Fits (content + NUL): append in place, same pointer back. */
@@ -1558,11 +1723,10 @@ static void cs_gc_push(cs_gcblk* b) {
   cs_gc_work[cs_gc_work_n++] = b;
 }
 
-/* Payload-pointer set of the registered TEXT/BYTES blocks: a CS_STRING
- * value cannot tell a static literal from a heap buffer by inspection, so
- * marking asks the set. Only inserts happen between collections (nothing
- * is freed outside a sweep), so the set is rebuilt from the live registry
- * after each sweep — no tombstones. */
+/* Payload-pointer set of the TEXT/BYTES blocks on the linked list (the
+ * small ones are found through their page, cs_gc_is_heap_text). Only inserts
+ * happen between collections (nothing is freed outside a sweep), so the set
+ * is rebuilt from the live list after each sweep — no tombstones. */
 static void** cs_gc_tset = NULL;
 static size_t cs_gc_tset_cap = 0; /* power of two; NULL slot = empty */
 static size_t cs_gc_tset_n = 0;
@@ -1610,9 +1774,35 @@ static int cs_gc_tset_has(const void* p) {
   return 0;
 }
 
+/* The kind of the small block whose payload starts exactly at p; CS_GC_FREE
+ * when p is in one of our pages but is no such address (an interior pointer,
+ * a slot never handed out, a free slot); -1 when p is in none of our pages.
+ * Nothing is read behind p unless its page is known to be ours. */
+static inline int cs_pg_kind_at(const void* p) {
+  const uint32_t first = CS_PG_HEAD + (uint32_t)sizeof(cs_gcblk);
+  uintptr_t a = (uintptr_t)p;
+  uintptr_t base = a & ~(uintptr_t)(CS_PG_SIZE - 1u);
+  const cs_page* pg = (const cs_page*)base;
+  uint32_t off = (uint32_t)(a - base), i;
+  if (!cs_pg_set_has(base)) return -1;
+  if (off < first) return CS_GC_FREE;
+  off -= first;
+  i = off / pg->slot;
+  if (i * pg->slot != off || i >= pg->hw) return CS_GC_FREE;
+  return cs_gc_blk_of(p)->h.kind;
+}
+
+/* Is p exactly the payload start of a live TEXT/BYTES block? A text value
+ * cannot tell a static literal from a heap buffer by inspection. */
+static int cs_gc_is_heap_text(const void* p) {
+  int kind = cs_pg_kind_at(p);
+  if (kind < 0) return cs_gc_tset_has(p);
+  return kind == (int)CS_GC_TEXT || kind == (int)CS_GC_BYTES;
+}
+
 /* Mark the block behind a value, if it has one (immediates are never
- * registered; static text literals are registered nowhere — the payload
- * set decides for CS_STRING/CS_BYTES). */
+ * registered; static text literals are registered nowhere —
+ * cs_gc_is_heap_text decides for CS_STRING/CS_BYTES). */
 static void cs_gc_mark_value(cs_value v) {
   switch (v.tag) {
     case CS_LIST:
@@ -1644,7 +1834,7 @@ static void cs_gc_mark_value(cs_value v) {
       break;
     case CS_STRING:
     case CS_BYTES:
-      if (v.as.s.p != NULL && cs_gc_tset_has(v.as.s.p))
+      if (v.as.s.p != NULL && cs_gc_is_heap_text(v.as.s.p))
         cs_gc_push(cs_gc_blk_of(v.as.s.p));
       break;
     case CS_PTR: /* SPEC §15.7 rule 6: a ptr never keeps anything alive —
@@ -1736,87 +1926,162 @@ static void cs_seq_ensure_owner(struct cs_obj* o, size_t mincap) {
   cs_seq_detach(o, mincap);
 }
 
-/* Sweep: reclaim unmarked blocks (freeing owned member arrays per kind)
- * and clear marks on survivors. */
+/* Release what a dead block owns outside itself: member arrays, lane
+ * buffers, handles. The block's own memory is the caller's. */
+static void cs_gc_release(unsigned char kind, void* payload) {
+  if (kind == CS_LIST || kind == CS_TUPLE) {
+    cs_obj* so = (cs_obj*)payload;
+    if (so->as.seq.buf != NULL) cs_seqbuf_unref(so->as.seq.buf);
+    else free(so->as.seq.items);
+  } else if (kind == CS_MAP || kind == CS_SET) {
+    free(((cs_obj*)payload)->as.table.e);
+    free(((cs_obj*)payload)->as.table.vals); /* NULL for sets */
+    free(((cs_obj*)payload)->as.table.slots);
+  } else if (kind == CS_INSTANCE) {
+    free(((cs_obj*)payload)->as.inst.attrs.e);
+    free(((cs_obj*)payload)->as.inst.attrs.vals);
+    free(((cs_obj*)payload)->as.inst.attrs.slots);
+  } else if (kind == CS_CLASS &&
+             !((cs_obj*)payload)->as.cls.is_exc) {
+    free(((cs_obj*)payload)->as.cls.methods.e);
+    free(((cs_obj*)payload)->as.cls.methods.vals);
+    free(((cs_obj*)payload)->as.cls.methods.slots);
+  } else if (kind == CS_FUNCTION) {
+    /* Free the env array unless it is the inlined tail (cs_fun_value's
+     * interior-pointer convention: env == ((char*)o + sizeof(cs_obj))
+     * means the array lives inside this very block — an external heap
+     * array can never equal the object's own interior address). */
+    cs_cell** fenv = ((cs_obj*)payload)->as.fun.env;
+    if (fenv != NULL && fenv != (cs_cell**)((char*)payload + sizeof(cs_obj)))
+      free(fenv);
+  } else if (kind == CS_ITERATOR) {
+    free(((cs_obj*)payload)->as.itr.it); /* NULL-safe */
+  } else if (kind == CS_FVEC || kind == CS_IVEC) {
+    /* park the lane buffer for reuse instead of munmap'ing it —
+     * exact capacity size, the key cs_vec_alloc asks for */
+    cs_obj* vo = (cs_obj*)payload;
+    if (vo->as.vec.data != NULL) {
+      size_t vsz = (((vo->as.vec.len + 7u) / 8u) * 8u) * 8u;
+      cs_gc_bytes -= vsz; /* balance cs_vec_alloc's accounting */
+      cs_vec_buf_free(vo->as.vec.data, vsz);
+    }
+  } else if (kind == CS_BUFFER) {
+    /* SPEC §15.5/§15.7: the storage dies with its buffer (never pooled:
+     * a C caller may still hold an address it was told not to keep) */
+    cs_obj* bo = (cs_obj*)payload;
+    if (bo->as.vec.data != NULL) {
+      cs_gc_bytes -= cs_buffer_alloc_size(bo->as.vec.len);
+      free(bo->as.vec.data);
+      bo->as.vec.data = NULL;
+    }
+  } else if (kind == CS_FILE) {
+    /* SPEC §5.11.5: a swept open file still closes its handle and
+     * unlinks from the registry (cs_file_close_obj is idempotent);
+     * only the sweep frees the path copy — close() keeps f.name
+     * readable like Python. */
+    cs_file_close_obj((cs_obj*)payload);
+    free(((cs_obj*)payload)->as.file.path);
+    ((cs_obj*)payload)->as.file.path = NULL;
+  } else if (kind == CS_PROCESS) {
+    /* SPEC §15.6/§15.7 rule 7: the handle belongs to its object */
+    cs_obj* po = (cs_obj*)payload;
+    if (po->as.proc.open) cs_os_proc_close(po->as.proc.h);
+    po->as.proc.open = false;
+    po->as.proc.h = NULL;
+  } else if (kind == CS_SOCKET || kind == CS_LISTENER) {
+    /* SPEC §5.11.12: the collector closes an unreachable socket */
+    cs_obj* so = (cs_obj*)payload;
+    if (so->as.sock.h != -1) cs_os_net_close(so->as.sock.h);
+    so->as.sock.h = -1;
+    so->as.sock.le = NULL; /* never set here: the loop roots its objects */
+  } else if (kind == CS_APP) {
+    /* SPEC §5.11.14: the routes (the listener is an object of its own) */
+    cs_http_free(((cs_obj*)payload)->as.app.a);
+    ((cs_obj*)payload)->as.app.a = NULL;
+  }
+}
+
+/* Sweep the pages: every slot handed out is looked at once, free ones too.
+ * Walking a page down and the pages newest first leaves each free list in
+ * address order within a page and the oldest page first, so new blocks fill
+ * old pages and young ones can empty. */
+static int64_t cs_pg_sweep(void) {
+  int64_t freed = 0;
+  uint32_t c;
+  int retired = 0;
+  for (c = 0; c < CS_PG_CLASSES; c++) {
+    cs_page** link = &cs_pg_pages[c];
+    cs_page* pg;
+    cs_pg_free[c] = NULL;
+    while ((pg = *link) != NULL) {
+      cs_gcblk* chain = NULL; /* this page's free slots, lowest first */
+      cs_gcblk* last = NULL;  /* the chain's last slot */
+      uint32_t live = 0, i = pg->hw;
+      while (i-- > 0) {
+        cs_gcblk* b = cs_pg_slot(pg, i);
+        if (b->h.marked) {
+          b->h.marked = 0;
+          live++;
+          continue;
+        }
+        if (b->h.kind != CS_GC_FREE) {
+          cs_gc_bytes -= b->h.sz;
+          if (b->h.kind < CS_GC_TEXT) cs_gc_release(b->h.kind, (void*)(b + 1));
+          b->h.kind = CS_GC_FREE;
+          CS_PG_POISON(b + 1, pg->slot - sizeof(cs_gcblk));
+          freed++;
+        }
+        if (chain == NULL) last = b;
+        b->h.next = chain;
+        chain = b;
+      }
+      pg->live = live;
+      if (live == 0) {
+        *link = pg->next;
+        if (cs_pg_cur[c] == pg) cs_pg_cur[c] = NULL;
+        retired = 1;
+        CS_PG_UNPOISON(pg, CS_PG_SIZE);
+        if (cs_pg_cache_n < CS_PG_CACHE_MAX) {
+          pg->next = cs_pg_cache;
+          cs_pg_cache = pg;
+          cs_pg_cache_n++;
+        } else {
+          cs_os_aligned_free(pg);
+        }
+        continue;
+      }
+      if (last != NULL) {
+        last->h.next = cs_pg_free[c];
+        cs_pg_free[c] = chain;
+      }
+      link = &pg->next;
+    }
+  }
+  if (retired) { /* cached and freed pages must not be found any more */
+    cs_page* pg;
+    memset(cs_pg_set, 0, cs_pg_set_cap * sizeof(uintptr_t));
+    cs_pg_set_n = 0;
+    for (c = 0; c < CS_PG_CLASSES; c++)
+      for (pg = cs_pg_pages[c]; pg != NULL; pg = pg->next) {
+        cs_pg_set_put(cs_pg_set, cs_pg_set_cap, (uintptr_t)pg);
+        cs_pg_set_n++;
+      }
+  }
+  return freed;
+}
+
+/* Sweep: reclaim unmarked blocks and clear marks on survivors, first in the
+ * pages, then on the linked list. */
 static void cs_gc_sweep(void) {
   cs_gcblk* b = cs_gc_head;
-  int64_t freed = 0;
+  int64_t freed = cs_pg_sweep();
   while (b != NULL) {
     cs_gcblk* next = b->h.next;
     if (!b->h.marked) {
       void* payload = (void*)(b + 1);
       unsigned char kind = b->h.kind;
       cs_gc_bytes -= b->h.sz;
-      if (kind == CS_LIST || kind == CS_TUPLE) {
-        cs_obj* so = (cs_obj*)payload;
-        if (so->as.seq.buf != NULL) cs_seqbuf_unref(so->as.seq.buf);
-        else free(so->as.seq.items);
-      } else if (kind == CS_MAP || kind == CS_SET) {
-        free(((cs_obj*)payload)->as.table.e);
-        free(((cs_obj*)payload)->as.table.vals); /* NULL for sets */
-        free(((cs_obj*)payload)->as.table.slots);
-      } else if (kind == CS_INSTANCE) {
-        free(((cs_obj*)payload)->as.inst.attrs.e);
-        free(((cs_obj*)payload)->as.inst.attrs.vals);
-        free(((cs_obj*)payload)->as.inst.attrs.slots);
-      } else if (kind == CS_CLASS &&
-                 !((cs_obj*)payload)->as.cls.is_exc) {
-        free(((cs_obj*)payload)->as.cls.methods.e);
-        free(((cs_obj*)payload)->as.cls.methods.vals);
-        free(((cs_obj*)payload)->as.cls.methods.slots);
-      } else if (kind == CS_FUNCTION) {
-        /* Free the env array unless it is the inlined tail (cs_fun_value's
-         * interior-pointer convention: env == ((char*)o + sizeof(cs_obj))
-         * means the array lives inside this very block — an external heap
-         * array can never equal the object's own interior address). */
-        cs_cell** fenv = ((cs_obj*)payload)->as.fun.env;
-        if (fenv != NULL && fenv != (cs_cell**)((char*)payload + sizeof(cs_obj)))
-          free(fenv);
-      } else if (kind == CS_ITERATOR) {
-        free(((cs_obj*)payload)->as.itr.it); /* NULL-safe */
-      } else if (kind == CS_FVEC || kind == CS_IVEC) {
-        /* park the lane buffer for reuse instead of munmap'ing it —
-         * exact capacity size, the key cs_vec_alloc asks for */
-        cs_obj* vo = (cs_obj*)payload;
-        if (vo->as.vec.data != NULL) {
-          size_t vsz = (((vo->as.vec.len + 7u) / 8u) * 8u) * 8u;
-          cs_gc_bytes -= vsz; /* balance cs_vec_alloc's accounting */
-          cs_vec_buf_free(vo->as.vec.data, vsz);
-        }
-      } else if (kind == CS_BUFFER) {
-        /* SPEC §15.5/§15.7: the storage dies with its buffer (never pooled:
-         * a C caller may still hold an address it was told not to keep) */
-        cs_obj* bo = (cs_obj*)payload;
-        if (bo->as.vec.data != NULL) {
-          cs_gc_bytes -= cs_buffer_alloc_size(bo->as.vec.len);
-          free(bo->as.vec.data);
-          bo->as.vec.data = NULL;
-        }
-      } else if (kind == CS_FILE) {
-        /* SPEC §5.11.5: a swept open file still closes its handle and
-         * unlinks from the registry (cs_file_close_obj is idempotent);
-         * only the sweep frees the path copy — close() keeps f.name
-         * readable like Python. */
-        cs_file_close_obj((cs_obj*)payload);
-        free(((cs_obj*)payload)->as.file.path);
-        ((cs_obj*)payload)->as.file.path = NULL;
-      } else if (kind == CS_PROCESS) {
-        /* SPEC §15.6/§15.7 rule 7: the handle belongs to its object */
-        cs_obj* po = (cs_obj*)payload;
-        if (po->as.proc.open) cs_os_proc_close(po->as.proc.h);
-        po->as.proc.open = false;
-        po->as.proc.h = NULL;
-      } else if (kind == CS_SOCKET || kind == CS_LISTENER) {
-        /* SPEC §5.11.12: the collector closes an unreachable socket */
-        cs_obj* so = (cs_obj*)payload;
-        if (so->as.sock.h != -1) cs_os_net_close(so->as.sock.h);
-        so->as.sock.h = -1;
-        so->as.sock.le = NULL; /* never set here: the loop roots its objects */
-      } else if (kind == CS_APP) {
-        /* SPEC §5.11.14: the routes (the listener is an object of its own) */
-        cs_http_free(((cs_obj*)payload)->as.app.a);
-        ((cs_obj*)payload)->as.app.a = NULL;
-      }
+      cs_gc_release(kind, payload);
       if (b->h.prev != NULL) b->h.prev->h.next = next;
       else cs_gc_head = next;
       if (next != NULL) next->h.prev = b->h.prev;
@@ -1831,14 +2096,27 @@ static void cs_gc_sweep(void) {
     b = next;
   }
   cs_gc_last_freed = freed;
-  /* Rebuild the text/bytes payload set from the survivors (only inserts
-   * happen between collections, so a rebuild is the whole delete). */
+  /* Rebuild the large text/bytes payload set from the survivors (only
+   * inserts happen between collections, so a rebuild is the whole delete). */
   cs_gc_tset_n = 0;
   if (cs_gc_tset_cap != 0)
     memset(cs_gc_tset, 0, cs_gc_tset_cap * sizeof(void*));
   for (b = cs_gc_head; b != NULL; b = b->h.next)
     if (b->h.kind == CS_GC_TEXT || b->h.kind == CS_GC_BYTES)
       cs_gc_tset_insert((void*)(b + 1));
+}
+
+/* Mark a frame slot. A captured variable's slot is the address of the value
+ * inside its cell (&cell->v), and the frame is then the only thing that keeps
+ * the cell alive until a closure holds it: a function's cells are allocated
+ * before its entry safe point, its closures after it. So such a slot marks
+ * the cell itself (tracing it marks the value). Every cell is a page slot. */
+_Static_assert(offsetof(cs_cell, v) == 0 &&
+                   sizeof(cs_gcblk) + sizeof(cs_cell) <= CS_PG_MAX,
+               "a cell's value must be found through its page");
+static void cs_gc_mark_slot(cs_value* slot) {
+  if (cs_pg_kind_at(slot) == (int)CS_GC_CELL) cs_gc_push(cs_gc_blk_of(slot));
+  else cs_gc_mark_value(*slot);
 }
 
 void cs_gc_collect_full(void) {
@@ -1853,7 +2131,7 @@ void cs_gc_collect_full(void) {
   for (i = 0; i < cs_gc_pinned_n; i++)
     cs_gc_push(cs_gc_blk_of(cs_gc_pinned[i]));
   for (f = cs_gc_frames; f != NULL; f = f->prev)
-    for (i = 0; i < f->nslots; i++) cs_gc_mark_value(*f->slots[i]);
+    for (i = 0; i < f->nslots; i++) cs_gc_mark_slot(f->slots[i]);
   for (i = 0; i < cs_gc_nprot; i++) cs_gc_mark_value(cs_gc_prot[i]);
   { /* Instance-method inline cache entries (guard 4 in the cache docs):
      * pin the cached class and method function objects so a swept class's
@@ -2666,20 +2944,20 @@ static size_t cs_utf8_byte(const char* p, size_t len, size_t i) {
 
 /* True when the memo names exactly (p, len) — same payload, same length,
  * same allocation generation (no sweep-and-reuse since capture). Order
- * matters: the cheap key compares run before the tset probe. */
+ * matters: the cheap key compares run before the heap-text probe. */
 static bool cs_cp_named(const char* p, size_t len) {
   return cs_cp.valid != 0u && cs_cp.base == p && cs_cp.len == len &&
-         cs_gc_tset_has((const void*)p) &&
+         cs_gc_is_heap_text((const void*)p) &&
          cs_gc_blk_of((const void*)p)->h.gen == cs_cp.gen;
 }
 
 /* Point the memo at (p, len) with fresh (unknown) facts, iff p is a
  * registered heap text payload; otherwise leave the memo alone and
  * return false (literal / unknown buffer → caller scans directly).
- * Reads only header state behind a tset hit, never p's bytes. */
+ * Reads only header state behind a heap-text hit, never p's bytes. */
 static bool cs_cp_bind(const char* p, size_t len) {
   if (cs_cp_named(p, len)) return true;
-  if (p != NULL && cs_gc_tset_has((const void*)p)) {
+  if (p != NULL && cs_gc_is_heap_text((const void*)p)) {
     cs_cp.base = p;
     cs_cp.len = len;
     cs_cp.gen = cs_gc_blk_of((const void*)p)->h.gen;

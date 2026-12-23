@@ -60,6 +60,18 @@ registered, never freed.
 `cs_text_alloc` / `cs_bytes_alloc` / `cs_cell_alloc` route through the
 prefix allocator; existing `cs_obj_new` gains registry linkage.
 
+> **Amendment 2026-12-23 (plan 19-02): small blocks live in pages.** A block
+> of at most 512 bytes, prefix included, is a slot in a 64 KiB page whose
+> slots all have one size (a multiple of 16 bytes, from 48 to 512). It is
+> registered by its page and is not on the list. Larger blocks stay on the
+> doubly-linked list, and so does every `file`, `socket`, `listener`,
+> `process`, `app` and `buffer` object whatever its size: sweeping those
+> kinds closes or releases something outside the heap, in allocation order.
+> The sweep walks the pages and then the list. A block still counts the
+> bytes that were asked for, not its slot size, so the trigger (§1.4), the
+> number `collect()` returns and what a program can observe (§1.5) are
+> unchanged.
+
 ### 1.3 Roots *(ratified)*
 
 1. **Globals**: codegen emits `static cs_value* const cs_g_roots[] = { &cs_g_a, ... };`
