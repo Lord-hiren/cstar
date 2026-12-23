@@ -34,7 +34,7 @@ unlocks the next:
 ## Current Milestone
 
 **v0.6 Built-in Server & JSON** (v0.6.0)
-Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 ✅ (2026-12-21); Phase 18 ✅ (2026-12-22); Phase 19 in progress (19-01 ✅ 2026-12-22: Node.js baseline recorded; 19-02 ✅ 2026-12-23: size-class pages)
+Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 ✅ (2026-12-21); Phase 18 ✅ (2026-12-22); Phase 19 in progress (19-01 ✅ 2026-12-22: Node.js baseline recorded; 19-02 ✅ 2026-12-23: size-class pages; 19-03 ✅ 2026-12-23: smaller instances)
 Phases: 4 of 5 complete (details under Planned Milestones → v0.6)
 
 v0.4 and v0.5 are code-complete; their milestone closes wait on publishing 0.4.0 (below: the v0.4 record).
@@ -237,7 +237,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 | 16 | ✅ Complete 2026-12-21 (2/2 plans) — Cross-platform TCP sockets: 16-01 (✅ 2026-12-20) SPEC §5.11.12 + Linux (`tcp_connect`/`tcp_listen` → socket/listener objects, blocking + timeouts, IPv4/IPv6, DNS; Winsock cross-compiled; 4 MiB both ways vs Python; 87 builtins); 16-02 (✅ 2026-12-21) Windows parity: tcp_winsock/tcp_localhost_win in the Windows harness, CI run 50658706763 484/485 + 16/16 e2e, linux-install ::1 green; the send-timeout fix (64 KiB Winsock calls) awaits its Windows run; ~2 s refused connect in SPEC §10 | Done in 16-01/16-02 |
 | 17 | ✅ Complete 2026-12-21 (2/2 plans; Windows CI pending push) — Event loop: Node-style callbacks on sockets/listeners, timers (`after`/`every`), `run_loop`/`stop_loop`; own epoll + WSAPoll (no libuv); 17-01 (✅) SPEC §5.11.13 + Linux (519/0, loop_python 50 clients; loop_winsock written); 17-02 (✅) a failing wait raises `run_loop() failed:`, local gates green, the real-Windows run waits on a push; 91 builtins | Done in 17-01/17-02 |
 | 18 | ✅ Complete 2026-12-22 (2/2 plans; Windows CI pending push) — HTTP server API: `http_app()` with routes and path parameters, request objects, Flask-style return values, HTTP/1.1 keep-alive/pipelining in the C runtime on the event loop; 18-01 (✅ 2026-12-21) SPEC §5.11.14 + core on Linux (529/0, http_python); 18-02 (✅ 2026-12-22) `app.static(prefix, folder)` with Content-Type table, index.html, 301, Last-Modified/304, real-path containment (531/0); http_winsock written, its Windows run waits on a push; 92 builtins | Done in 18-01/18-02 |
-| 19 | 🚧 In progress (19-01 ✅ 2026-12-22: docs/performance/vs-node.md — HTTP server cstar 1.54–1.90× faster than Node.js, ptrlist 0.62–0.73×, wordfreq 0.19–0.26×; 19-02 ✅ 2026-12-23: GC blocks ≤ 512 B from size-class pages, wordfreq 4.74× faster and 0.90× / 1.07× of Node.js, server 1.44–1.98×; 19-03 planned 2026-12-23: 128-byte instances through shared shapes, ptrlist ≥ 1.2×) — Benchmarks, speed and a process manager (scope set 2026-12-22, your answers): benchmarks first (19-01: a C load generator, cstar vs the Node.js http module, ptrlist + a text-heavy wordfreq vs Node.js; Flask dropped); then speed work on the biggest gaps toward matching or beating Node.js (assumed target); and a pm2-style process manager (`cstar start/stop/restart/list/logs`, detached from the terminal on Linux and Windows, auto-restart on crash, log files, start at boot only when the user opts in) | Likely |
+| 19 | 🚧 In progress (19-01 ✅ 2026-12-22: docs/performance/vs-node.md — HTTP server cstar 1.54–1.90× faster than Node.js, ptrlist 0.62–0.73×, wordfreq 0.19–0.26×; 19-02 ✅ 2026-12-23: GC blocks ≤ 512 B from size-class pages, wordfreq 4.74× faster and 0.90× / 1.07× of Node.js, server 1.44–1.98×; 19-03 ✅ 2026-12-23: 128-byte instances through shared shapes, records 4.04× and ptrlist 1.23× faster; ptrlist 0.75× and records 0.29× of Node.js in the kernel) — Benchmarks, speed and a process manager (scope set 2026-12-22, your answers): benchmarks first (19-01: a C load generator, cstar vs the Node.js http module, ptrlist + a text-heavy wordfreq vs Node.js; Flask dropped); then speed work on the biggest gaps toward matching or beating Node.js (assumed target); and a pm2-style process manager (`cstar start/stop/restart/list/logs`, detached from the terminal on Linux and Windows, auto-restart on crash, log files, start at boot only when the user opts in) | Likely |
 
 ### v0.7 Package Manager
 
@@ -297,4 +297,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-23 (19-03 planned: smaller instances)*
+*Last updated: 2026-12-23 (19-03 complete: smaller instances)*
