@@ -1,0 +1,78 @@
+// GC: a text that takes the memory of a dead text of the same size never gets the dead text's cached code-point answers (SPEC §7.3)
+
+// Both texts have the same number of bytes but other code points: `wide` puts
+// k four-byte characters first, `thin` puts them last.
+wide_first(k):
+    t = ""
+    for i in range(k):
+        t += chr(128512 + i % 40)
+    for i in range(k * 4):
+        t += chr(97 + i % 26)
+    return "".join([t, "."])
+
+thin_first(k):
+    t = ""
+    for i in range(k * 4):
+        t += chr(65 + i % 26)
+    for i in range(k):
+        t += chr(128512 + i % 40)
+    return "".join([t, "."])
+
+wide_at(k, i):
+    return 128512 + i % 40 if i < k else 97 + (i - k) % 26
+
+thin_at(k, i):
+    return 65 + i % 26 if i < k * 4 else 128512 + (i - k * 4) % 40
+
+query_wide(k):
+    t = wide_first(k)
+    bad = 0
+    if len(t) != 5 * k + 1:
+        bad += 1
+    if t.find("a") != k:
+        bad += 1
+    for i in [0, k - 1, k, 2 * k, 5 * k - 1]:
+        if ord(t[i]) != wide_at(k, i):
+            bad += 1
+    return bad
+
+query_thin(k):
+    t = thin_first(k)
+    bad = 0
+    // The dead text's cursor stood at its last index: ask there first.
+    for i in [5 * k - 1, 4 * k, 2 * k, k, k - 1, 0]:
+        if ord(t[i]) != thin_at(k, i):
+            bad += 1
+    if len(t) != 5 * k + 1:
+        bad += 1
+    if t.find("A") != 0 or t.find(chr(128512)) != 4 * k:
+        bad += 1
+    return bad
+
+repeated(c, n):
+    parts = []
+    for i in range(n):
+        parts.append(c)
+    parts.append(".")
+    return "".join(parts)
+
+// Same byte size again, with another number of code points: a stale len()
+// would answer for the dead text.
+count_after(k):
+    t = repeated(chr(233), 4 * k)
+    n = len(t)
+    t = 0
+    junk = collect()
+    u = repeated("y", 8 * k)
+    return n == 4 * k + 1 and len(u) == 8 * k + 1 and u[8 * k - 1] == "y"
+
+for k in [5, 8, 13, 21, 34, 55, 59, 60, 61, 90, 300]:
+    bad = 0
+    for r in range(20):
+        bad += query_wide(k)
+        junk = collect()
+        bad += query_thin(k)
+        junk = collect()
+        if not count_after(k):
+            bad += 1
+    print(k, "bytes:", 8 * k + 1, "wrong answers:", bad)

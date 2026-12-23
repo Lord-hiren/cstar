@@ -1,0 +1,159 @@
+// GC: blocks of every size and kind survive collections unchanged, keep their identity, and never share memory with new blocks (SPEC §7.3)
+class Node:
+    __init__(self, k, name):
+        self.k = k
+        self.name = name
+
+    sum(self):
+        return self.k + len(self.name)
+
+class Wide:
+    __init__(self, k):
+        self.a = k
+        self.b = k + 1
+        self.c = k + 2
+        self.d = k + 3
+        self.e = k + 4
+        self.f = k + 5
+        self.g = k + 6
+        self.h = k + 7
+        self.i = "w" + str(k)
+
+    total(self):
+        return self.a + self.b + self.c + self.d + self.e + self.f + self.g + self.h
+
+make_counter(start):
+    n = start
+    get():
+        return n
+    return get
+
+// Position-dependent hash: a swapped, shifted or overwritten byte changes it.
+text_hash(t):
+    h = 7
+    for c in t:
+        h = (h * 31 + ord(c)) % 1000003
+    return h
+
+bytes_hash(b):
+    h = 7
+    for x in b:
+        h = (h * 31 + x) % 1000003
+    return h
+
+// n characters: ASCII, or every 7th one two, three or four UTF-8 bytes long.
+make_text(n, seed, wide):
+    t = ""
+    for i in range(n):
+        if wide and i % 7 == 3:
+            t += chr([233, 8364, 128512][(i + seed) % 3])
+        else:
+            t += chr(97 + (i * 5 + seed) % 26)
+    return t[0:n]
+
+expected_hash(n, seed, wide):
+    h = 7
+    for i in range(n):
+        if wide and i % 7 == 3:
+            c = [233, 8364, 128512][(i + seed) % 3]
+        else:
+            c = 97 + (i * 5 + seed) % 26
+        h = (h * 31 + c) % 1000003
+    return h
+
+make_objects(k):
+    name = "n" + str(k)
+    node = Node(k, name)
+    return [[k, name, [k]], (k, name), {name: k, "k": [k]}, set([k, name]), node, Wide(k), make_counter(k), node.sum]
+
+objects_ok(o, k):
+    name = "n" + str(k)
+    if o[0] != [k, name, [k]] or o[1] != (k, name):
+        return False
+    if o[2] != {name: k, "k": [k]} or o[3] != set([k, name]):
+        return False
+    if o[4].k != k or o[4].name != name or o[4].sum() != k + len(name):
+        return False
+    if o[5].total() != 8 * k + 28 or o[5].i != "w" + str(k):
+        return False
+    return o[6]() == k and o[7]() == k + len(name)
+
+// One text and one bytes value of every length 0..600; every third is kept.
+texts = []
+blobs = []
+objects = []
+round_of(seed, keep):
+    global texts, blobs, objects
+    for n in range(601):
+        t = make_text(n, seed, n % 2 == 1)
+        b = bytes(make_text(n, seed + 1, False), "utf-8")
+        o = make_objects(n + seed)
+        if keep and n % 3 == 0:
+            texts.append(t)
+            blobs.append(b)
+            objects.append(o)
+
+check(label):
+    bad = 0
+    for i in range(len(texts)):
+        n = i * 3
+        if len(texts[i]) != n or text_hash(texts[i]) != expected_hash(n, 0, n % 2 == 1):
+            bad += 1
+        if len(blobs[i]) != n or bytes_hash(blobs[i]) != expected_hash(n, 1, False):
+            bad += 1
+        if not objects_ok(objects[i], n):
+            bad += 1
+    print(label, "kept:", len(texts), len(blobs), len(objects), "bad:", bad)
+
+print("-- survivors are unchanged")
+round_of(0, True)
+check("before:")
+print("reclaimed some:", collect() > 0)
+check("after collect:")
+round_of(1000, False)
+check("after reuse:")
+print("reclaimed some:", collect() > 0)
+print("then nothing:", collect() == 0)
+check("after both:")
+
+print("-- identity")
+same = []
+for o in objects:
+    same.append([o[0], o[1], o[2], o[3], o[4], o[5], o[6]])
+text_same = []
+for t in texts:
+    text_same.append(t)
+junk = collect()
+moved = 0
+shared = 0
+for i in range(len(objects)):
+    for j in range(7):
+        if not (same[i][j] is objects[i][j]):
+            moved += 1
+    if not (text_same[i] is texts[i]):
+        moved += 1
+    fresh = make_objects(i * 3)
+    for j in range(7):
+        if fresh[j] is objects[i][j]:
+            shared += 1
+    if i > 0 and make_text(i * 3, 0, i % 2 == 1) is texts[i]:
+        shared += 1
+print("moved:", moved, "shared:", shared)
+
+print("-- in-place append across every size")
+s = ""
+b = b""
+want = 7
+want_b = 7
+bad = 0
+for i in range(1400):
+    c = 97 + i % 26
+    s += chr(c)
+    b += b"z"
+    want = (want * 31 + c) % 1000003
+    want_b = (want_b * 31 + 122) % 1000003
+    if i % 50 == 0:
+        junk = collect()
+        if text_hash(s) != want or len(b) != i + 1:
+            bad += 1
+print(len(s), len(b), text_hash(s) == want, bytes_hash(b) == want_b, "bad:", bad)

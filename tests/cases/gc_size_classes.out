@@ -1,0 +1,12 @@
+-- survivors are unchanged
+before: kept: 201 201 201 bad: 0
+reclaimed some: True
+after collect: kept: 201 201 201 bad: 0
+after reuse: kept: 201 201 201 bad: 0
+reclaimed some: True
+then nothing: True
+after both: kept: 201 201 201 bad: 0
+-- identity
+moved: 0 shared: 0
+-- in-place append across every size
+1400 1400 True True bad: 0
