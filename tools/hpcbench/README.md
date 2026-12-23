@@ -18,6 +18,7 @@ forms?* Since Phase 19 the object and text workloads also run in Node.js
 | `collatz` | total stopping steps over 1M..4M — unpredictable branches | `pen`, `c` |
 | `ptrlist` | 6 passes over a shuffled 1M-node linked list — dependent loads | `pen`, `c`, `js` |
 | `records` | 20 passes over 200k objects with five attributes: four reads, one update and one method call each | `pen`, `js` |
+| `particles` | 20 passes over 200k objects with float attributes: a method that updates three of them, then an energy sum over all five | `pen`, `js` |
 | `io` | write 600k formatted records, read the file back, 4 reps | `pen`, `pen-join`, `c-stdio`, `c-raw` |
 | `wordfreq` | split a ~5 MB text into lines and 700k words, lower-case them, count them in a map, rank by count; 5 timed runs | `pen`, `js` |
 
@@ -47,6 +48,10 @@ pays real DRAM bandwidth and *pass count is the structural term*.
   case: the five attributes are set in the constructor, the objects are
   visited in creation order, and every visit reads attributes past the
   second one, writes one and calls a method.
+* **particles** — the same kind of code with floats: a method moves each
+  object (it writes two float attributes and a counter) and the loop adds
+  up an energy, so products and sums of floats and one integer meet in
+  one expression. The checksum is the sum scaled and cut to an integer.
 * **io** — the same task, idiomatic in each language: `pen` writes one
   formatted record per `f.write` call, `c-stdio` one `fprintf` per
   record; `pen-join` preformats+joins into one `write`, `c-raw`

@@ -69,6 +69,10 @@ WORKLOADS = [
         ("pen", "pen", "records.cst", []),
         ("js",  "js",  "records.js",  []),
     ]),
+    ("particles", [
+        ("pen", "pen", "particles.cst", []),
+        ("js",  "js",  "particles.js",  []),
+    ]),
     ("io", [
         ("pen",      "pen", "io.cst",      []),
         ("pen-join", "pen", "io_join.cst", []),

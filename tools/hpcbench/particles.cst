@@ -1,0 +1,44 @@
+# scoreboard: particles — objects with float attributes. 200k particles
+# with a position, a velocity and a step count; every visit calls a method
+# that moves the particle (three attribute writes) and then adds its
+# energy to a sum. The float round of the object programs (records is the
+# integer one).
+# Output contract: line 1 = checksum (an integer: the languages print
+# floats differently), line 2 = kernel seconds.
+class Particle:
+    __init__(self, x, y, vx, vy):
+        self.x = x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.steps = 0
+
+    step(self, dt):
+        self.x = self.x + self.vx * dt
+        self.y = self.y + self.vy * dt
+        self.steps = self.steps + 1
+
+build_all(n):
+    out = []
+    r = 12345
+    for i in range(n):
+        r = (r * 48271) % 2147483647
+        out.append(Particle(r % 1000 * 0.5, r % 777 * 0.25, r % 13 - 6.5, r % 11 - 5.5))
+    return out
+
+run_pass(ps, dt):
+    e = 0.0
+    for p in ps:
+        p.step(dt)
+        e = e + (p.vx * p.vx + p.vy * p.vy) * 0.5 + p.x * 0.001 - p.y * 0.002 + p.steps
+    return e
+
+ps = build_all(200000)
+warm = run_pass(ps, 0.01)
+e = 0.0
+t0 = clock()
+for r in range(20):
+    e = e + run_pass(ps, 0.01)
+t1 = clock()
+print(int(e * 1000.0))
+print(t1 - t0)

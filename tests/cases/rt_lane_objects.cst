@@ -1,0 +1,19 @@
+// An uncaught error in the middle of an arithmetic loop over objects names its line, after the earlier passes ran (SPEC §5.12, §6.6)
+class P:
+    __init__(self, a, b):
+        self.a = a
+        self.b = b
+
+    sum(self):
+        return self.a + self.b
+
+run(ps):
+    s = 0
+    for p in ps:
+        p.a = p.a + 1
+        s = s + p.sum()
+    return s
+
+ps = [P(1, 2), P(3, 4), P(5, "x"), P(7, 8)]
+print(run([ps[0], ps[1]]), run([ps[0], ps[1]]))
+print(run(ps))

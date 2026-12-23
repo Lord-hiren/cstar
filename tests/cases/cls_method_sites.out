@@ -1,0 +1,82 @@
+0 A.get 1 k
+0 A.get 1 k
+0 B.get 3 k
+0 A.get 2 k
+0 B.get 3 k
+0 field k
+0 A.get 1 k
+0 TypeError TypeError: object of type 'int' is not callable
+0 B.get 3 k
+0 D.get k 7
+0 V.get [k]
+0 AttributeError AttributeError: 'None1' object has no attribute 'get'
+0 TypeError TypeError: function 'get' expects at least 3 argument(s), got 2
+0 A.get 8 k
+0 A.get 9 k
+0 map
+0 TypeError TypeError: 'int' object has no method 'get'
+0 TypeError TypeError: 'text' object has no method 'get'
+0 TypeError TypeError: 'None' object has no method 'get'
+0 TypeError TypeError: 'list' object has no method 'get'
+1 A.get 1 k
+1 A.get 1 k
+1 B.get 3 k
+1 A.get 2 k
+1 B.get 3 k
+1 field k
+1 A.get 1 k
+1 TypeError TypeError: object of type 'int' is not callable
+1 B.get 3 k
+1 D.get k 7
+1 V.get [k]
+1 AttributeError AttributeError: 'None1' object has no attribute 'get'
+1 TypeError TypeError: function 'get' expects at least 3 argument(s), got 2
+1 A.get 8 k
+1 A.get 9 k
+1 map
+1 TypeError TypeError: 'int' object has no method 'get'
+1 TypeError TypeError: 'text' object has no method 'get'
+1 TypeError TypeError: 'None' object has no method 'get'
+1 TypeError TypeError: 'list' object has no method 'get'
+2 A.get 1 k
+2 A.get 1 k
+2 B.get 3 k
+2 A.get 2 k
+2 B.get 3 k
+2 field k
+2 A.get 1 k
+2 TypeError TypeError: object of type 'int' is not callable
+2 B.get 3 k
+2 D.get k 7
+2 V.get [k]
+2 AttributeError AttributeError: 'None1' object has no attribute 'get'
+2 TypeError TypeError: function 'get' expects at least 3 argument(s), got 2
+2 A.get 8 k
+2 A.get 9 k
+2 map
+2 TypeError TypeError: 'int' object has no method 'get'
+2 TypeError TypeError: 'text' object has no method 'get'
+2 TypeError TypeError: 'None' object has no method 'get'
+2 TypeError TypeError: 'list' object has no method 'get'
+A.get 7 1 A.get 7 2
+field 1
+A.get 7 1
+named A.get 1 3
+named D.get 3 7
+named TypeError: function 'get' expects at least 3 argument(s), got 2
+named TypeError: unexpected argument name 'k' in call to 'get'
+named field 3
+named AttributeError: 'None1' object has no attribute 'get'
+named A.get 1 3
+named D.get 3 7
+named TypeError: function 'get' expects at least 3 argument(s), got 2
+named TypeError: unexpected argument name 'k' in call to 'get'
+named field 3
+named AttributeError: 'None1' object has no attribute 'get'
+Old 1 Old 2
+New1 0
+AttributeError AttributeError: 'New2' object has no attribute 'get'
+New3 0
+New1 1
+AttributeError AttributeError: 'New2' object has no attribute 'get'
+New3 1

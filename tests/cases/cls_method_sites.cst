@@ -1,0 +1,101 @@
+// One method call site over many kinds of receiver: classes, shapes, hidden methods, defaults, named and wrong arguments, other types (SPEC §5.12)
+class A:
+    __init__(self, n):
+        self.n = n
+
+    get(self, k):
+        return "A.get " + str(self.n) + " " + str(k)
+
+class B:
+    __init__(self, n):
+        self.n = n
+
+    get(self, k):
+        return "B.get " + str(self.n) + " " + str(k)
+
+class D:
+    get(self, k, more=7):
+        return "D.get " + str(k) + " " + str(more)
+
+class V:
+    get(self, *rest):
+        return "V.get " + str(rest)
+
+class None1:
+    pass
+
+class Two:
+    get(self, k, j):
+        return "two"
+
+field(k):
+    return "field " + str(k)
+
+call(o, k):
+    try:
+        return o.get(k)
+    except AttributeError as e:
+        return "AttributeError " + str(e)
+    except TypeError as e:
+        return "TypeError " + str(e)
+
+a = A(1)
+a2 = A(2)
+a2.extra = 1
+b = B(3)
+hid = A(4)
+hid.get = field
+bad = A(5)
+bad.get = 5
+bound = A(6)
+bound.get = b.get
+late = A(7)
+gone = A(8)
+gone.t = 1
+delattr(gone, "t")
+wide = A(9)
+for i in range(70):
+    setattr(wide, "w" + str(i), i)
+things = [a, a, b, a2, b, hid, a, bad, bound, D(), V(), None1(), Two(), gone, wide, {"k": "map"}, 5, "text", None, [1]]
+for turn in range(3):
+    for o in things:
+        print(turn, call(o, "k"))
+print(call(late, 1), call(late, 2))
+late.get = field
+print(call(late, 1))
+delattr(late, "get")
+print(call(late, 1))
+
+// named arguments and defaults at one site
+named(o):
+    try:
+        return o.get(k=3)
+    except TypeError as e:
+        return str(e)
+    except AttributeError as e:
+        return str(e)
+for turn in range(2):
+    for o in [a, D(), Two(), V(), hid, None1()]:
+        print("named", named(o))
+
+// a class that is dropped and collected: the site must not take a later class for it
+class Old:
+    get(self, k):
+        return "Old " + str(k)
+o = Old()
+print(call(o, 1), call(o, 2))
+o = None
+Old = None
+freed = collect()
+class New1:
+    get(self, k):
+        return "New1 " + str(k)
+class New2:
+    got(self, k):
+        return "New2 " + str(k)
+class New3:
+    get(self, k):
+        return "New3 " + str(k)
+for turn in range(2):
+    for o in [New1(), New2(), New3()]:
+        print(call(o, turn))

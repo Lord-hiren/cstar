@@ -1,0 +1,266 @@
+// Arithmetic loops over object attributes: int, float and other values, wrap and rounding, errors half way, shared objects, shapes, classes and methods (SPEC §5.12, §6.6, §5.3)
+class P:
+    __init__(self, a, b, c):
+        self.a = a
+        self.b = b
+        self.c = c
+
+    twice(self):
+        return self.a * 2 + self.b
+
+    bump(self, d):
+        self.c = self.c + d
+        self.b += 1
+
+    both(self, k):
+        return self.twice() * k - self.c
+
+class Q:
+    __init__(self, a, b, c):
+        self.c = c
+        self.a = a
+        self.b = b
+
+    other(self):
+        return self.a - self.b
+
+class E:
+    pass
+
+state(ps):
+    out = []
+    for p in ps:
+        if p == 5:
+            out.append(p)
+        else:
+            out.append(vars(p))
+    return out
+
+walk(ps, s):
+    for p in ps:
+        p.c = p.c + 1
+        s = s + p.a * p.b - p.c % 7 + p.twice()
+    return s
+
+plain(ps, s):
+    for p in ps:
+        p.c = p.c + p.a * p.b
+        s = s + p.c - -p.b
+    return s
+
+// run a loop three times: the first pass over a shape differs from the later ones
+trial(name, f, ps, s):
+    for turn in range(3):
+        try:
+            print(name, turn, repr(f(ps, s)), state(ps))
+        except TypeError as e:
+            print(name, turn, "TypeError", str(e), state(ps))
+        except AttributeError as e:
+            print(name, turn, "AttributeError", str(e), state(ps))
+        except NameError as e:
+            print(name, turn, "NameError", str(e), state(ps))
+
+two(x, y, z):
+    return [P(1, 2, 3), P(x, y, z), P(4, 5, 6)]
+
+for f in [walk, plain]:
+    trial("ints", f, two(7, 8, 9), 0)
+    trial("floats", f, [P(0.5, 0.25, 3), P(1.5, -2.5, 4)], 0)
+    trial("float c", f, two(1, 2, 0.5), 0)
+    trial("mixed", f, two(2, 0.1, 9), 0.3)
+    trial("start float", f, two(2, 3, 9), 0.1)
+    trial("wrap", f, two(9223372036854775807, 3, 9223372036854775807), 9223372036854775807)
+    trial("big to float", f, two(9223372036854775807, 0.5, 1), 1)
+    trial("bool", f, two(True, 2, 3), 0)
+    trial("bool c", f, two(1, 2, True), 0)
+    trial("none", f, two(None, 2, 3), 0)
+    trial("text", f, two("t", 2, 3), 0)
+    trial("text b", f, two(1, "u", 3), 0)
+    trial("list c", f, two(1, 2, [3]), 0)
+    trial("text s", f, two(1, 2, 3), "s")
+    trial("none s", f, two(1, 2, 3), None)
+    trial("not an object", f, [P(1, 2, 3), P(3, 2, 1), 5, P(4, 5, 6)], 0)
+    trial("empty", f, [], 1)
+    trial("tuple", f, (P(1, 2, 3), P(4, 5, 6)), 1)
+trial("other class", plain, [P(1, 2, 3), Q(1, 2, 3), P(4, 5, 6), Q(4, 5, 6)], 0)
+trial("no method", walk, [P(1, 2, 3), P(1, 1, 1), Q(1, 2, 3), P(4, 5, 6)], 0)
+inf = float("inf")
+trial("inf", plain, [P(inf, 1, 0), P(inf, 0, 1), P(-inf, 1.0, 2), P(1.0, 1.0, inf)], 0)
+trial("zeros", plain, [P(-0.0, 1, -0.0), P(0.0, -1.0, -0.0)], -0.0)
+
+// a product and a sum are rounded separately
+fused(ps):
+    r = 0.0
+    for p in ps:
+        r = p.a * p.b + p.c
+        p.c = r
+    return r
+tiny = 1.0 + 1.0 / 134217728.0
+fs = [P(tiny, tiny, -1.0 - 1.0 / 67108864.0)]
+print("rounded", repr(fused(fs)), repr(fused([P(0.1, 10.0, -1.0), P(0.1, 10.0, -1.0)])))
+print("rounded", repr(fused([P(0.1, 10.0, -1.0), P(tiny, tiny, -1.0 - 1.0 / 67108864.0)])))
+
+// a value that is read only after it was written, and one that changes kind
+kinds(ps):
+    t = 0
+    for p in ps:
+        p.a = p.b * 0.5
+        p.b = p.b + 1
+        t = t + p.a
+        p.c = t
+    return t
+ks = [P("gone", 1, None), P(None, 2.5, "x"), P([], 3, 4)]
+for turn in range(3):
+    print("kinds", kinds(ks), state(ks))
+
+// two names for one object, and two objects
+share(ps, o):
+    s = 0
+    for p in ps:
+        p.a = p.a + 0.5
+        s = s + o.a
+        o.b = o.b + 1
+        s = s + p.b * 100
+    return s
+modshare(ps, o):
+    s = 0
+    for p in ps:
+        p.a = p.a + p.c
+        s = s + o.a % 5
+    return s
+sh = [P(1, 2, 3), P(4, 5, 6), P(7, 8, 9)]
+for o in [sh[1], P(10, 20, 30), sh[0]]:
+    for turn in range(2):
+        print("share", share(sh, o), state(sh), vars(o))
+mo = [P(1, 2, 3), P(4, 5, 6), P(7, 8, 0.5)]
+for o in [P(11, 1, 1), mo[0], mo[1], mo[2]]:
+    for turn in range(2):
+        try:
+            print("modshare", modshare(mo, o), state(mo))
+        except TypeError as e:
+            print("modshare", str(e), state(mo))
+
+// shapes: more attributes than the block holds, deleted ones, another order, a hidden method
+late = []
+for i in range(4):
+    p = P(i, i + 1, i + 2)
+    if i == 1:
+        for k in range(15):
+            setattr(p, "x" + str(k), k)
+    if i == 2:
+        delattr(p, "a")
+        p.a = 20
+    if i == 3:
+        p.extra = 1
+    late.append(p)
+trial("shapes", walk, late, 0)
+r = E()
+r.c = 1
+r.b = 2
+r.a = 3
+trial("other order", plain, [P(1, 2, 3), r, P(4, 5, 6), r], 0)
+trial("missing", plain, [P(1, 2, 3), P(1, 2, 3), E(), P(4, 5, 6)], 0)
+hides():
+    return 1000
+hp = [P(1, 2, 3), P(1, 2, 3), P(1, 2, 3)]
+hp[1].twice = hides
+trial("hidden", walk, hp, 0)
+hp[2].twice = 5
+hs = [hp[0], hp[2]]
+try:
+    print(walk(hs, 0))
+except TypeError as e:
+    print("hidden value", str(e), hp[0].c, hp[2].c)
+
+// methods that write, take arguments, and call methods
+method_loop(ps, k):
+    s = 0
+    for p in ps:
+        p.bump(k)
+        s += p.both(k) - p.b
+        s -= p.twice()
+        s *= 3
+    return s
+ms = two(7, 8, 9)
+for k in [1, 2, 0.5, -3, True, "x"]:
+    try:
+        print("methods", k, repr(method_loop(ms, k)), state(ms))
+    except TypeError as e:
+        print("methods", k, str(e), state(ms))
+
+// an unset local
+unset_local(ps, go):
+    if go:
+        acc = 1
+    for p in ps:
+        p.a = p.a + 1
+        acc = acc + p.a
+    return acc
+us = two(7, 8, 9)
+print("set", unset_local(us, True), unset_local(us, True))
+try:
+    unset_local(us, False)
+except NameError as e:
+    print("unset", str(e), state(us))
+
+// the walked list changes, break and continue, try, nesting, a captured variable, module level
+grow(ps):
+    s = 0
+    for p in ps:
+        s = s + p.a
+        if len(ps) < 9:
+            ps.append(P(s, 1, 1))
+    for p in ps:
+        if p.a == 4:
+            continue
+        s = s + p.a
+        if s > 300:
+            break
+    for p in ps:
+        s = s + p.a
+    return s
+print("grow", grow(two(7, 8, 9)))
+guarded(ps):
+    s = 0
+    try:
+        for p in ps:
+            p.a = p.a + 1
+            s = s + p.a * p.b
+    except TypeError as e:
+        return (s, str(e))
+    finally:
+        for p in ps:
+            p.c = p.c + 100
+    return s
+gs = [P(1, 2, 3), P(4, 5, 6), P(7, "b", 9), P("a", 1, 9)]
+for turn in range(2):
+    print("guarded", guarded(gs), state(gs))
+nested(ps, qs):
+    s = 0
+    for p in ps:
+        for q in qs:
+            q.a = q.a + p.b
+            s = s + q.a * p.a
+        for i in range(3):
+            s = s + i * p.a
+    return s
+print("nested", nested(two(7, 8, 9), two(1, 0.5, 2)))
+captured(ps):
+    total = 0
+    add():
+        return total
+    for p in ps:
+        total = total + p.a
+    return (total, add())
+print("captured", captured(two(7, 8, 9)))
+g = 0
+for p in two(7, 8, 9):
+    p.a = p.a + 1
+    g = g + p.a * p.b
+print("module", g, p.a)
+same(ps):
+    last = None
+    for p in ps:
+        last = p.a
+    return (last, p.a)
+print("after", same(two(7, 8, 9)))
