@@ -161,7 +161,7 @@ is pruned, but code generation does not run.
 | `f(args)` to an int-lane-viable function over int-shaped positional args | `cs_int(cs_fn_f_i(args…))` — the call runs in the callee's int64 lane; anything else (floats, named args, defaults) keeps the dynamic form |
 | `f(args)` otherwise | `cs_call(fnv, posvals, npos, argnames, nnamed, line)` — binds at run time |
 | `obj.m(args)` | `cs_call_method(obj, "m", args, nargs, argnames, nnamed, line)` |
-| `obj.attr` / `obj.attr = v` | `cs_getattr` / `cs_setattr` |
+| `obj.attr` / `obj.attr = v` | `cs_getattr_lit` / `cs_setattr_lit` — macros that give each site a static cache of the last [shape](runtime.md#instances-and-shapes); a miss calls `cs_getattr_miss` / `cs_setattr_miss` |
 | `a is b` | `cs_bool(cs_identical(a, b, line))` |
 | `[..]`, `{..}`, `(..)` | `cs_list_of`, map/set/tuple constructors from compound-literal arrays |
 | `print(…)` | a local array + `cs_print(arr, n, line)` |

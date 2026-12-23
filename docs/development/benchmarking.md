@@ -171,10 +171,12 @@ never single runs.
 
 `python3 tools/hpcbench/run.py` is the scoreboard of whole programs, described in the
 [hpcbench README](../../tools/hpcbench/README.md). Besides its `pen` (cstar) and `c`
-variants, it has a `js` kind: `node <file>.js` with default flags, no build step. Two
+variants, it has a `js` kind: `node <file>.js` with default flags, no build step. Three
 workloads have one:
 
 * `ptrlist` (`ptrlist.js`): a linked list of 1 million class instances walked 6 times;
+* `records` (`records.cst`, `records.js`): 200 000 objects with five attributes, each read,
+  updated and asked for a method call in 20 passes;
 * `wordfreq` (`wordfreq.cst`, `wordfreq.js`): a 5 MB text split into words, lower-cased,
   counted in a map and ranked by count.
 

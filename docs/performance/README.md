@@ -12,7 +12,7 @@ program output. This directory holds the mechanisms and the measurements.
 | [baseline-m1.md](baseline-m1.md) | the M1 compiler's baseline: call-chain workloads, compile-time cliff, stack-depth probe | historical |
 | [baseline-m2b.md](baseline-m2b.md) | Stage 2B: real loops, collections, closures; the optimisations that the baseline itself drove | historical |
 | [baseline-m2c.md](baseline-m2c.md) | Stage 2C: the garbage collector — leak collapse to the RSS floor, and its time cost | historical for *times* (recorded before `0.2.1`); the RSS findings stand |
-| [vs-node.md](vs-node.md) | cstar against Node.js: the HTTP server (`http_app` vs the `http` module), object-heavy (`ptrlist`) and text-heavy (`wordfreq`) programs, and the biggest gaps | **current baseline for Phase 19** |
+| [vs-node.md](vs-node.md) | cstar against Node.js: the HTTP server (`http_app` vs the `http` module), object-heavy (`ptrlist`, `records`) and text-heavy (`wordfreq`) programs, and the biggest gaps | **current baseline for Phase 19** |
 
 The raw machine-generated tables are in `bench/results/`; how to reproduce them is
 in [benchmarking](../development/benchmarking.md).

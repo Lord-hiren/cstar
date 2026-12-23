@@ -72,6 +72,16 @@ the Unreleased section use the names of their time. For the narrative see
   requests per second. Peak memory fell from 83 to 65 MB in the word count.
   Output and the moments the collector runs are the same
   ([measurements](docs/performance/vs-node.md)).
+- **Objects are smaller and their attributes faster.** An instance keeps only
+  its attribute values; the names are shared by all instances that got the
+  same attributes in the same order. An instance with two attributes takes 128
+  bytes instead of 288, and each `obj.name` in a program remembers where it
+  last found the attribute. A benchmark over objects with five attributes takes
+  0.36 s instead of 1.45 s (4.0×) and 59 MB instead of 226 MB; walking a linked
+  list of a million objects is 1.23× faster, in 196 MB instead of 352 MB.
+  Output is the same. Automatic collections happen at other moments, because
+  the collector counts bytes and objects have fewer of them
+  ([measurements](docs/performance/vs-node.md#after-19-03-2026-12-23-smaller-instances)).
 
 ### Fixed
 

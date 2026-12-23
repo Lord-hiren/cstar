@@ -83,7 +83,7 @@ depends on the kind:
 | function | `{ cs_funmeta* meta, cs_cell** env, env_n }` |
 | class | `{ name, is_exc, methods table }` — builtin exception classes and user classes share it |
 | exception | `{ class, message, line }` |
-| instance | `{ class, n_inl, attrs table }` — the first **two** attributes live in a compact inline tail of the object's own block (key + value pairs; a zeroed key is the tombstone, deletes never reuse — `vars()`/`dir()` keep insertion order); further fields spill into the attrs table, which stays NULL-backed until the third field arrives |
+| instance | `{ n_slots, shape, class, more }`, 32 bytes, then `n_slots` attribute values in the same block — [Instances and shapes](#instances-and-shapes) |
 | bound method | `{ receiver, function }` |
 | iterator | pointer to malloc'd iteration state (only programs that call `iter()` allocate one) |
 | file | `{ FILE*, binary, writable, path, next_open }` |
@@ -94,6 +94,39 @@ depends on the kind:
 Equality is total (`cs_equal` never raises); hashing follows it, so `1` and
 `1.0` collide on purpose and `True` does not. Unhashable kinds raise
 `unhashable type: '<t>'`.
+
+### Instances and shapes
+
+An instance keeps its attribute **values**; the **names** are in a *shape*, an
+immutable list of names. Every instance of the program that got the same
+attributes in the same order points at the same shape. Attribute *i* of the
+shape is value *i* of the instance. An instance with two attributes takes 128
+bytes with its block header, and each further attribute 32.
+
+* **Adding an attribute** moves the instance to the shape with that name at the
+  end (`cs_shape_child` finds or makes it). All instances start at one empty
+  shape, whatever their class: methods are looked up through the class, never
+  through the shape.
+* **Room.** A block's size is fixed when the instance is made. The class
+  remembers the most attributes one of its instances had (`as.cls.slots`, from
+  2 to 12) and gives new instances that many value slots. Later values go to
+  `more`, a `malloc`'d array.
+* **Limits.** A shape has at most 64 names and 256 shapes made from it, a
+  program at most 4096 shapes, and a name built at run time (`setattr`) joins a
+  shape only up to 256 bytes. So a program that uses attributes like map keys
+  cannot fill the memory with shapes.
+* **Table mode.** An instance past a limit, or one that lost an attribute to
+  `delattr`, has `shape == NULL` and a table of its own in `more`, with names
+  and values in insertion order. It stays in that mode.
+* **Attribute sites.** `cs_getattr_lit` and `cs_setattr_lit`, which the
+  generator emits for `obj.name`, give every site in the program a static cache
+  (`cs_ic`): the shape it saw last and the attribute's index, and for a write
+  that adds the attribute, the shape after it. A hit is one comparison and one
+  load. Shapes are never freed, so an equal pointer always means the same
+  names, and the caches need no clearing when the collector runs.
+* **The collector** marks an instance's class and its values. It has nothing to
+  do for shapes: their names are literals of the program or copies the shape
+  owns.
 
 ## Functions, closures, and the call ABI
 

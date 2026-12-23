@@ -244,6 +244,106 @@ program takes the same time under both (median 9.0 and 9.1 ms).
 next targets are method dispatch for `wordfreq` and the instance layout for
 `ptrlist`.
 
+## After 19-03 (2026-12-23): smaller instances
+
+The second speed change took on the size of an instance. An instance now
+keeps only its attribute values; the names are in a *shape* that all
+instances with the same attributes in the same order share, and every
+attribute site in the generated code remembers the last shape it saw
+([runtime internals](../internals/runtime.md#instances-and-shapes)). An
+instance with two attributes takes 128 bytes instead of 288, block header
+included. The machine, the versions of Node.js and clang, and the method are
+those above. No program's output changed.
+
+`records` is a new workload, so that the change is not judged by `ptrlist`
+alone: 200 000 objects with five attributes, visited in creation order in 20
+passes, each visit reading four attributes, updating one and calling a small
+method.
+
+### Programs
+
+| Workload | Variant | Kernel s | CPU s | Wall s | Peak RSS MB |
+|---|---|---:|---:|---:|---:|
+| `ptrlist` | cstar | 1.189 | 1.919 | 1.920 | 195.9 |
+| `ptrlist` | C | 0.855 | 0.931 | 0.933 | 47.9 |
+| `ptrlist` | Node.js | 0.893 | 1.533 | 1.447 | 179.0 |
+| `records` | cstar | 0.346 | 0.452 | 0.454 | 58.4 |
+| `records` | Node.js | 0.102 | 0.278 | 0.246 | 146.4 |
+| `wordfreq` | cstar | 0.603 | 0.844 | 0.845 | 66.0 |
+| `wordfreq` | Node.js | 0.547 | 0.944 | 0.905 | 148.9 |
+
+| Workload | cstar vs Node.js, kernel | cstar vs Node.js, whole process (wall) |
+|---|---:|---:|
+| `ptrlist` | 0.75× (19-02: 0.77×) | 0.75× (19-02: 0.67×) |
+| `records` | 0.29× | 0.54× |
+| `wordfreq` | 0.91× (19-02: 0.90×) | 1.07× (19-02: 1.07×) |
+
+**`ptrlist` did not close on Node.js in the kernel.** Measured side by side,
+the new runtime walks the list 1.23× faster than the old one (next table).
+But the kernel times of the two sessions cannot be compared: the old runtime
+took 1.207 s in the 19-02 session and 1.411 s in this one. The walk
+waits for memory, whose speed on this shared virtual machine changes from
+hour to hour. The whole process did gain, and its memory is now close to
+Node.js's (196 MB against 179 MB). `records` is the largest gap on this page
+now, even after becoming 4× faster.
+
+### Old and new runtime
+
+`tools/ab/run.py --bench`, 5 rounds, minimum of each value. The two programs
+that use instances:
+
+| Program | Old | New | Speed-up | Peak RSS MB, old → new |
+|---|---:|---:|---:|---:|
+| `records`, kernel | 1.452 s | 0.359 s | 4.04× | 226.0 → 58.6 |
+| `records`, wall | 1.861 s | 0.481 s | 3.87× | |
+| `ptrlist`, kernel | 1.411 s | 1.145 s | 1.23× | 352.0 → 195.9 |
+| `ptrlist`, wall | 2.431 s | 1.894 s | 1.28× | |
+
+The other 26 programs have no classes. Those that take longer than 10 ms
+moved between 0.93× and 1.07×, and no program's peak memory grew by more than
+2%. Three of them looked 5–7% slower and were
+measured again over 15 rounds, with ordinary builds and with both runtimes
+and programs built with `-falign-functions=64`
+([optimization §9](optimization.md)). All three are within 5%:
+
+| Program, wall | Old | New | Speed-up | Speed-up, aligned builds |
+|---|---:|---:|---:|---:|
+| `m2b/coll_mixed` | 0.0723 s | 0.0720 s | 1.00× | 1.02× |
+| `mixed` | 0.0272 s | 0.0284 s | 0.96× | 0.98× |
+| `float_loop` | 0.5714 s | 0.5970 s | 0.96× | 0.98× |
+
+### The HTTP server
+
+| Scenario | Server | Best req/s | Median req/s | Median p99 ms | Server CPU % |
+|---|---|---:|---:|---:|---:|
+| `plain` | cstar | 73597 | 65293 | 2.28 | 96 |
+| `plain` | Node.js | 41522 | 39087 | 3.11 | 98 |
+| `json` | cstar | 67221 | 66488 | 2.24 | 96 |
+| `json` | Node.js | 40873 | 37584 | 3.14 | 98 |
+| `echo` | cstar | 58447 | 54420 | 2.36 | 97 |
+| `echo` | Node.js | 29007 | 27716 | 3.92 | 99 |
+
+| Scenario | cstar / Node.js (median req/s) | New / old cstar (median req/s) |
+|---|---:|---:|
+| `plain` | 1.67× | 1.05× |
+| `json` | 1.77× | 1.13× |
+| `echo` | 1.96× | 0.98× |
+
+The old runtime, measured right after, reached 61969, 59070 and 55493 req/s.
+The server's peak memory was 11.6 MB for cstar and 87.5 MB for Node.js. The
+server creates no instances, so these differences show the noise between
+two sessions of 5 rounds rather than a gain.
+
+### Where `ptrlist` spends its time now
+
+`perf record` over the whole run puts 84% of the time in `main`, which holds
+the walk and the setup loops. Storing into the order list (`cs_index_set`)
+takes 4%, the collector's marking and sweeping under 2%, and nothing else
+more than 1%. A step of the walk now reads two cache lines instead of three.
+C's node fits in one. A model of the walk in C, made while planning this
+change, took 0.911 s with 128-byte nodes and 0.864 s with 64-byte nodes, so
+a still smaller instance would gain about 5% more.
+
 ## Measuring again
 
 ```bash

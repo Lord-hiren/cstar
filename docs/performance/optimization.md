@@ -346,7 +346,10 @@ byte-at-a-time `getc` loop (one call + stdio lock per byte) became a
 chunked `fread` wherever no byte ever has to be pushed back
 (`readline`/`read(size)` keep the precise byte loop — `getc_unlocked`).
 
-**Instance inline fields.** The object model charges every `Node` three
+**Instance inline fields.** *(Replaced on 2026-12-23 by shapes, which keep
+only the values in the instance:
+[runtime internals](../internals/runtime.md#instances-and-shapes),
+[measurements](vs-node.md#after-19-03-2026-12-23-smaller-instances).)* The object model charges every `Node` three
 mallocs (`cs_obj` block + `attrs.e` + `attrs.slots`), and a traversal
 step paid the corresponding serialized dependent misses plus a full
 hash-and-probe per attribute read. `cs_instance_new` now allocates the
