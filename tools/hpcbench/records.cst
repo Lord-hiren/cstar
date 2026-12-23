@@ -1,0 +1,41 @@
+# scoreboard: records — ordinary objects. 200k account records, each with
+# five attributes set in __init__, visited in creation order: every visit
+# reads four attributes, updates one and calls a small method. This is
+# the everyday object round (ptrlist is the cache-miss one): attribute
+# access past the second field, attribute writes and method calls.
+# Output contract: line 1 = checksum, line 2 = kernel seconds.
+class Account:
+    __init__(self, number, owner, balance, rate, visits):
+        self.number = number
+        self.owner = owner
+        self.balance = balance
+        self.rate = rate
+        self.visits = visits
+
+    fee(self):
+        return self.rate * 3 + self.visits
+
+build_all(n):
+    out = []
+    x = 12345
+    for i in range(n):
+        x = (x * 48271) % 2147483647
+        out.append(Account(i, x % 1000, x % 10007, x % 7, 0))
+    return out
+
+run_pass(accounts):
+    s = 0
+    for a in accounts:
+        a.visits = a.visits + 1
+        s = s + a.balance * a.rate + a.owner - a.number % 3 + a.fee()
+    return s
+
+accounts = build_all(200000)
+warm = run_pass(accounts)
+s = 0
+t0 = clock()
+for r in range(20):
+    s = s + run_pass(accounts)
+t1 = clock()
+print(s)
+print(t1 - t0)

@@ -1,0 +1,121 @@
+// Attributes survive collections: computed names, instances that outgrow their first storage, deletions, and memory that stays flat over many names, classes and instances (SPEC §7.3, §5.12)
+cinclude "lib/memtest.h"
+cfunc rss() -> int:
+    return memtest_resident_pages();
+
+class T:
+    pass
+
+junk(n):
+    out = []
+    for i in range(n):
+        out.append("junk" + str(i))
+    return len(out)
+
+check(t, k, size):
+    bad = 0
+    for i in range(size):
+        if getattr(t, "n" + str(k) + "_" + str(i), "missing") != "v" + str(k * i):
+            bad += 1
+    i = 0
+    for name in vars(t):
+        if name != "n" + str(k) + "_" + str(i):
+            bad += 1
+        i += 1
+    if i != size:
+        bad += 1
+    return bad
+
+// every instance has its own computed names, more in total than can be shared
+kept = []
+for k in range(600):
+    t = T()
+    for i in range(k % 23):
+        setattr(t, "n" + str(k) + "_" + str(i), "v" + str(k * i))
+    if k % 50 == 0:
+        junk(200)
+        collect()
+    kept.append(t)
+junk(2000)
+collect()
+junk(2000)
+bad = 0
+for k in range(600):
+    bad += check(kept[k], k, k % 23)
+print("names:", len(kept), "wrong:", bad)
+
+// grow one attribute at a time with collections between, then delete and regrow
+g = T()
+for i in range(90):
+    setattr(g, "g" + str(i), [i])
+    if i % 9 == 0:
+        junk(50)
+        collect()
+for i in range(0, 90, 3):
+    delattr(g, "g" + str(i))
+collect()
+junk(500)
+for i in range(0, 90, 6):
+    setattr(g, "g" + str(i), [i, i])
+collect()
+total = 0
+names = vars(g)
+for name in names:
+    total += len(names[name]) * names[name][0]
+print("grown:", len(names), total)
+
+// a cycle through attributes, and values only an attribute keeps alive
+class Node:
+    __init__(self, label):
+        self.label = "node " + str(label)
+        self.peer = None
+        self.data = [label, "d" + str(label), (label, str(label))]
+ring = Node(0)
+cur = ring
+for i in range(1, 50):
+    cur.peer = Node(i)
+    cur = cur.peer
+    cur.extra = "e" + str(i)
+cur.peer = ring
+junk(1000)
+collect()
+junk(1000)
+cur = ring.peer
+good = 0
+while cur is not ring:
+    if cur.extra == "e" + cur.label[5:] and cur.data[2][1] == cur.label[5:]:
+        good += 1
+    cur = cur.peer
+print("ring:", good)
+
+// memory: short-lived names, classes and instances
+churn(rounds, base):
+    for r in range(rounds):
+        t = T()
+        for i in range(12):
+            setattr(t, "c" + str(base + r) + "_" + str(i), r)
+        delattr(t, "c" + str(base + r) + "_3")
+        t.last = r
+churn(3000, 0)
+for i in range(3000):
+    class Short:
+        get(self):
+            return self.a
+    s = Short()
+    s.a = i
+    s.b = i
+    s.c = i
+collect()
+before = rss()
+churn(30000, 100000)
+for i in range(30000):
+    class Short2:
+        get(self):
+            return self.a
+    s = Short2()
+    s.a = i
+    s.b = i
+    s.c = i
+collect()
+grown = rss() - before
+print("memory flat" if grown < 2048 else "memory grew by " + str(grown) + " pages")

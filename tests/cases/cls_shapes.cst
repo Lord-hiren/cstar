@@ -1,0 +1,157 @@
+// Attribute storage: order, deletion, many attributes, methods hidden by attributes, and one attribute site that sees many classes and kinds of object (SPEC §5.12, §5.11.5)
+class P:
+    __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    sum(self):
+        return self.x + self.y
+
+    grow(self, z):
+        self.z = z
+
+class Q:
+    x(self):
+        return "method x"
+
+class E:
+    pass
+
+// insertion order, from __init__, a method, outside and setattr
+p = P(1, 2)
+p.grow(3)
+p.w = 4
+setattr(p, "v" + str(5), 5)
+print("order", vars(p), p.sum())
+r = P(1, 2)
+r.w = 4
+r.grow(3)
+print("order", vars(r), dir(r))
+print("same", vars(p) == vars(P(1, 2)), vars(E()), dir(E()))
+
+// one read site and one write site over every kind of object
+read_x(o):
+    try:
+        return o.x
+    except AttributeError as e:
+        return str(e)
+write_x(o, v):
+    try:
+        o.x = v
+        return o.x
+    except TypeError as e:
+        return str(e)
+a = E()
+a.x = "first"
+b = E()
+b.k = 0
+b.x = "second"
+c = E()
+for i in range(20):
+    setattr(c, "f" + str(i), i)
+c.x = "late"
+q = Q()
+for turn in range(3):
+    for o in [p, a, b, c, E(), 7, None, [1], "t", {"x": 1}]:
+        print("read", turn, read_x(o))
+print("bound", read_x(q)())
+for turn in range(2):
+    for o in [p, a, b, c, E(), q, 7, None]:
+        print("write", turn, write_x(o, turn))
+print("after", vars(b), read_x(q), len(vars(c)))
+
+// an attribute hides a method, also at a call site that already ran the method
+call_x(o):
+    return o.x()
+h = Q()
+free():
+    return "field x"
+for turn in range(4):
+    if turn == 2:
+        h.x = free
+    if turn == 3:
+        delattr(h, "x")
+    print("call", call_x(h), hasattr(h, "x"))
+
+// sizes around every storage boundary, read back by name in both directions
+class N:
+    pass
+for size in [0, 1, 2, 3, 4, 5, 11, 12, 13, 14, 16, 17, 63, 64, 65, 66, 100]:
+    n = N()
+    for i in range(size):
+        setattr(n, "a" + str(i), i * i)
+    good = 0
+    for i in range(size - 1, -1, -1):
+        if getattr(n, "a" + str(i)) == i * i:
+            good += 1
+        setattr(n, "a" + str(i), -i)
+    keys = []
+    for k in vars(n):
+        keys.append(k)
+    want = []
+    for i in range(size):
+        want.append("a" + str(i))
+    total = 0
+    for i in range(size):
+        total += getattr(n, "a" + str(i))
+    print("size", size, good == size, keys == want, total, getattr(n, "a" + str(size), "none"))
+
+// deletion: first, middle, last; a deleted attribute comes back at the end
+for victim in ["a", "b", "c", "d"]:
+    n = N()
+    n.a = 1
+    n.b = 2
+    n.c = 3
+    n.d = 4
+    delattr(n, victim)
+    print("del", vars(n), hasattr(n, victim), getattr(n, victim, "gone"))
+    try:
+        print(getattr(n, victim))
+    except AttributeError as e:
+        print(e)
+    try:
+        delattr(n, victim)
+    except AttributeError as e:
+        print(e)
+    setattr(n, victim, 9)
+    n.b += 10
+    print("back", vars(n), n.a + n.b + n.c + n.d, dir(n))
+try:
+    delattr(p, "sum")
+except AttributeError as e:
+    print(e)
+
+// each instance keeps its own values; compound, nested and unpacked targets
+m1 = N()
+m2 = N()
+m1.v, m2.v = (1, 2)
+m1.next = m2
+m2.next = m1
+m1.next.v += 40
+m1.next.next.v = m1.v * 7
+print("own", m1.v, m2.v, m1.next.next is m1, m1.next is m2)
+
+// instances of one class that end up with different attributes
+box = []
+for i in range(6):
+    n = N()
+    if i % 2 == 0:
+        n.even = i
+    if i % 3 == 0:
+        n.third = i
+    n.all = i
+    box.append(n)
+for n in box:
+    print("mix", vars(n), getattr(n, "even", "-"), getattr(n, "third", "-"), n.all, isinstance(n, N), isinstance(n, E))
+
+// a class made more than once: separate classes, same attribute names
+made = []
+for i in range(3):
+    class D:
+        me(self):
+            return self.tag * 2
+    d = D()
+    d.tag = i
+    made.append(d)
+for d in made:
+    print("made", d.tag, d.me(), isinstance(d, D), d)

@@ -1,0 +1,99 @@
+order {x: 1, y: 2, z: 3, w: 4, v5: 5} 3
+order {x: 1, y: 2, w: 4, z: 3} [__init__, grow, sum, w, x, y, z]
+same False {} []
+read 0 1
+read 0 first
+read 0 second
+read 0 late
+read 0 AttributeError: 'E' object has no attribute 'x'
+read 0 AttributeError: 'int' object has no attribute 'x'
+read 0 AttributeError: 'None' object has no attribute 'x'
+read 0 AttributeError: 'list' object has no attribute 'x'
+read 0 AttributeError: 'text' object has no attribute 'x'
+read 0 AttributeError: 'map' object has no attribute 'x'
+read 1 1
+read 1 first
+read 1 second
+read 1 late
+read 1 AttributeError: 'E' object has no attribute 'x'
+read 1 AttributeError: 'int' object has no attribute 'x'
+read 1 AttributeError: 'None' object has no attribute 'x'
+read 1 AttributeError: 'list' object has no attribute 'x'
+read 1 AttributeError: 'text' object has no attribute 'x'
+read 1 AttributeError: 'map' object has no attribute 'x'
+read 2 1
+read 2 first
+read 2 second
+read 2 late
+read 2 AttributeError: 'E' object has no attribute 'x'
+read 2 AttributeError: 'int' object has no attribute 'x'
+read 2 AttributeError: 'None' object has no attribute 'x'
+read 2 AttributeError: 'list' object has no attribute 'x'
+read 2 AttributeError: 'text' object has no attribute 'x'
+read 2 AttributeError: 'map' object has no attribute 'x'
+bound method x
+write 0 0
+write 0 0
+write 0 0
+write 0 0
+write 0 0
+write 0 0
+write 0 TypeError: cannot assign attribute 'x' on 'int'
+write 0 TypeError: cannot assign attribute 'x' on 'None'
+write 1 1
+write 1 1
+write 1 1
+write 1 1
+write 1 1
+write 1 1
+write 1 TypeError: cannot assign attribute 'x' on 'int'
+write 1 TypeError: cannot assign attribute 'x' on 'None'
+after {k: 0, x: 1} 1 21
+call method x True
+call method x True
+call field x True
+call method x True
+size 0 True True 0 none
+size 1 True True 0 none
+size 2 True True -1 none
+size 3 True True -3 none
+size 4 True True -6 none
+size 5 True True -10 none
+size 11 True True -55 none
+size 12 True True -66 none
+size 13 True True -78 none
+size 14 True True -91 none
+size 16 True True -120 none
+size 17 True True -136 none
+size 63 True True -1953 none
+size 64 True True -2016 none
+size 65 True True -2080 none
+size 66 True True -2145 none
+size 100 True True -4950 none
+del {b: 2, c: 3, d: 4} False gone
+AttributeError: 'N' object has no attribute 'a'
+AttributeError: 'N' object has no attribute 'a'
+back {b: 12, c: 3, d: 4, a: 9} 28 [a, b, c, d]
+del {a: 1, c: 3, d: 4} False gone
+AttributeError: 'N' object has no attribute 'b'
+AttributeError: 'N' object has no attribute 'b'
+back {a: 1, c: 3, d: 4, b: 19} 27 [a, b, c, d]
+del {a: 1, b: 2, d: 4} False gone
+AttributeError: 'N' object has no attribute 'c'
+AttributeError: 'N' object has no attribute 'c'
+back {a: 1, b: 12, d: 4, c: 9} 26 [a, b, c, d]
+del {a: 1, b: 2, c: 3} False gone
+AttributeError: 'N' object has no attribute 'd'
+AttributeError: 'N' object has no attribute 'd'
+back {a: 1, b: 12, c: 3, d: 9} 25 [a, b, c, d]
+AttributeError: 'P' attribute 'sum' belongs to its class and cannot be deleted
+own 7 42 True True
+mix {even: 0, third: 0, all: 0} 0 0 0 True False
+mix {all: 1} - - 1 True False
+mix {even: 2, all: 2} 2 - 2 True False
+mix {third: 3, all: 3} - 3 3 True False
+mix {even: 4, all: 4} 4 - 4 True False
+mix {all: 5} - - 5 True False
+made 0 0 False <D instance>
+made 1 2 False <D instance>
+made 2 4 True <D instance>
