@@ -34,6 +34,7 @@
 #include <time.h>
 #ifndef _WIN32
 #include <strings.h>  /* strncasecmp: header-field matching (CURL headers) */
+#include <sys/mman.h>
 #include <sys/stat.h> /* fstat/S_ISREG: whole-file read sizing (read()) */
 #include <unistd.h> /* write/isatty: the stdout fast path (cs_out_*) */
 #include <curl/curl.h> /* HTTP builtin (cs_builtin_http): libcurl */
@@ -81,6 +82,8 @@ static ptrdiff_t cs_os_getline(char** lb, size_t* lcap, FILE* f);
 static int cs_os_getc_unlocked(FILE* f); /* single-threaded getc */
 /* Lane buffers: 64-byte aligned, released only with cs_os_aligned_free. */
 static void* cs_os_aligned_alloc(size_t align, size_t sz);
+static void* cs_os_page_alloc(size_t sz);
+static void cs_os_page_free(void* p, size_t sz);
 static void cs_os_aligned_free(void* p);
 /* env() (SPEC §5.11.10): the value of the variable `name` (UTF-8, NUL-free,
  * no '=') as a malloc'd UTF-8 string with its length in *len, or NULL when
@@ -282,6 +285,40 @@ static void* cs_os_aligned_alloc(size_t align, size_t sz) {
 }
 
 static void cs_os_aligned_free(void* p) { free(p); }
+
+/* In every Linux libc, but glibc declares it only for _DEFAULT_SOURCE (see
+ * realpath above). */
+#ifndef MAP_ANONYMOUS
+#define MAP_ANONYMOUS 0x20
+#endif
+
+/* sz bytes at a multiple of sz (a power of two), or NULL. Straight from mmap,
+ * asking for the address right below the previous page: the kernel merges
+ * neighbours, so thousands of pages count as a few mappings (malloc would map
+ * 2 * sz for each and meet the per-process limit on mappings). Without the
+ * hint the kernel offers the highest gap that fits, aligned or not. When the
+ * hinted address is taken, map more and trim. */
+static void* cs_os_page_alloc(size_t sz) {
+  static uintptr_t last = 0; /* the previous page */
+  const int prot = PROT_READ | PROT_WRITE, flags = MAP_PRIVATE | MAP_ANONYMOUS;
+  void* hint = (last > sz) ? (void*)(last - sz) : NULL;
+  char* p = (char*)mmap(hint, sz, prot, flags, -1, 0);
+  size_t lead;
+  if (p == (char*)MAP_FAILED) return NULL;
+  if (((uintptr_t)p & (sz - 1u)) != 0) {
+    munmap(p, sz);
+    p = (char*)mmap(NULL, sz * 2u, prot, flags, -1, 0);
+    if (p == (char*)MAP_FAILED) return NULL;
+    lead = (sz - ((uintptr_t)p & (sz - 1u))) & (sz - 1u);
+    if (lead != 0) munmap(p, lead);
+    munmap(p + lead + sz, sz - lead);
+    p += lead;
+  }
+  last = (uintptr_t)p;
+  return p;
+}
+
+static void cs_os_page_free(void* p, size_t sz) { munmap(p, sz); }
 
 static char* cs_os_getenv(const char* name, size_t* len) {
   const char* v = getenv(name);
@@ -1081,7 +1118,7 @@ static uint32_t cs_gc_text_gen = 0; /* bumped per TEXT/BYTES allocation */
 #define CS_PG_HEAD 64u       /* offset of slot 0; keeps payloads 16-aligned */
 #define CS_PG_MAX 512u       /* largest block (header + payload) in a page */
 #define CS_PG_CLASSES (CS_PG_MAX / 16u + 1u) /* index = slot size / 16 */
-#define CS_PG_CACHE_MAX 64u  /* empty pages kept (4 MiB); the rest are freed */
+#define CS_PG_CACHE_MIN 64u  /* empty pages always worth keeping (4 MiB) */
 
 typedef struct cs_page {
   struct cs_page* next; /* next page of the class, or next cached page */
@@ -1169,7 +1206,7 @@ static cs_page* cs_pg_new(uint32_t cls, int line) {
     cs_pg_cache = pg->next;
     cs_pg_cache_n--;
   } else {
-    pg = (cs_page*)cs_os_aligned_alloc(CS_PG_SIZE, CS_PG_SIZE);
+    pg = (cs_page*)cs_os_page_alloc(CS_PG_SIZE);
     if (pg == NULL) cs_runtime_error(line, "out of memory");
   }
   cs_pg_set_insert((uintptr_t)pg, line);
@@ -2041,13 +2078,9 @@ static int64_t cs_pg_sweep(void) {
         if (cs_pg_cur[c] == pg) cs_pg_cur[c] = NULL;
         retired = 1;
         CS_PG_UNPOISON(pg, CS_PG_SIZE);
-        if (cs_pg_cache_n < CS_PG_CACHE_MAX) {
-          pg->next = cs_pg_cache;
-          cs_pg_cache = pg;
-          cs_pg_cache_n++;
-        } else {
-          cs_os_aligned_free(pg);
-        }
+        pg->next = cs_pg_cache;
+        cs_pg_cache = pg;
+        cs_pg_cache_n++;
         continue;
       }
       if (last != NULL) {
@@ -2066,6 +2099,15 @@ static int64_t cs_pg_sweep(void) {
         cs_pg_set_put(cs_pg_set, cs_pg_set_cap, (uintptr_t)pg);
         cs_pg_set_n++;
       }
+    /* Keep as many empty pages as there are pages in use: the heap may double
+     * before the next collection (cs_gc_limit), so about that many come back.
+     * Returning them would only make the kernel zero them again. */
+    while (cs_pg_cache_n > CS_PG_CACHE_MIN && cs_pg_cache_n > cs_pg_set_n) {
+      pg = cs_pg_cache;
+      cs_pg_cache = pg->next;
+      cs_pg_cache_n--;
+      cs_os_page_free(pg, CS_PG_SIZE);
+    }
   }
   return freed;
 }

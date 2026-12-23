@@ -305,6 +305,17 @@ static void* cs_os_aligned_alloc(size_t align, size_t sz) {
 
 static void cs_os_aligned_free(void* p) { _aligned_free(p); }
 
+/* sz bytes at a multiple of sz, or NULL: VirtualAlloc places every
+ * reservation at a multiple of 64 KiB, the only size asked for. */
+static void* cs_os_page_alloc(size_t sz) {
+  return VirtualAlloc(NULL, sz, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+}
+
+static void cs_os_page_free(void* p, size_t sz) {
+  (void)sz;
+  VirtualFree(p, 0, MEM_RELEASE);
+}
+
 /* ---- HTTP builtins: WinHTTP (SPEC §5.11.8, §10) ----------------------------
  *
  * The same contract as the libcurl client in cstar_rt.c: "STATUS\nBODY";
