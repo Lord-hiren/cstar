@@ -71,6 +71,9 @@ the Unreleased section use the names of their time. For the narrative see
   the function still used it. The closure it returned could then read another
   closure's values (or the program could crash). The collector now keeps that
   storage for as long as the function runs (`gc_closure_cells`).
+- **`max` and `min` of a range no longer crash.** `max(range(5, 10))` read
+  the range's start as an address and stopped with a segmentation fault; a
+  text argument read a few bytes past its end (`bi_minmax_range`).
 - **A nested function used as a value is the nested one.** Inside a
   function that declares `inner():`, reading `inner` (`f = inner`,
   `pass_on(inner)`) took a top-level function of the same name if there

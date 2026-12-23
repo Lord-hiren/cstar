@@ -1,0 +1,8 @@
+9 5
+9 3
+1000000000002
+5 9
+none none
+o e 99 97
+3 0
+ValueError: ValueError: max() arg is an empty sequence

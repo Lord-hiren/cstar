@@ -1,0 +1,14 @@
+// max/min of one argument that is not a list: ranges (with and without a key), text, bytes and vectors (SPEC §5.11.3)
+print(max(range(5, 10)), min(range(5, 10)))
+print(max(range(9, 2, -3)), min(range(9, 2, -3)))
+print(max(range(1000000000000, 1000000000003)))
+neg(x):
+    return -x
+print(max(range(5, 10), key=neg), min(range(5, 10), key=neg))
+print(max(range(3, 3), default="none"), min(range(3, 3), default="none"))
+print(max("hello"), min("hello"), max(b"abc"), min(b"abc"))
+print(max(ivec(range(4))), min(ivec(range(4))))
+try:
+    print(max(range(0)))
+except ValueError as e:
+    print("ValueError:", e)

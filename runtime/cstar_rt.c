@@ -9725,9 +9725,9 @@ static cs_value cs_minmax(const cs_value* pos, size_t npos, cs_value key,
      * same boxes and same cs_cmp3 comparisons as the iteration path
      * below, so first-wins tie semantics are identical. Empty vectors
      * fall through (they follow the standard default/ValueError route). */
-    size_t vn = pos[0].as.o != NULL ? pos[0].as.o->as.vec.len : 0u;
-    if (!use_key && (pos[0].tag == CS_FVEC || pos[0].tag == CS_IVEC) &&
-        vn > 0u) {
+    bool vec = pos[0].tag == CS_FVEC || pos[0].tag == CS_IVEC;
+    size_t vn = vec ? pos[0].as.o->as.vec.len : 0u; /* only a vector has one */
+    if (!use_key && vn > 0u) {
       bool fv = pos[0].tag == CS_FVEC;
       const double* fd = (const double*)pos[0].as.o->as.vec.data;
       const int64_t* id = (const int64_t*)pos[0].as.o->as.vec.data;
