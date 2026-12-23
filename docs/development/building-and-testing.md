@@ -513,6 +513,36 @@ Names are a prefix plus a topic; error cases start with `err_`.
 Never make a failing test pass by loosening it: a failing case is a signal about
 the compiler, or about the contract — in which case update the contract first.
 
+### Stress-testing the collector
+
+A value that is not rooted at a safe point usually survives by luck: the
+collector rarely runs at exactly that moment. After a change to the collector,
+the allocator or what the generator roots, run the cases under three scratch
+builds that take the luck away. Make each one in its own copy of the
+repository, never in the working tree:
+
+| Build | Change in the copy |
+|---|---|
+| collect after every 64 KiB | in `runtime/cstar_rt.c`, set the initial `cs_gc_limit` to `65536u` and replace the two lines at the end of `cs_gc_collect_full` that set it with `cs_gc_limit = cs_gc_bytes + 65536u;` |
+| collect at every safe point | the same two places, with `0u` |
+| AddressSanitizer | add `-fsanitize=address -fno-omit-frame-pointer` to `RT_CFLAGS` in the `Makefile` and to `kClangFlags` in `src/main.cpp`; run with `ASAN_OPTIONS=detect_leaks=0` |
+
+Compare each build with the normal one (`tools/ab/run.py`,
+[benchmarking](benchmarking.md#ab-two-drivers)):
+
+```bash
+python3 tools/ab/run.py --a build/cstar --b COPY/build/cstar --cases --timeout 60
+```
+
+* An AddressSanitizer build poisons the payload of every free slot in the
+  small-block pages, so a use after a sweep is reported at once.
+* `gc_collect`, `gc_closures` and `gc_buffer_stable` print whether `collect()`
+  found anything (`collect() > 0`), so those lines differ under the
+  every-safe-point build: the garbage is already gone.
+* The every-safe-point build is very slow on programs that keep many objects
+  (`gc_size_classes` and `gc_ext_ptr` pass 60 seconds). Judge those by the
+  64 KiB build.
+
 ### Regression cases from the documentation pass
 
 The bugs the documentation pass reproduced each landed with a regression case:

@@ -152,6 +152,98 @@ Where the time goes in the four comparisons cstar loses, measured with
    shuffling the order list 0.18 s, linking the nodes 0.18 s and the
    warm-up walk 0.19 s.
 
+## After 19-02 (2026-12-23): small-block pages
+
+The first speed change of Phase 19 took on the largest gap above, the cost
+of allocation in `wordfreq`. Blocks of at most 512 bytes now come from
+64 KiB pages instead of one `malloc` each, and the collector recognises heap
+text by its page instead of a set that every new text entered
+([runtime internals](../internals/runtime.md)). The machine, the versions of
+Node.js and clang, and the method are those above. What a program prints and
+when the collector runs did not change.
+
+### Programs
+
+| Workload | Variant | Kernel s | CPU s | Wall s | Peak RSS MB |
+|---|---|---:|---:|---:|---:|
+| `ptrlist` | cstar | 1.207 | 2.234 | 2.235 | 352.0 |
+| `ptrlist` | C | 0.852 | 0.937 | 0.938 | 47.9 |
+| `ptrlist` | Node.js | 0.929 | 1.569 | 1.502 | 179.9 |
+| `wordfreq` | cstar | 0.601 | 0.841 | 0.842 | 65.0 |
+| `wordfreq` | Node.js | 0.542 | 0.923 | 0.897 | 147.8 |
+
+| Workload | cstar vs Node.js, kernel | cstar vs Node.js, whole process (wall) |
+|---|---:|---:|
+| `ptrlist` | 0.77× (was 0.73×) | 0.67× (was 0.62×) |
+| `wordfreq` | 0.90× (was 0.19×) | 1.07× (was 0.26×) |
+
+`wordfreq` now finishes before Node.js as a whole process, in less than half
+the memory; its kernel is still 11% slower. `ptrlist` hardly moved: its
+problem is the size of an instance, which this change does not touch.
+
+### The HTTP server
+
+| Scenario | Server | Best req/s | Median req/s | Median p99 ms | Server CPU % |
+|---|---|---:|---:|---:|---:|
+| `plain` | cstar | 65738 | 57865 | 2.76 | 94 |
+| `plain` | Node.js | 41765 | 40226 | 2.86 | 98 |
+| `json` | cstar | 65214 | 62417 | 2.25 | 97 |
+| `json` | Node.js | 40049 | 38053 | 2.94 | 99 |
+| `echo` | cstar | 55384 | 51536 | 2.73 | 96 |
+| `echo` | Node.js | 27378 | 25980 | 4.25 | 99 |
+
+| Scenario | cstar / Node.js (median req/s) | New / old cstar (median req/s) |
+|---|---:|---:|
+| `plain` | 1.44× | 1.07× |
+| `json` | 1.64× | 1.19× |
+| `echo` | 1.98× | 1.10× |
+
+The peak memory of the server process was 11.4 MB for cstar and 86.8 MB for
+Node.js. The last column compares with the old runtime measured the same
+evening (53927, 52539 and 46724 req/s), not with the baseline above: the
+machine was faster that day for Node.js too. Two of the 15 cstar runs fell to
+about half speed (`plain` 27486, `echo` 28644 req/s), which medians absorb.
+
+### Old and new runtime
+
+`tools/ab/run.py --bench`, 5 rounds, minimum of each value. The programs that
+moved by more than 5%:
+
+| Program | Old | New | Speed-up | Peak RSS MB, old → new |
+|---|---:|---:|---:|---:|
+| `wordfreq`, kernel | 2.992 s | 0.631 s | 4.74× | 82.7 → 65.0 |
+| `io_join`, kernel | 0.917 s | 0.428 s | 2.14× | 322.5 → 250.6 |
+| `m2b/dispatch_ops`, wall | 0.132 s | 0.113 s | 1.17× | 15.1 → 15.1 |
+| `m2b/text_ops`, wall | 0.120 s | 0.109 s | 1.10× | 15.1 → 15.1 |
+| `m2b/while_string`, wall | 0.030 s | 0.028 s | 1.10× | 15.1 → 15.1 |
+| `chain3_dyn`, kernel | 0.951 s | 0.870 s | 1.09× | 840.4 → 840.4 |
+
+No program is slower because of the change. `collatz`, which allocates
+nothing, took 8% longer in ordinary builds (15 rounds, kernel 0.509 s against
+0.555 s) and the same time once both runtimes and programs were built with
+`-falign-functions=64` (0.502 s against 0.499 s): the new runtime only moved
+its loop to a less lucky address
+([optimization §9](optimization.md)). Programs that finish in under 10 ms
+varied by up to 12% either way over 5 rounds; over 600 runs, the smallest
+program takes the same time under both (median 9.0 and 9.1 ms).
+
+### Where `wordfreq` spends its time now
+
+| Where | Share of the time |
+|---|---:|
+| the collector: marking and sweeping (`cs_gc_collect_full`, `cs_gc_mark_value`) | 14% |
+| method calls on values whose type is unknown at compile time (`cs_call_method`) | 12% |
+| the counting loop itself (`count_words`) | 11% |
+| the Linux kernel, mostly giving the process memory | 10% |
+| libc, all of it (`malloc`, `free`, `memcpy`, …) | 10% |
+| allocating GC blocks (`cs_gc_new_full`) | 8% |
+| hashing map keys (`cs_hash_value`) | 8% |
+| everything else (`split`, map stores, iteration, `lower`, …) | 27% |
+
+`malloc`, `free` and the text set were 42% of a run more than four times as long. The
+next targets are method dispatch for `wordfreq` and the instance layout for
+`ptrlist`.
+
 ## Measuring again
 
 ```bash

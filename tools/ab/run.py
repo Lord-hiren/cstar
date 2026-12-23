@@ -10,7 +10,8 @@ worktree at the base commit and B = build/cstar
 
 Usage:
   python3 tools/ab/run.py --a DRIVER --b DRIVER [--cases] [--bench]
-                          [--rounds N] [--timeout S] [--filter REGEX] [--jobs N]
+                          [--rounds N] [--timeout S] [--build-timeout S]
+                          [--filter REGEX] [--jobs N]
 
   --cases   every tests/cases/*.cst, run the way tests/run_tests.sh runs it:
             from the repository root, `<driver> run tests/cases/X.cst`, stdin
@@ -227,17 +228,24 @@ def run_bench(drivers, envs, args, pattern):
     programs = [p for p in programs if pattern.search(p)]
     bins = {}
     status = 0
-    for rel in programs:
-        for side in ("A", "B"):
-            out = os.path.join(TMP, "bin-" + side, rel.replace("/", "__")[:-4])
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-            r = run([drivers[side], "build", rel, "-o", out], ROOT, envs[side],
-                    None, args.timeout)
-            if r is None or r[2] != 0:
-                msg = "timed out" if r is None else r[1].decode("utf-8", "replace")
-                print("FAIL: %s does not build under %s: %s" % (rel, side, msg.strip()))
-                return 1
-            bins[(rel, side)] = out
+    for side in ("A", "B"):
+        os.makedirs(os.path.join(TMP, "bin-" + side), exist_ok=True)
+
+    def build(job):
+        rel, side = job
+        out = os.path.join(TMP, "bin-" + side, rel.replace("/", "__")[:-4])
+        return job, out, run([drivers[side], "build", rel, "-o", out], ROOT,
+                             envs[side], None, args.build_timeout)
+
+    jobs = [(rel, side) for rel in programs for side in ("A", "B")]
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        built = list(pool.map(build, jobs))     # all done before any timing
+    for (rel, side), out, r in built:
+        if r is None or r[2] != 0:
+            msg = "timed out" if r is None else r[1].decode("utf-8", "replace")
+            print("FAIL: %s does not build under %s: %s" % (rel, side, msg.strip()))
+            return 1
+        bins[(rel, side)] = out
     workdir = os.path.join(TMP, "run")
     os.makedirs(workdir, exist_ok=True)
     pin = []
@@ -302,16 +310,21 @@ def main():
     ap.add_argument("--rounds", type=int, default=5, help="timing rounds (default 5)")
     ap.add_argument("--timeout", type=float, default=300.0,
                     help="seconds per run before it is killed (default 300)")
+    ap.add_argument("--build-timeout", type=float, default=1800.0,
+                    help="seconds per --bench build (default 1800: clang needs "
+                         "minutes for the generated bench/cases programs)")
     ap.add_argument("--filter", default="", help="only names matching this regex")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
-                    help="cases compared at a time (default: one per CPU)")
+                    help="cases compared, or programs built, at a time "
+                         "(default: one per CPU); timed runs never overlap")
     args = ap.parse_args()
     drivers = {"A": os.path.abspath(args.a), "B": os.path.abspath(args.b)}
     for side, d in drivers.items():
         if not (os.path.isfile(d) and os.access(d, os.X_OK)):
             ap.error("driver %s is not an executable file: %s" % (side, d))
-    if args.rounds < 1 or args.jobs < 1 or args.timeout <= 0:
-        ap.error("--rounds and --jobs must be at least 1 and --timeout positive")
+    if args.rounds < 1 or args.jobs < 1 or args.timeout <= 0 \
+            or args.build_timeout <= 0:
+        ap.error("--rounds and --jobs must be at least 1 and the timeouts positive")
     try:
         pattern = re.compile(args.filter)
     except re.error as e:

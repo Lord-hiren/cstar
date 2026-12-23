@@ -63,6 +63,16 @@ the Unreleased section use the names of their time. For the narrative see
   columns. The numbers measured for Phase 19 are in
   [docs/performance/vs-node.md](docs/performance/vs-node.md).
 
+### Changed
+
+- **Programs that make many small values run faster.** Memory blocks of at
+  most 512 bytes come from 64 KiB pages instead of one `malloc` each. The
+  word-count benchmark's timed section takes 0.63 s instead of 2.99 s (4.7×),
+  joining many texts is 2.1× faster, and the HTTP server answers 7–19% more
+  requests per second. Peak memory fell from 83 to 65 MB in the word count.
+  Output and the moments the collector runs are the same
+  ([measurements](docs/performance/vs-node.md)).
+
 ### Fixed
 
 - **Captured variables survive a collection at a function's entry.** When a

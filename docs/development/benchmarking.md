@@ -20,6 +20,7 @@ back to unpinned otherwise). Build the toolchain first (`make`).
 | `bench/run-m2c.sh` | current `build/cstar` | the same `m2b/` cases | `m2c-baseline.md`, `*-m2c.txt` (including before/after tables vs the recorded 2B run) |
 | `bench/run-varq.sh` | current `build/cstar` | `bench/cases/varq/cross_scope.{cst,cpp}` | `varq-baseline.md` |
 | `bench/run-server.sh` | current `build/cstar` against Node.js (`node` on `PATH`) | `bench/server/hello.{cst,js}`: three HTTP scenarios (below) | nothing: it prints Markdown tables |
+| `tools/ab/run.py` | any two `cstar` drivers, A and B | every test case, and every program in `bench/cases/` and `tools/hpcbench/` ([below](#ab-two-drivers)) | nothing: it prints a Markdown table |
 
 > **Warning — the runners overwrite recorded baselines.** `run-m2b.sh`,
 > `run-m2c.sh` and `run-varq.sh` all measure whatever `build/cstar` currently is
@@ -80,6 +81,38 @@ For each case (a `<name>.cst` and a `<name>.cpp` twin):
   workload in under 20 ms *or* is at least as fast as the C twin
   ([cross-scope access](../reference/cross-scope-access.md) §6); it exits non-zero
   only if both miss.
+
+## A/B: two drivers
+
+`tools/ab/run.py` checks a change to the compiler or the runtime against the
+version before it. It needs two drivers: A, built from the commit the change
+starts from, and B, the current `build/cstar`. Build A in a git worktree
+outside the repository:
+
+```bash
+git worktree add /tmp/ab-base <base commit>
+make -C /tmp/ab-base
+make
+python3 tools/ab/run.py --a /tmp/ab-base/build/cstar --b build/cstar
+git worktree remove --force /tmp/ab-base
+```
+
+* `--cases` runs every `tests/cases` program under both drivers, the way the
+  test suite runs it, and compares stdout, stderr and the exit code byte for
+  byte. A case that differs is run again: if a driver disagrees with itself, the
+  case is reported as `UNSTABLE` instead of `DIFF`. A run past `--timeout` is
+  listed as `TIMEOUT`, never skipped silently.
+* `--bench` builds every benchmark program with both drivers, compares the
+  outputs, then times them: `--rounds` rounds (default 5), A and B alternating,
+  pinned to CPU 0. The table shows the minimum wall and kernel times, the
+  speed-up (A / B, above 1× means B is faster) and the peak RSS. Leave the
+  machine idle while it runs.
+* With neither option it does both. `--filter REGEX` picks programs by name.
+
+It exits with 0 when no output differs and 1 when one does. If a program looks
+slower for no reason in the change, rebuild both drivers with
+`-falign-functions=64` and measure again before you believe it
+([optimization §9](../performance/optimization.md)).
 
 ## Against Node.js: the HTTP server
 

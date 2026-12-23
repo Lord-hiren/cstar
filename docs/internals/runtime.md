@@ -45,7 +45,9 @@ typedef struct cs_value {
 } cs_value;
 ```
 
-A `cs_value` is a 16-byte tagged union passed and returned **by value**.
+A `cs_value` is a 32-byte tagged union passed and returned **by value**: the
+tag (8 bytes with its padding), then a 24-byte union, whose widest member is the inline range
+`{start, stop, step}`.
 Tags: `CS_UNSET` (zero — the initial state of all static storage), `CS_NONE`,
 `CS_INT`, `CS_FLOAT`, `CS_BOOL`, `CS_STRING` (this is *text*; UTF-8, may contain
 NUL), `CS_BYTES`, `CS_RANGE`, then the heap tags `CS_LIST`, `CS_MAP`, `CS_SET`,
@@ -119,23 +121,44 @@ and vararg/kwarg flags. Function **values** are `{meta, env}`.
 
 A **non-moving mark & sweep** collector over a registry of blocks.
 
-* **Registry.** Every heap allocation that outlives its operation — objects,
-  text/bytes buffers, closure cells — is a block: a header `{next, prev, size,
-  kind, marked}` followed by a max-aligned payload, all linked in one list.
-  Static literals and builtin singletons are never registered. Because nothing
-  moves, `is` identity stays valid across collections. Heap text/bytes
-  buffers carry the block kinds `CS_GC_TEXT`/`CS_GC_BYTES` and are additionally
-  listed in a payload-pointer set: a `CS_STRING`/`CS_BYTES` value marks its
-  block only when its pointer is exactly a registered buffer base, which is
-  why every producer must allocate through `cs_gc_buf(CS_GC_TEXT/…)`, never
-  the value tag (passing the value tag hid the buffer from the collector —
-  fixed, with `tests/cases/gc_text_liveness.cst` as the regression).
+* **Blocks.** Every heap allocation that outlives its operation — objects,
+  text/bytes buffers, closure cells — is a block: a 32-byte header (`next`,
+  `prev`, size, allocation generation, kind, mark) followed by a 16-byte-aligned
+  payload. Static literals and builtin singletons are never registered. Because
+  nothing moves, `is` identity stays valid across collections.
+* **Small blocks: size-class pages.** A block of at most 512 bytes, header
+  included, is a slot in a 64 KiB page. All slots of a page have one size (a
+  multiple of 16 bytes, from 48 to 512), and pages are 64 KiB aligned, so
+  masking a payload's address gives its page. A new block takes the first free
+  slot of its size class, or else the next unused slot of the class's newest
+  page, or else a new page: no `malloc`, no `free`, no list to link into. Pages
+  come straight from the OS (`mmap`, `VirtualAlloc`), on Linux next to each
+  other, so that many pages stay few mappings. The
+  header keeps the *requested* size, and that is what the trigger below counts,
+  so pages do not move any collection.
+* **Large blocks and list-only kinds.** Blocks above 512 bytes come from
+  `malloc` and are linked in one list. So is every `file`, `socket`, `listener`,
+  `process`, `app` and `buffer` object, whatever its size: sweeping those closes
+  or releases something outside the heap, and the list keeps allocation order.
+* **Which text is on the heap.** A text value may point at a static literal or
+  at a heap block (kinds `CS_GC_TEXT`/`CS_GC_BYTES`), and it marks a block only
+  when its pointer is exactly the start of that block's payload.
+  `cs_gc_is_heap_text` answers this without reading behind an unknown pointer.
+  It looks the pointer's page up in a small set of page addresses. If the page
+  is ours, the slot's position and kind decide; otherwise it asks a second set,
+  which holds the payloads of large text blocks. This is why every producer
+  must allocate through `cs_gc_buf(CS_GC_TEXT/…)`, never the value tag (passing
+  the value tag hid the buffer from the collector — fixed, with
+  `tests/cases/gc_text_liveness.cst` as the regression).
   Text slices copy; text/bytes iteration pins the source object (`it.src`),
   so a cursor cannot outlive its buffer.
 * **Roots.** (1) the global root vector (one pointer per program global, handed
   to `cs_init`); (2) **shadow-stack frames** — each generated function registers
   the addresses of all its locals and temporaries with `cs_frame_begin` and pops
-  them on every return path; (3) the *protect stack* (`cs_gc_protect`) for values
+  them on every return path. A captured variable's slot is the address of the
+  value inside its cell, and the collector then keeps the whole cell
+  (`cs_gc_mark_slot`): at a function's entry the cells exist before any closure
+  holds them (`tests/cases/gc_closure_cells.cst`); (3) the *protect stack* (`cs_gc_protect`) for values
   that live only in C locals across a safe point, such as a callee's `bound[]`
   vector; (4) in-flight exception handler values; (5) the builtin exception-class
   singletons; (6) the immortal pinned cells.
@@ -159,20 +182,18 @@ A **non-moving mark & sweep** collector over a registry of blocks.
   bytes — safe because every producer fills `[0, len)` and nothing reads past
   `len`; the pool's total is capped so a program touching many distinct large
   sizes cannot pin memory.
-* **Swept-block parking (GC blocks).** Dead blocks of the churn-prone kinds
-  (cells, lists, tuples, functions, iterators, fvec/ivec objects, and — since
-  the text-pooling wave — TEXT/BYTES payloads) are parked in exact-
-  (size, kind) buckets instead of being `free`d, and the next
-  `cs_gc_new_full` of the same shape hands them straight back out: no
-  `malloc`/`free` round trip per cell or text buffer in a churn loop. A
-  parked block is unlinked from the registry (the tracer and sweep never see
-  it), its whole header is re-initialized on pop (so a popped text block
-  never inherits a stale spare-capacity flag), and popped TEXT/BYTES
-  payloads are re-registered in the code-point tset with a bumped
-  allocation generation — a memo keyed on the old (payload, length,
-  generation) can never be impersonated by the block's next life. The pool
-  is capped by both block count and total parked bytes, so a program that
-  churns many sizes — including large texts — and stops cannot pin memory.
+* **Large-block parking.** Dead large blocks of the churn-prone kinds (lists,
+  tuples, functions, iterators, fvec/ivec objects, TEXT/BYTES payloads) are
+  parked in exact-(size, kind) buckets instead of being `free`d, and the next
+  `cs_gc_new_full` of the same shape takes them back. A parked block is off the
+  list, so the tracer and the sweep never see it. The pool is capped by both
+  block count and total bytes, so a program that churns many sizes and stops
+  cannot pin memory.
+* **Reuse and the code-point memo.** Whichever way a block is reused, its whole
+  header is written again (a reused text never inherits a stale
+  spare-capacity flag), and every TEXT/BYTES block gets a new allocation
+  generation. The memo is keyed on (payload, length, generation), so it can
+  never answer for the block's next life (`tests/cases/gc_slot_reuse.cst`).
 * **Mark.** Iterative with an explicit worklist (no C-stack recursion on deep
   structures). Cycles are collected like any garbage. Every heap-object tag
   reachable from a root marks its block — including the leaf kinds with no
@@ -180,10 +201,19 @@ A **non-moving mark & sweep** collector over a registry of blocks.
   (`CS_ITERATOR`) must be marked or the sweep closes the handle / frees the
   source out from under a live reference (both tags were once missing from
   the mark switch — fixed, with `tests/cases/gc_roots.cst` as the regression).
-* **Sweep.** Walks the registry, freeing unmarked blocks (and closing files,
-  freeing iterator state, parking vector lane buffers and unmarked GC blocks
-  of the reusable kinds into their reuse pools — see the swept-block-parking
-  bullet above). The count of freed blocks is what `collect()` returns.
+* **Sweep.** Walks the pages, then the list. In a page, a dead block releases
+  what it owns (member arrays, iterator state, lane buffers into their pool) and
+  its slot becomes free; the free lists are rebuilt in address order, so new
+  blocks fill old pages first. A page with no live block leaves its class and
+  goes to a cache of empty pages, from which any class can take it. After a
+  sweep the cache keeps as many pages as are in use, and at least 64 (4 MiB):
+  the heap may double before the next collection, so about that many are needed
+  again. The rest go back to the OS. On the list, dead
+  blocks are parked or freed, and files, sockets and processes are closed. The
+  number of dead blocks is what `collect()` returns. The trade-off: a sweep
+  looks at every slot a page has ever handed out, free ones included, so a
+  program that shrinks from many small blocks to a few scattered ones keeps
+  paying for those pages. A free slot costs one header read.
 * **Not provided:** finalizers, weak references, heap introspection.
 
 Why the discipline matters: generated code clears temporaries at statement
