@@ -72,6 +72,17 @@ prefix allocator; existing `cs_obj_new` gains registry linkage.
 > number `collect()` returns and what a program can observe (§1.5) are
 > unchanged.
 
+> **Amendment 2026-12-23 (plan 19-03): where an instance's attributes
+> live.** An instance's block holds its class and its attribute values. The
+> names live in a *shape*, an immutable list of names that every instance
+> with the same attributes in the same order shares. Shapes belong to the
+> program, not to a class or the collector; their number is limited, and an
+> instance that cannot have one (past the limit, or after `delattr`) keeps
+> its own table of names and values instead. Lookup order, insertion order
+> and errors (§3.2) are unchanged. Blocks are smaller than before, so
+> automatic collections happen at other moments and `collect()` may return
+> other counts, which §1.5 already leaves open.
+
 ### 1.3 Roots *(ratified)*
 
 1. **Globals**: codegen emits `static cs_value* const cs_g_roots[] = { &cs_g_a, ... };`

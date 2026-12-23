@@ -1561,10 +1561,9 @@ cs_value cs_sb_finish(const cs_sb* b, int line) {
  * hash-table representation (set values are unused); list and tuple share
  * the sequential-array representation (tuple.cap is unused). Internals
  * below are runtime-private: generated code must go through the cs_* API.
- * The cs_entry / cs_table / struct cs_obj / cs_inl definitions moved to
- * cstar_rt.h (internal ABI): the code generator's literal-name attribute
- * fast path (cs_getattr_lit / cs_setattr_lit) scans an instance's inline
- * tail and needs them.
+ * The cs_entry / cs_table / struct cs_obj / cs_shape definitions are in
+ * cstar_rt.h (internal ABI): the generated attribute sites (cs_getattr_lit /
+ * cs_setattr_lit) read an instance's value slots directly.
  */
 
 /* Defined with the collection machinery below; declared here because
@@ -1709,7 +1708,7 @@ const char* cs_type_name(cs_value v) {
                                             * class name instead) */
     case CS_INSTANCE: { /* M2-2C §3: the class name — error wording reads
                          * `'Point' object has no ...` */
-      const char* n = v.as.o->as.inst.cls.as.o->as.cls.name;
+      const char* n = v.as.o->as.inst.cls->as.cls.name;
       return n;
     }
     case CS_BOUND_METHOD: return "method"; /* M2-2C §3 */
@@ -1975,9 +1974,15 @@ static void cs_gc_release(unsigned char kind, void* payload) {
     free(((cs_obj*)payload)->as.table.vals); /* NULL for sets */
     free(((cs_obj*)payload)->as.table.slots);
   } else if (kind == CS_INSTANCE) {
-    free(((cs_obj*)payload)->as.inst.attrs.e);
-    free(((cs_obj*)payload)->as.inst.attrs.vals);
-    free(((cs_obj*)payload)->as.inst.attrs.slots);
+    /* Not through the class: the sweep may have taken it already. */
+    cs_obj* io = (cs_obj*)payload;
+    if (io->as.inst.shape == NULL && io->as.inst.more != NULL) {
+      cs_table* t = (cs_table*)io->as.inst.more;
+      free(t->e);
+      free(t->vals);
+      free(t->slots);
+    }
+    free(io->as.inst.more);
   } else if (kind == CS_CLASS &&
              !((cs_obj*)payload)->as.cls.is_exc) {
     free(((cs_obj*)payload)->as.cls.methods.e);
@@ -2251,17 +2256,17 @@ void cs_gc_collect_full(void) {
       case CS_INSTANCE: { /* M2-2C §3: class + instance fields */
         cs_obj* o = (cs_obj*)payload;
         uint32_t k;
-        cs_gc_mark_value(o->as.inst.cls);
-        for (k = 0; k < o->as.inst.n_inl; k++) { /* inline fields */
-          if (CS_INST_INL(o)[k].key.tag == CS_UNSET) continue;
-          cs_gc_mark_value(CS_INST_INL(o)[k].key);
-          cs_gc_mark_value(CS_INST_INL(o)[k].val);
-        }
-        for (i = 0; i < o->as.inst.attrs.len; i++) {
-          if (!o->as.inst.attrs.e[i].used) continue;
-          cs_gc_mark_value(o->as.inst.attrs.e[i].key);
-          if (o->as.inst.attrs.vals != NULL)
-            cs_gc_mark_value(o->as.inst.attrs.vals[i]);
+        cs_gc_push(cs_gc_blk_of(o->as.inst.cls));
+        if (o->as.inst.shape != NULL) { /* the names are not collected */
+          for (k = 0; k < o->as.inst.shape->n; k++)
+            cs_gc_mark_value(*cs_inst_at(o, k));
+        } else {
+          const cs_table* t = (const cs_table*)o->as.inst.more;
+          for (i = 0; i < t->len; i++) {
+            if (!t->e[i].used) continue;
+            cs_gc_mark_value(t->e[i].key);
+            cs_gc_mark_value(t->vals[i]);
+          }
         }
         break;
       }
@@ -3370,14 +3375,14 @@ static void cs_display_buf(cs_buf* b, cs_value v, int line) {
     }
     case CS_INSTANCE: /* M2-2C §3.3: `<Point instance>` */
       cs_buf_addn(b, "<", 1u, line);
-      cs_buf_addn(b, v.as.o->as.inst.cls.as.o->as.cls.name,
-                  strlen(v.as.o->as.inst.cls.as.o->as.cls.name), line);
+      cs_buf_addn(b, v.as.o->as.inst.cls->as.cls.name,
+                  strlen(v.as.o->as.inst.cls->as.cls.name), line);
       cs_buf_addn(b, " instance>", 10u, line);
       break;
     case CS_BOUND_METHOD: { /* M2-2C §3.3: `<method 'move' of Point>` */
       const cs_value* fn = &v.as.o->as.bnd.fn;
       const char* cn =
-          v.as.o->as.bnd.inst.as.o->as.inst.cls.as.o->as.cls.name;
+          v.as.o->as.bnd.inst.as.o->as.inst.cls->as.cls.name;
       cs_buf_addn(b, "<method '", 9u, line);
       cs_buf_addn(b, fn->as.o->as.fun.meta->name,
                   strlen(fn->as.o->as.fun.meta->name), line);
@@ -4028,7 +4033,7 @@ static cs_obj* cs_obj_new_tag(cs_tag tag, size_t tail, int line) {
   /* Registered GC block: the header sits immediately before the payload
    * (cs_gc_blk_of), so the cs_obj layout itself is unchanged. blk.h.kind
    * (== `tag`) drives member tracing and sweeping. `tail` extends the
-   * payload past the struct (inline instance fields — CS_INST_INL). */
+   * payload past the struct (a function's inline env array). */
   cs_obj* o =
       (cs_obj*)cs_gc_new((unsigned char)tag, sizeof(cs_obj) + tail, line);
   o->tag = (int)tag;
@@ -5021,19 +5026,164 @@ static cs_value cs_text_lit(const char* s) {
 /* The owner name used in attribute error messages: the class name for
  * instances and exceptions, else the type name (§3.2). */
 static const char* cs_attr_owner(cs_value obj) {
-  if (obj.tag == CS_INSTANCE) return obj.as.o->as.inst.cls.as.o->as.cls.name;
+  if (obj.tag == CS_INSTANCE) return obj.as.o->as.inst.cls->as.cls.name;
   if (obj.tag == CS_EXCEPTION) return obj.as.o->as.exc.cls.as.o->as.cls.name;
   return cs_type_name(obj);
 }
 
+/* ---- shapes (cstar_rt.h, docs/internals/runtime.md) ------------------- */
+
+#define CS_SHAPE_MAX_NAMES 64u     /* attributes of one shape */
+#define CS_SHAPE_MAX_CHILDREN 256u /* shapes that extend one shape */
+#define CS_SHAPE_MAX 4096u         /* shapes of the program */
+#define CS_SHAPE_MAX_NAME 256u     /* bytes of a computed name in a shape */
+
+static cs_shape cs_shape_root; /* no attributes: every new instance */
+static uint32_t cs_shape_count = 0;
+
+static inline bool cs_name_is(const cs_value* n, const char* name,
+                              size_t len) {
+  return n->as.s.len == len &&
+         (n->as.s.p == name || memcmp(n->as.s.p, name, len) == 0);
+}
+
+/* `s` with `name` added, or NULL when a limit forbids a new shape. A literal
+ * name is used where it is; any other is copied, because the shape stays. */
+static const cs_shape* cs_shape_child(const cs_shape* parent, const char* name,
+                                      size_t len, bool literal, int line) {
+  cs_shape* s = (cs_shape*)parent; /* only the list of children changes */
+  cs_shape* c;
+  for (c = s->child; c != NULL; c = c->sibling)
+    if (cs_name_is(&c->names[s->n], name, len)) return c;
+  if (s->n >= CS_SHAPE_MAX_NAMES || s->n_child >= CS_SHAPE_MAX_CHILDREN ||
+      cs_shape_count >= CS_SHAPE_MAX || (!literal && len > CS_SHAPE_MAX_NAME))
+    return NULL;
+  c = (cs_shape*)calloc(1u, sizeof(cs_shape));
+  if (c == NULL) cs_runtime_error(line, "out of memory");
+  c->n = s->n + 1u;
+  c->names = (cs_value*)malloc(c->n * sizeof(cs_value));
+  if (c->names == NULL) cs_runtime_error(line, "out of memory");
+  if (s->n > 0u) memcpy(c->names, s->names, s->n * sizeof(cs_value));
+  if (!literal) {
+    char* copy = (char*)malloc(len + 1u);
+    if (copy == NULL) cs_runtime_error(line, "out of memory");
+    memcpy(copy, name, len);
+    copy[len] = '\0';
+    name = copy;
+  }
+  c->names[s->n] = cs_str(name, len);
+  c->sibling = s->child;
+  s->child = c;
+  s->n_child++;
+  cs_shape_count++;
+  return c;
+}
+
+/* Where instance `io` keeps attribute `name`, or NULL. *idx gets its index in
+ * the shape (shaped instances only). */
+static cs_value* cs_inst_find(cs_obj* io, const char* name, uint32_t* idx,
+                              int line) {
+  const cs_shape* s = io->as.inst.shape;
+  size_t len = strlen(name), i;
+  if (s != NULL) {
+    uint32_t k;
+    for (k = 0; k < s->n; k++)
+      if (cs_name_is(&s->names[k], name, len)) {
+        if (idx != NULL) *idx = k;
+        return cs_inst_at(io, k);
+      }
+    return NULL;
+  }
+  {
+    cs_table* t = (cs_table*)io->as.inst.more;
+    cs_value key = cs_str(name, len);
+    i = cs_table_find(t, key, cs_hash_value(key, line));
+    return (i != (size_t)-1) ? &t->vals[i] : NULL;
+  }
+}
+
+/* Leave the shape: every attribute moves to a table of the instance's own, in
+ * the same order. */
+static cs_table* cs_inst_to_table(cs_obj* io, int line) {
+  const cs_shape* s = io->as.inst.shape;
+  cs_table* t;
+  uint32_t k;
+  if (s == NULL) return (cs_table*)io->as.inst.more;
+  t = (cs_table*)calloc(1u, sizeof(cs_table));
+  if (t == NULL) cs_runtime_error(line, "out of memory");
+  t->has_vals = true;
+  cs_table_rehash(t, s->n, line);
+  for (k = 0; k < s->n; k++)
+    (void)cs_table_insert(t, s->names[k], *cs_inst_at(io, k),
+                          cs_hash_value(s->names[k], line), line);
+  free(io->as.inst.more);
+  io->as.inst.more = t;
+  io->as.inst.shape = NULL;
+  return t;
+}
+
+/* Set attribute `name`. `literal`: the name's storage is static. */
+static void cs_inst_set(cs_obj* io, const char* name, bool literal,
+                        cs_value val, int line, cs_ic* ic) {
+  const cs_shape* s = io->as.inst.shape;
+  const cs_shape* next;
+  size_t len = strlen(name);
+  uint32_t idx = 0;
+  cs_value* at = cs_inst_find(io, name, &idx, line);
+  if (at != NULL) {
+    *at = val;
+    if (s != NULL && ic != NULL) {
+      ic->shape = s;
+      ic->next = NULL;
+      ic->idx = idx;
+    }
+    return;
+  }
+  if (s != NULL &&
+      (next = cs_shape_child(s, name, len, literal, line)) != NULL) {
+    idx = s->n;
+    if (idx >= io->n_slots) {
+      uint32_t k = idx - io->n_slots; /* values in `more`: room for 4, 8, … */
+      if (k == 0u || (k >= 4u && (k & (k - 1u)) == 0u)) {
+        cs_value* m = (cs_value*)realloc(
+            io->as.inst.more, (k == 0u ? 4u : 2u * k) * sizeof(cs_value));
+        if (m == NULL) cs_runtime_error(line, "out of memory");
+        io->as.inst.more = m;
+      }
+    }
+    *cs_inst_at(io, idx) = val;
+    io->as.inst.shape = next;
+    if (next->n > io->as.inst.cls->as.cls.slots &&
+        next->n <= CS_INST_MAX_SLOTS)
+      io->as.inst.cls->as.cls.slots = next->n;
+    if (ic != NULL) {
+      ic->shape = s;
+      ic->next = next;
+      ic->idx = idx;
+    }
+    return;
+  }
+  {
+    cs_table* t = cs_inst_to_table(io, line);
+    cs_value key = cs_str(name, len);
+    if (!literal) { /* the caller's name may go away: a text of our own */
+      char* copy = (char*)cs_gc_buf(CS_GC_TEXT, len, line);
+      memcpy(copy, name, len);
+      copy[len] = '\0';
+      key = cs_str(copy, len);
+    }
+    (void)cs_table_insert(t, key, val, cs_hash_value(key, line), line);
+  }
+}
+
 static cs_value cs_instance_new(cs_value cls, int line) {
-  /* Inline fields, one block: no attrs table until a THIRD field arrives
-   * (cs_setattr spills then). The zeroed payload gives n_inl = 0 and
-   * CS_UNSET keys (empty slots) for the inline entries. */
-  cs_obj* o = cs_obj_new_tag(CS_INSTANCE, CS_INST_INLINE * sizeof(cs_inl),
-                             line);
-  o->as.inst.cls = cls;
-  o->as.inst.attrs.has_vals = true; /* spilled fields: name -> value (§3.2) */
+  uint32_t n = cls.as.o->as.cls.slots;
+  cs_obj* o = (cs_obj*)cs_gc_new((unsigned char)CS_INSTANCE,
+                                 CS_INST_HEAD + n * sizeof(cs_value), line);
+  o->tag = CS_INSTANCE;
+  o->n_slots = n;
+  o->as.inst.shape = &cs_shape_root;
+  o->as.inst.cls = cls.as.o;
   return cs_obj_value(o, CS_INSTANCE);
 }
 
@@ -5041,6 +5191,7 @@ cs_value cs_class_new(const char* name, int line) {
   cs_obj* o = cs_obj_new(CS_CLASS, line);
   o->as.cls.name = name; /* static — gen.c literal (§3.1) */
   o->as.cls.is_exc = false;
+  o->as.cls.slots = CS_INST_MIN_SLOTS;
   o->as.cls.methods.has_vals = true; /* name -> CS_FUNCTION (§3.1) */
   cs_table_rehash(&o->as.cls.methods, 0, line);
   return cs_obj_value(o, CS_CLASS);
@@ -5060,29 +5211,28 @@ cs_value cs_class_add_method(cs_value cls, const char* name, cs_value fn,
 }
 
 cs_value cs_getattr(cs_value obj, const char* name, int line) {
-  cs_value key = cs_text_lit(name);
-  uint64_t h;
-  size_t i;
+  return cs_getattr_miss(obj, name, line, NULL);
+}
+
+/* The whole of attribute lookup (§3.2). With an `ic`, a hit in a shape is
+ * remembered for the site. */
+cs_value cs_getattr_miss(cs_value obj, const char* name, int line, cs_ic* ic) {
   cs_no_missing(obj, line);
   if (obj.tag == CS_INSTANCE) {
     cs_obj* io = obj.as.o;
-    cs_table* attrs = &io->as.inst.attrs;
-    cs_table* meths = &io->as.inst.cls.as.o->as.cls.methods;
-    uint32_t k;
-    /* Inline fields first: a linear scan over ≤ CS_INST_INLINE entries —
-     * no hash, no probe (the name literals behind cs_text_lit merge to one
-     * .rodata pointer per program, so cs_value_eq's storage fast path is a
-     * pointer compare). */
-    for (k = 0; k < io->as.inst.n_inl; k++) {
-      const cs_inl* e = &CS_INST_INL(io)[k];
-      if (e->key.tag != CS_UNSET && cs_value_eq(e->key, key)) return e->val;
+    cs_table* meths = &io->as.inst.cls->as.cls.methods;
+    cs_value key = cs_text_lit(name);
+    uint32_t idx = 0;
+    size_t i;
+    cs_value* at = cs_inst_find(io, name, &idx, line);
+    if (at != NULL) {
+      if (ic != NULL && io->as.inst.shape != NULL) {
+        ic->shape = io->as.inst.shape;
+        ic->idx = idx;
+      }
+      return *at;
     }
-    h = cs_hash_value(key, line);
-    if (attrs->slots != NULL) { /* spilled fields (3rd+ attribute) */
-      i = cs_table_find(attrs, key, h);
-      if (i != (size_t)-1) return attrs->vals[i];
-    }
-    i = cs_table_find(meths, key, h);
+    i = cs_table_find(meths, key, cs_hash_value(key, line));
     if (i != (size_t)-1) { /* §3.2: methods yield a bound method */
       cs_obj* o = cs_obj_new(CS_BOUND_METHOD, line);
       o->as.bnd.inst = obj;
@@ -5130,46 +5280,24 @@ cs_value cs_getattr(cs_value obj, const char* name, int line) {
   return cs_none(); /* not reached */
 }
 
-void cs_setattr(cs_value obj, const char* name, cs_value val, int line) {
-  cs_value key = cs_text_lit(name);
-  cs_table* t;
-  uint64_t h;
-  size_t i;
+/* `literal`: see cs_inst_set. */
+static void cs_setattr_name(cs_value obj, const char* name, bool literal,
+                            cs_value val, int line, cs_ic* ic) {
   cs_no_missing(obj, line);
   if (obj.tag != CS_INSTANCE)
     cs_runtime_error_as("TypeError", line,
                         "cannot assign attribute '%s' on '%s'", name,
                         cs_attr_owner(obj));
-  t = &obj.as.o->as.inst.attrs;
-  {
-    /* Inline fields first (see cs_getattr); the inline area is
-     * append-only, so insertion order survives to vars()/dir(). */
-    cs_obj* io = obj.as.o;
-    uint32_t k;
-    for (k = 0; k < io->as.inst.n_inl; k++) {
-      cs_inl* e = &CS_INST_INL(io)[k];
-      if (e->key.tag != CS_UNSET && cs_value_eq(e->key, key)) {
-        e->val = val;
-        return;
-      }
-    }
-    if (io->as.inst.n_inl < CS_INST_INLINE) {
-      cs_inl* e = &CS_INST_INL(io)[io->as.inst.n_inl];
-      io->as.inst.n_inl += 1u;
-      e->key = key;
-      e->val = val;
-      return;
-    }
-  }
-  h = cs_hash_value(key, line);
-  if (t->slots != NULL) {
-    i = cs_table_find(t, key, h);
-    if (i != (size_t)-1) {
-      t->vals[i] = val;
-      return;
-    }
-  }
-  (void)cs_table_insert(t, key, val, h, line);
+  cs_inst_set(obj.as.o, name, literal, val, line, ic);
+}
+
+void cs_setattr(cs_value obj, const char* name, cs_value val, int line) {
+  cs_setattr_name(obj, name, true, val, line, NULL);
+}
+
+void cs_setattr_miss(cs_value obj, const char* name, cs_value val, int line,
+                     cs_ic* ic) {
+  cs_setattr_name(obj, name, true, val, line, ic);
 }
 
 bool cs_identical(cs_value a, cs_value b, int line) {
@@ -5221,22 +5349,9 @@ static size_t cs_mic_index(const cs_obj* cls, const char* name) {
 }
 
 /* Cache guard 3: does the instance carry its OWN field `name`? Mirrors
- * cs_getattr's instance lookup order exactly (inline area, then the
- * spilled attrs table) without allocating; false lets the methods table
- * decide. */
+ * cs_getattr's order: the instance's own attributes come first. */
 static bool cs_inst_field_shadowed(cs_obj* io, const char* name, int line) {
-  cs_value key = cs_text_lit(name);
-  cs_table* attrs = &io->as.inst.attrs;
-  uint32_t k;
-  for (k = 0; k < io->as.inst.n_inl; k++) {
-    const cs_inl* e = &CS_INST_INL(io)[k];
-    if (e->key.tag != CS_UNSET && cs_value_eq(e->key, key)) return true;
-  }
-  if (attrs->slots != NULL) { /* spilled fields (3rd+ attribute) */
-    uint64_t h = cs_hash_value(key, line);
-    if (cs_table_find(attrs, key, h) != (size_t)-1) return true;
-  }
-  return false;
+  return cs_inst_find(io, name, NULL, line) != NULL;
 }
 
 /* Resolve like cs_getattr's instance branch, but hand back the METHOD
@@ -5245,21 +5360,10 @@ static bool cs_inst_field_shadowed(cs_obj* io, const char* name, int line) {
  * the exact slow path, which produces the attribute / callable errors. */
 static cs_value cs_inst_method(cs_obj* io, const char* name, int line) {
   cs_value key = cs_text_lit(name);
-  cs_table* meths = &io->as.inst.cls.as.o->as.cls.methods;
-  cs_table* attrs = &io->as.inst.attrs;
-  uint64_t h;
+  cs_table* meths = &io->as.inst.cls->as.cls.methods;
   size_t i;
-  uint32_t k;
-  for (k = 0; k < io->as.inst.n_inl; k++) {
-    const cs_inl* e = &CS_INST_INL(io)[k];
-    if (e->key.tag != CS_UNSET && cs_value_eq(e->key, key)) return cs_unset();
-  }
-  h = cs_hash_value(key, line);
-  if (attrs->slots != NULL) { /* spilled fields (3rd+ attribute) */
-    i = cs_table_find(attrs, key, h);
-    if (i != (size_t)-1) return cs_unset();
-  }
-  i = cs_table_find(meths, key, h);
+  if (cs_inst_find(io, name, NULL, line) != NULL) return cs_unset();
+  i = cs_table_find(meths, key, cs_hash_value(key, line));
   if (i != (size_t)-1) return meths->vals[i];
   return cs_unset();
 }
@@ -7341,7 +7445,7 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
      * errors. Instance fields and missing names fall back to the ordinary
      * getattr path, byte-identical to before. */
     cs_obj* io = obj.as.o;
-    cs_obj* cls = io->as.inst.cls.as.o;
+    cs_obj* cls = io->as.inst.cls;
     cs_mic_entry* e = &cs_mic[cs_mic_index(cls, name)];
     cs_value fnv;
     if (e->cls == cls && strcmp(e->name, name) == 0 &&
@@ -7697,7 +7801,7 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
     case CS_INSTANCE: /* Python shape without the address */
       cs_buf_addn(b, "<", 1u, line);
       {
-        const char* cn = v.as.o->as.inst.cls.as.o->as.cls.name;
+        const char* cn = v.as.o->as.inst.cls->as.cls.name;
         cs_buf_addn(b, cn, strlen(cn), line);
       }
       cs_buf_addn(b, " object>", 8u, line);
@@ -7705,7 +7809,7 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
     case CS_BOUND_METHOD: {
       const char* cls =
           v.as.o->as.bnd.inst.tag == CS_INSTANCE
-              ? v.as.o->as.bnd.inst.as.o->as.inst.cls.as.o->as.cls.name
+              ? v.as.o->as.bnd.inst.as.o->as.inst.cls->as.cls.name
               : cs_type_name(v.as.o->as.bnd.inst);
       const char* fn = v.as.o->as.bnd.fn.as.o->as.fun.meta->name;
       cs_buf_addn(b, "<bound method ", 14u, line);
@@ -8368,18 +8472,10 @@ static bool cs_attr_probe(cs_value obj, const char* name, int line) {
   if (obj.tag == CS_INSTANCE) {
     cs_value key = cs_text_lit(name);
     cs_obj* io = obj.as.o;
-    cs_table* attrs = &io->as.inst.attrs;
-    cs_table* meths = &io->as.inst.cls.as.o->as.cls.methods;
-    uint64_t h;
-    uint32_t k;
-    for (k = 0; k < io->as.inst.n_inl; k++) { /* inline fields first */
-      const cs_inl* e = &CS_INST_INL(io)[k];
-      if (e->key.tag != CS_UNSET && cs_value_eq(e->key, key)) return true;
-    }
-    h = cs_hash_value(key, line);
-    if (attrs->slots != NULL && cs_table_find(attrs, key, h) != (size_t)-1)
+    cs_table* meths = &io->as.inst.cls->as.cls.methods;
+    if (cs_inst_find(io, name, NULL, line) != NULL) return true;
+    if (cs_table_find(meths, key, cs_hash_value(key, line)) != (size_t)-1)
       return true;
-    if (cs_table_find(meths, key, h) != (size_t)-1) return true;
     return false;
   }
   if (obj.tag == CS_EXCEPTION)
@@ -8442,48 +8538,28 @@ cs_value cs_builtin_setattr(cs_value obj, cs_value name, cs_value value,
                         "setattr(): attribute name must be str, not '%s'",
                         cs_type_name(name));
   c = cs_text_cstr(name, line);
-  cs_setattr(obj, c.p, value, line);
+  cs_setattr_name(obj, c.p, false, value, line, NULL);
   free(c.owned);
   return cs_none();
 }
 
 void cs_delattr(cs_value obj, const char* name, int line) {
   cs_value key;
-  cs_table* t;
   uint64_t h;
-  size_t i;
   cs_no_missing(obj, line);
   if (obj.tag != CS_INSTANCE)
     cs_runtime_error_as("AttributeError", line,
                         "'%s' object has no attribute '%s'",
                         cs_attr_owner(obj), name);
-  t = &obj.as.o->as.inst.attrs;
   key = cs_text_lit(name);
-  {
-    /* Inline fields first (see cs_getattr); a delete only tombstones
-     * (and drops both references — mark skips CS_UNSET keys, so the
-     * tombstone pins nothing). */
-    cs_obj* io = obj.as.o;
-    uint32_t k;
-    for (k = 0; k < io->as.inst.n_inl; k++) {
-      cs_inl* e = &CS_INST_INL(io)[k];
-      if (e->key.tag != CS_UNSET && cs_value_eq(e->key, key)) {
-        e->key = cs_unset();
-        e->val = cs_unset();
-        return;
-      }
-    }
-  }
   h = cs_hash_value(key, line);
-  if (t->slots != NULL) {
-    i = cs_table_find(t, key, h);
-    if (i != (size_t)-1) {
-      cs_table_delete(t, i);
-      return;
-    }
+  if (cs_inst_find(obj.as.o, name, NULL, line) != NULL) {
+    cs_table* t = cs_inst_to_table(obj.as.o, line);
+    cs_table_delete(t, cs_table_find(t, key, h));
+    return;
   }
   {
-    cs_table* meths = &obj.as.o->as.inst.cls.as.o->as.cls.methods;
+    cs_table* meths = &obj.as.o->as.inst.cls->as.cls.methods;
     if (cs_table_find(meths, key, h) != (size_t)-1)
       cs_runtime_error_as("AttributeError", line,
                           "'%s' attribute '%s' belongs to its class and "
@@ -8526,7 +8602,7 @@ static bool cs_isinstance1(cs_value obj, cs_value ci, int line) {
   }
   if (ci.tag == CS_CLASS) {
     if (obj.tag == CS_INSTANCE)
-      return cs_identical(obj.as.o->as.inst.cls, ci, line);
+      return obj.as.o->as.inst.cls == ci.as.o;
     if (obj.tag == CS_EXCEPTION)
       return cs_identical(obj.as.o->as.exc.cls, ci, line);
     return false;
@@ -8676,16 +8752,17 @@ cs_value cs_builtin_vars(cs_value obj, const cs_name_slot* tbl, size_t n,
   cs_no_missing(obj, line);
   if (obj.tag == CS_INSTANCE) { /* copy of the dynamic fields */
     cs_obj* io = obj.as.o;
-    cs_table* t = &io->as.inst.attrs;
+    const cs_shape* s = io->as.inst.shape;
     cs_value m = cs_map_new();
     size_t i;
-    uint32_t k;
-    for (k = 0; k < io->as.inst.n_inl; k++) /* inline fields, insertion
-                                             * order first */
-      if (CS_INST_INL(io)[k].key.tag != CS_UNSET)
-        cs_map_set(m, CS_INST_INL(io)[k].key, CS_INST_INL(io)[k].val, line);
-    for (i = 0; i < t->len; i++)
-      if (t->e[i].used) cs_map_set(m, t->e[i].key, t->vals[i], line);
+    if (s != NULL) {
+      for (i = 0; i < s->n; i++)
+        cs_map_set(m, s->names[i], *cs_inst_at(io, (uint32_t)i), line);
+    } else {
+      const cs_table* t = (const cs_table*)io->as.inst.more;
+      for (i = 0; i < t->len; i++)
+        if (t->e[i].used) cs_map_set(m, t->e[i].key, t->vals[i], line);
+    }
     return m;
   }
   cs_runtime_error_as("TypeError", line, "'%s' object has no attributes",
@@ -8696,27 +8773,25 @@ cs_value cs_builtin_vars(cs_value obj, const cs_name_slot* tbl, size_t n,
 /* Union of an instance's field names and class method names, sorted. */
 static cs_value cs_dir_instance(cs_value obj, int line) {
   cs_obj* io = obj.as.o;
-  cs_table* attrs = &io->as.inst.attrs;
-  cs_table* meths = &io->as.inst.cls.as.o->as.cls.methods;
-  size_t na = 0, nm = 0, i, k, cnt;
-  uint32_t u;
+  const cs_shape* s = io->as.inst.shape;
+  const cs_table* attrs =
+      (s == NULL) ? (const cs_table*)io->as.inst.more : NULL;
+  cs_table* meths = &io->as.inst.cls->as.cls.methods;
+  size_t na = (s != NULL) ? s->n : attrs->live, nm = 0, i, k, cnt;
   const char** names;
   cs_value out;
-  for (u = 0; u < io->as.inst.n_inl; u++) /* inline fields */
-    if (CS_INST_INL(io)[u].key.tag != CS_UNSET) na++;
-  for (i = 0; i < attrs->len; i++)
-    if (attrs->e[i].used) na++;
   for (i = 0; i < meths->len; i++)
     if (meths->e[i].used) nm++;
   cnt = na + nm;
   names = (cnt > 0u) ? (const char**)malloc(cnt * sizeof(const char*)) : NULL;
   if (cnt > 0u && names == NULL) cs_runtime_error(line, "out of memory");
   k = 0;
-  for (u = 0; u < io->as.inst.n_inl; u++)
-    if (CS_INST_INL(io)[u].key.tag != CS_UNSET)
-      names[k++] = CS_INST_INL(io)[u].key.as.s.p;
-  for (i = 0; i < attrs->len; i++)
-    if (attrs->e[i].used) names[k++] = attrs->e[i].key.as.s.p;
+  if (s != NULL) {
+    for (i = 0; i < s->n; i++) names[k++] = s->names[i].as.s.p;
+  } else {
+    for (i = 0; i < attrs->len; i++)
+      if (attrs->e[i].used) names[k++] = attrs->e[i].key.as.s.p;
+  }
   for (i = 0; i < meths->len; i++)
     if (meths->e[i].used) names[k++] = meths->e[i].key.as.s.p;
   for (i = 1; i < cnt; i++) { /* insertion sort (names are unique) */

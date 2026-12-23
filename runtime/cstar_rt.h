@@ -959,13 +959,12 @@ CS_NORETURN void cs_runtime_error(int line, const char* fmt, ...)
     CS_PRINTF(2, 3);
 
 /* ---- internal object ABI (shared with generated code) ------------------
- * struct cs_obj, the field table it embeds and the inline-attribute tail
- * live here (they were runtime-private in cstar_rt.c) so the code
- * generator's literal-name attribute fast path — cs_getattr_lit /
- * cs_setattr_lit below — can scan an instance's inline tail directly.
+ * struct cs_obj, the table it embeds and the attribute shapes live here so
+ * that the generated attribute sites — cs_getattr_lit / cs_setattr_lit
+ * below — can read an instance's value slots directly.
  * Everything else stays runtime-private: generated code goes through the
  * cs_* API, and the two _lit helpers fall back to the full functions on
- * any miss (unknown receiver kind, spilled field, method lookup, error).
+ * any miss (another shape, table mode, a method, another kind, an error).
  *
  * Internals below — generated code must not touch them except through
  * the _lit helpers. */
@@ -996,6 +995,7 @@ typedef struct cs_table {
 } cs_table;
 
 struct cs_seqbuf; /* shared slice backing store (runtime-private) */
+struct cs_shape;  /* the names of an instance's attributes (below) */
 
 /* SPEC §5.11.12: one end of a TCP connection, kept in binary so a socket
  * makes no extra allocation (the attributes format it on demand). */
@@ -1008,6 +1008,8 @@ typedef struct {
 struct cs_obj {
   int tag; /* CS_LIST | CS_MAP | CS_SET | CS_TUPLE | CS_FUNCTION |
             * CS_CLASS | CS_EXCEPTION (M2-2C §2/§3) */
+  uint32_t n_slots; /* CS_INSTANCE only: value slots in its own block (kept
+                     * here because the tag leaves four bytes unused) */
   union {
     struct {
       cs_value* items; /* first selected element (views may point inside
@@ -1033,6 +1035,9 @@ struct cs_obj {
     struct {
       const char* name; /* static — never freed */
       bool is_exc;      /* builtin exception class (§2.2) vs user (§3) */
+      uint32_t slots;   /* value slots given to a new instance: the most
+                         * attributes an instance had so far, clamped to
+                         * CS_INST_MIN_SLOTS..CS_INST_MAX_SLOTS */
       cs_table methods; /* user classes: name → CS_FUNCTION value */
     } cls; /* CS_CLASS */
     struct {
@@ -1041,14 +1046,13 @@ struct cs_obj {
       int line;     /* raise/construct site (§2.2 — uncaught reports it) */
     } exc; /* CS_EXCEPTION instance */
     struct {
-      cs_value cls;   /* the CS_CLASS value (§3) */
-      cs_table attrs; /* spilled dynamic fields (§3.2) — NULL-backed while
-                       * the inline area below still suffices */
-      uint32_t n_inl; /* inline entries used (append-only high-water: a
-                       * delete marks used=false but never reuses the slot,
-                       * so vars()/dir() keep exact insertion order across
-                       * inline+spill) */
-    } inst; /* CS_INSTANCE */
+      const struct cs_shape* shape; /* attribute names; NULL = table mode */
+      struct cs_obj* cls;           /* the CS_CLASS object (§3) */
+      void* more; /* shaped: malloc'd cs_value array for the attributes past
+                   * n_slots (NULL until needed); table mode: the malloc'd
+                   * cs_table that holds every attribute */
+    } inst; /* CS_INSTANCE: only this prefix of cs_obj is allocated, then
+             * n_slots values — see CS_INST_SLOTS */
     struct {
       cs_value inst; /* the bound receiver (§3.2) */
       cs_value fn;   /* the CS_FUNCTION behind the method */
@@ -1100,90 +1104,89 @@ struct cs_obj {
   } as;
 };
 
-/* Inline instance fields (perf: pointer-chasing objects). The first
- * CS_INST_INLINE attributes live in the instance's OWN GC block, in a tail
- * sized at allocation (cs_obj_new_tag): one allocation and one dependent
- * cache miss per attribute read instead of three mallocs (obj + attrs.e +
- * attrs.slots) and as many serialized misses per traversal step. cs_obj
- * itself stays small for every OTHER kind — only CS_INSTANCE blocks carry
- * the tail. A class with more fields spills the rest into attrs (the
- * ordinary table) exactly as before.
+/* ---- instances (docs/internals/runtime.md § "Instances and shapes") ----- *
+ * An instance block is { tag, n_slots, shape, class, more } and then n_slots
+ * values. The attribute names live in the shape: an immutable list of names
+ * shared by every instance of the program that got the same attributes in the
+ * same order. Attribute i of the shape is slot i, or more[i - n_slots]. With
+ * the 32-byte block header a two-attribute instance is 128 bytes.
  *
- * The inline slots use a COMPACT entry (key + value only — 64B instead of
- * cs_entry's 80B: no hash, no used flag; a zeroed key.tag == CS_UNSET is
- * the tombstone, and the scan never hashes anyway). Every line the
- * traversal hot path reads stays dense: n_inl, both keys and both values
- * span three cache lines instead of five, so the dependent load chain
- * per node costs one DRAM miss with the adjacent lines in tow. */
-typedef struct cs_inl {
-  cs_value key; /* CS_UNSET = tombstone (delattr) / empty (fresh block) */
-  cs_value val;
-} cs_inl;
+ * Shapes are never freed, so a pointer to one stays valid and two equal
+ * pointers always mean the same names. That is all an attribute site needs to
+ * remember (cs_ic): the shape it saw last and where the attribute was. Their
+ * number is limited (cs_shape_child); an instance that cannot have a shape, or
+ * that lost an attribute to delattr, is in table mode: shape == NULL, which no
+ * site cache ever holds. */
+#define CS_INST_MIN_SLOTS 2u
+#define CS_INST_MAX_SLOTS 12u
 
-#define CS_INST_INLINE 2u
-#define CS_INST_INL(o) ((cs_inl*)((char*)(o) + sizeof(cs_obj)))
+typedef struct cs_shape {
+  uint32_t n;                    /* number of attributes */
+  uint32_t n_child;
+  cs_value* names;               /* n texts, never freed */
+  struct cs_shape* child;        /* shapes with one name more … */
+  struct cs_shape* sibling;      /* … linked here */
+} cs_shape;
 
-/* ---- literal-name attribute fast path (codegen's attr inlining) -------- *
- * Generated code knows the attribute name at compile time, so the hash of
- * cs_text_lit(name) + cs_table_find is pure overhead for the common shape
- * `p.<field>` on an instance: the field lives in the inline tail (first
- * CS_INST_INLINE attributes), which a linear scan of ≤ 2 compact entries
- * resolves without hashing, without touching the attrs table and without
- * the class-methods probe. These helpers are exactly that fast path:
- *   instance + inline hit   -> the tail entry (memcmp / pointer compare);
- *   anything else           -> the full cs_getattr / cs_setattr, which
- *                              re-scans the tail (tiny, cold) and then
- *                              handles spilled fields, methods (bound
- *                              method), non-instance receivers (exception
- *                              .type/.message, file .closed/.name), the
- *                              CS_MISSING sentinel and every error path.
- * Behavior is byte-identical to the full functions: the stored key is the
- * same literal pointer cs_text_lit would build (the caller passes its own
- * .rodata name), the append-vs-spill decision uses the same n_inl
- * high-water test, and cs_setattr's TypeError for non-instances lands in
- * the fallback. */
-static inline cs_value cs_getattr_lit(cs_value obj, const char* name,
-                                      int line) {
-  if (obj.tag == CS_INSTANCE) {
-    cs_obj* io = obj.as.o;
-    size_t nlen = strlen(name); /* folded: name is a literal at every site */
-    uint32_t k;
-    for (k = 0; k < io->as.inst.n_inl; k++) {
-      const cs_inl* e = &CS_INST_INL(io)[k];
-      if (e->key.tag == CS_STRING && e->key.as.s.len == nlen &&
-          (e->key.as.s.p == name || memcmp(e->key.as.s.p, name, nlen) == 0))
-        return e->val; /* inline hit: no hash, no probe, no bound method */
-    }
-  }
-  return cs_getattr(obj, name, line); /* everything else (cold for this site) */
+#define CS_INST_HEAD (offsetof(cs_obj, as.inst) + sizeof(((cs_obj*)0)->as.inst))
+#define CS_INST_SLOTS(o) ((cs_value*)((char*)(o) + CS_INST_HEAD))
+_Static_assert(CS_INST_HEAD == 32u, "an instance's values start at byte 32");
+
+/* One attribute site's memory. Not a root: shapes are not collected. */
+typedef struct cs_ic {
+  const cs_shape* shape; /* the shape seen last; NULL = nothing yet */
+  const cs_shape* next;  /* write sites: the shape after adding the name to
+                          * `shape`; NULL when `shape` has it already */
+  uint32_t idx;          /* the attribute's index */
+} cs_ic;
+
+cs_value cs_getattr_miss(cs_value obj, const char* name, int line, cs_ic* ic);
+void cs_setattr_miss(cs_value obj, const char* name, cs_value val, int line,
+                     cs_ic* ic);
+
+static inline cs_value* cs_inst_at(cs_obj* o, uint32_t i) {
+  return i < o->n_slots ? &CS_INST_SLOTS(o)[i]
+                        : &((cs_value*)o->as.inst.more)[i - o->n_slots];
 }
 
-static inline void cs_setattr_lit(cs_value obj, const char* name,
-                                  cs_value val, int line) {
-  if (obj.tag == CS_INSTANCE) {
-    cs_obj* io = obj.as.o;
-    size_t nlen = strlen(name);
-    uint32_t k;
-    for (k = 0; k < io->as.inst.n_inl; k++) {
-      cs_inl* e = &CS_INST_INL(io)[k];
-      if (e->key.tag == CS_STRING && e->key.as.s.len == nlen &&
-          (e->key.as.s.p == name || memcmp(e->key.as.s.p, name, nlen) == 0)) {
-        e->val = val;
-        return;
-      }
+static inline cs_value cs_getattr_ic(cs_value obj, const char* name, int line,
+                                     cs_ic* ic) {
+  if (obj.tag == CS_INSTANCE && obj.as.o->as.inst.shape == ic->shape &&
+      ic->shape != NULL)
+    return *cs_inst_at(obj.as.o, ic->idx);
+  return cs_getattr_miss(obj, name, line, ic);
+}
+
+static inline void cs_setattr_ic(cs_value obj, const char* name, cs_value val,
+                                 int line, cs_ic* ic) {
+  if (obj.tag == CS_INSTANCE && obj.as.o->as.inst.shape == ic->shape &&
+      ic->shape != NULL) {
+    cs_obj* o = obj.as.o;
+    if (ic->next == NULL) {
+      *cs_inst_at(o, ic->idx) = val;
+      return;
     }
-    if (io->as.inst.n_inl < CS_INST_INLINE) { /* append (insertion order) */
-      cs_inl* e = &CS_INST_INL(io)[io->as.inst.n_inl];
-      io->as.inst.n_inl += 1u;
-      e->key.tag = CS_STRING;
-      e->key.as.s.p = name;
-      e->key.as.s.len = nlen;
-      e->val = val;
+    if (ic->idx < o->n_slots) { /* a new attribute that fits the block */
+      CS_INST_SLOTS(o)[ic->idx] = val;
+      o->as.inst.shape = ic->next;
       return;
     }
   }
-  cs_setattr(obj, name, val, line); /* spilled / non-instance / error paths */
+  cs_setattr_miss(obj, name, val, line, ic);
 }
+
+/* What the generator emits for `obj.name`: a macro, so that every site gets
+ * its own cache. `name` is a literal; its storage outlives every shape. */
+#define cs_getattr_lit(obj, name, line)            \
+  __extension__({                                  \
+    static cs_ic cs_ic_site;                       \
+    cs_getattr_ic((obj), (name), (line), &cs_ic_site); \
+  })
+#define cs_setattr_lit(obj, name, val, line)       \
+  __extension__({                                  \
+    static cs_ic cs_ic_site;                       \
+    cs_setattr_ic((obj), (name), (val), (line), &cs_ic_site); \
+  })
 
 /* ---- hot-path helpers --------------------------------------------------
  * Every guarded variable read compiles to cs_guard(...) and every loop
