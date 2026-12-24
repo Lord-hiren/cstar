@@ -1,0 +1,203 @@
+// Arithmetic loops over objects, part 2: self as the object, counted loops, locals and parameters of methods, recursion, a method name in two classes, % after a write, objects of many shapes (SPEC §5.12, §6.6, §5.3)
+class Meter:
+    __init__(self, total, step):
+        self.total = total
+        self.step = step
+        self.n = 0
+
+    run(self, count):
+        for i in range(count):
+            self.total = self.total + self.step * i - i % 3
+            self.n += 1
+        return self.total
+
+    scaled(self, k):
+        half = self.step * 0.5
+        k = k + half
+        k += self.n
+        return k * 2
+
+    wipe(self):
+        self.n = 0
+
+    down(self, k):
+        return self.down(k - 1) + k
+
+    late(self, k):
+        r = self.step + k
+        r -= -2
+        return r
+
+class A:
+    __init__(self, v):
+        self.v = v
+    get(self):
+        return self.v
+
+class B:
+    __init__(self, v):
+        self.v = v
+    get(self):
+        return self.v * 10
+
+for start in [0, 0.5, 9223372036854775800, True, "t"]:
+    m = Meter(start, 3)
+    try:
+        print(repr(m.run(4)), repr(m.run(3)), m.n)
+    except TypeError as e:
+        print(str(e), m.n)
+
+methods(ms, k):
+    s = 0
+    for m in ms:
+        s = s + m.scaled(k) - m.late(m.step)
+        m.wipe()
+        m.scaled(1)
+        s = s + m.n
+    return s
+ms = [Meter(1, 2), Meter(3, 0.5), Meter(5, 6)]
+for k in [1, 0.25, None]:
+    for turn in range(2):
+        for m in ms:
+            m.n = 7
+        try:
+            print("methods", repr(methods(ms, k)))
+        except TypeError as e:
+            print("methods", str(e))
+        print(vars(ms[0]), vars(ms[2]))
+
+// no value from a method: None is not a number
+novalue(ms):
+    s = 0
+    for m in ms:
+        s = s + m.wipe()
+    return s
+try:
+    novalue(ms)
+except TypeError as e:
+    print("no value", str(e))
+
+two_classes(xs):
+    s = 0
+    for x in xs:
+        s = s * 2 + x.get() + x.v
+    return s
+print("two classes", two_classes([A(1), A(2), B(3), A(4), B(5)]))
+
+// % after a write: an int stays an int, a float raises before anything is written
+rest(ms, d):
+    s = 0
+    for m in ms:
+        m.n = m.n + d
+        s = s + m.n % 4 - m.n % 3
+        m.total -= m.n
+    return s
+for d in [1, -9, 0.5, 2]:
+    try:
+        print("rest", rest(ms, d))
+    except TypeError as e:
+        print("rest", str(e))
+    print((ms[0].n, ms[1].n, ms[2].n, ms[2].total))
+
+// a method that always calls itself cannot be compiled into the loop (never run)
+endless(ms):
+    s = 0
+    for m in ms:
+        s = s + m.down(3)
+    return s
+print("endless", endless([]))
+
+// objects of many shapes, then many of one
+class Bag:
+    pass
+bags = []
+for i in range(40):
+    b = Bag()
+    for k in range(i % 7):
+        setattr(b, "k" + str(k), k)
+    b.v = i
+    b.w = 0.5
+    bags.append(b)
+for i in range(60):
+    b = Bag()
+    b.w = i
+    b.v = 2
+    bags.append(b)
+weigh(bs, scale):
+    s = 0
+    for b in bs:
+        b.w = b.w * scale + b.v
+        s += b.w
+    return s
+for turn in range(3):
+    print("bags", repr(weigh(bags, 2)), repr(bags[7].w), repr(bags[39].w), repr(bags[99].w))
+
+// the same variable is a number in one statement and an object in the next one's error
+confuse(ms):
+    s = 0
+    for m in ms:
+        s = s + m.n
+        m = s
+    return m
+print("rebound", confuse(ms))
+objnum(ms):
+    s = 0
+    for m in ms:
+        m.n = m.n + 1
+        s = s + m
+    return s
+try:
+    objnum(ms)
+except TypeError as e:
+    print("object as number", str(e), ms[0].n, ms[1].n)
+
+// four and five objects in one body
+many(ps, a, b, c, d):
+    for p in ps:
+        p.v = p.v + a.v
+        a.v = a.v + b.v
+        b.v = b.v + c.v
+        c.v = c.v + p.v
+    for p in ps:
+        p.v = p.v + a.v + b.v + c.v + d.v
+        d.v = p.v
+    return (a.v, b.v, c.v, d.v)
+q = [A(1), A(2), A(0.5)]
+print("many", many(q, A(1), A(2), A(3), A(4)))
+print("many", many(q, q[0], q[1], q[0], q[2]), [q[0].v, q[1].v, q[2].v])
+
+// the first object of a class has room for two values in its block: a write to the third must find it
+class First:
+    __init__(self, a, b):
+        self.a = a
+        self.b = b
+        self.c = "old"
+        self.d = "old"
+set_third(fs):
+    for f in fs:
+        f.d = f.a - f.b
+        f.c = f.a + f.b
+fs = [First(1, 2), First(3, 4), First(5, 6)]
+for turn in range(2):
+    set_third(fs)
+    print("first", [vars(fs[0]), vars(fs[1]), vars(fs[2])])
+    fs[0].a = 100
+
+// two NaNs: the left one's sign stays
+class N:
+    __init__(self, a, b):
+        self.a = a
+        self.b = b
+        self.c = 0
+inf = float("inf")
+neg = inf - inf
+pos = -neg
+nans(ns, s):
+    for n in ns:
+        n.c = n.a + n.b
+        s = s * n.a
+        s = n.b * s + n.a
+    return s
+for t in [(neg, pos), (pos, neg), (neg, 1), (1, pos), (pos, 0.5)]:
+    ns = [N(t[0], t[1]), N(t[0], t[1])]
+    print("nan", t, nans(ns, 1), nans(ns, 0.5), nans(ns, pos), ns[0].c, ns[1].c)

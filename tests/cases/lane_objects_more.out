@@ -1,0 +1,42 @@
+15 21 7
+15.5 21.5 7
+-9223372036854775801 -9223372036854775795 7
+TypeError: unsupported operand types for +: bool and int 0
+TypeError: unsupported operand types for +: text and int 0
+methods 33.5
+{total: 1, step: 2, n: 0} {total: 5, step: 6, n: 0}
+methods 33.5
+{total: 1, step: 2, n: 0} {total: 5, step: 6, n: 0}
+methods 29.0
+{total: 1, step: 2, n: 0} {total: 5, step: 6, n: 0}
+methods 29.0
+{total: 1, step: 2, n: 0} {total: 5, step: 6, n: 0}
+methods TypeError: unsupported operand types for +: None and float
+{total: 1, step: 2, n: 7} {total: 5, step: 6, n: 7}
+methods TypeError: unsupported operand types for +: None and float
+{total: 1, step: 2, n: 7} {total: 5, step: 6, n: 7}
+no value TypeError: unsupported operand types for +: int and None
+two classes 267
+rest -4
+(1, 8, 8, -3)
+rest 2
+(-8, -1, -1, -2)
+rest TypeError: unsupported operand types for %: float and int
+(-7.5, -1, -1, -2)
+rest TypeError: unsupported operand types for %: float and int
+(-5.5, -1, -1, -2)
+endless 0
+bags 4480.0 8.0 40.0 120
+bags 9860.0 23.0 119.0 242
+bags 20620.0 53.0 277.0 486
+rebound -7.5
+object as number TypeError: unsupported operand types for +: int and Meter -4.5 -1
+many (18, 20, 18.5, 189.0)
+many (40828.0, 138662.0, 40828.0, 497642.0) [40828.0, 138662.0, 497642.0]
+first [{a: 1, b: 2, c: 3, d: -1}, {a: 3, b: 4, c: 7, d: -1}, {a: 5, b: 6, c: 11, d: -1}]
+first [{a: 100, b: 2, c: 102, d: 98}, {a: 3, b: 4, c: 7, d: -1}, {a: 5, b: 6, c: 11, d: -1}]
+nan (-nan, nan) nan nan nan -nan -nan
+nan (nan, -nan) -nan -nan -nan nan nan
+nan (-nan, 1) -nan -nan nan -nan -nan
+nan (1, nan) nan nan nan nan nan
+nan (nan, 0.5) nan nan nan nan nan

@@ -366,6 +366,18 @@ bound method), else raises `AttributeError`. Attributes are plain table entries;
 there is no descriptor protocol, inheritance or class attribute. Classes,
 instances and bound methods are unhashable.
 
+A positional method call in the program has a static cache at its site
+(`cs_mc`): the shape and class it saw last and the function that ran. When both
+match, `cs_call_method_ic` calls the function directly: the shape says that no
+attribute hides the method, and the site was filled only because the call has
+exactly the method's parameters, so there is no lookup and no binding. Other
+receivers take the ordinary path, which fills the cache when it may.
+
+Unlike shapes, classes and functions are collected, and their addresses used
+again. The collector therefore empties every filled site whose class it is about
+to free, after marking and before the sweep. The caches are not roots: keeping
+the class alive would change what `collect()` returns.
+
 ## Iteration
 
 One protocol (`cs_iter_*`) serves `for`, destructuring, `in`-style helpers and

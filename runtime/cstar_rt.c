@@ -5391,6 +5391,40 @@ static cs_value cs_inst_method(cs_obj* io, const char* name, int line) {
   return cs_unset();
 }
 
+/* A lane met an object that its record does not describe: learn the object's
+ * shape and class if the lane can use them. Objects of many shapes would make
+ * every pass learn again, so only the misses 1, 2, 4, 8, … do. */
+cs_value* cs_lane_miss(const cs_value* v, cs_lane* ln) {
+  cs_obj* o = v->as.o;
+  const cs_shape* sh = o->as.inst.shape;
+  cs_obj* cls = o->as.inst.cls;
+  cs_obj* fn = NULL;
+  uint32_t idx[CS_LANE_ATTRS], need = 0u, i;
+  if (sh == NULL) return NULL; /* table mode */
+  if (sh == ln->mc.shape && (ln->n_calls == 0u || cls == ln->mc.cls))
+    return NULL; /* known, but some values are outside its block */
+  ln->misses++;
+  if ((ln->misses & (ln->misses - 1u)) != 0u) return NULL;
+  for (i = 0; i < ln->n_attrs; i++) {
+    if (cs_inst_find(o, ln->attrs[i], &idx[i], 0) == NULL) return NULL;
+    if (idx[i] >= need) need = idx[i] + 1u;
+  }
+  for (i = 0; i < ln->n_calls; i++) {
+    /* CS_UNSET when an attribute hides the method */
+    cs_value f = cs_inst_method(o, ln->calls[i].name, 0);
+    if (f.tag != CS_FUNCTION || f.as.o->as.fun.meta != ln->calls[i].meta)
+      return NULL;
+    fn = f.as.o;
+  }
+  memcpy(ln->idx, idx, ln->n_attrs * sizeof(uint32_t));
+  ln->need = need;
+  if (ln->n_calls > 0u)
+    cs_mc_fill(&ln->mc, sh, cls, fn);
+  else
+    ln->mc.shape = sh; /* shapes are never freed */
+  return o->n_slots >= need ? CS_INST_SLOTS(o) : NULL;
+}
+
 /* §3.2: `Point(1, 2)` — allocate the instance, then run
  * `__init__(self, ...)`. The __init__ resolution goes through the method
  * inline cache (same guards as cs_call_method — the method table is

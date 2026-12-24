@@ -1511,6 +1511,13 @@ class Emitter {
   std::string name_table_text(bool frame_scope, size_t& count);
 
   void emit_body(const std::vector<Stmt>& body, bool in_function);
+
+  // The object number lane (block comment above ObjectLane's definition).
+  struct ObjectLane;
+  void emit_loop_body(const Stmt& s, bool in_function);
+  void emit_finally(const std::vector<Stmt>& body, bool in_function);
+  int lane_next_ = 0;      // lanes emitted so far (their C names)
+  int finally_depth_ = 0;  // > 0 while a `finally` body is emitted
   void emit_stmt(const Stmt& s, bool in_function);
   // M2-2C §2: try/except/finally lowering + the exit-edge sequence shared
   // by break/continue/return (bound_depth -1 = every enclosing try).
@@ -8611,6 +8618,466 @@ void Emitter::emit_body(const std::vector<Stmt>& body, bool in_function) {
   for (const Stmt& s : body) emit_stmt(s, in_function);
 }
 
+// ---- the object number lane ------------------------------------------------
+//
+// `for a in accounts: a.visits = a.visits + 1; s = s + a.rate * a.fee()` spends
+// its time on asking the same questions at every operation: which shape, which
+// method, int or float. ObjectLane emits such a body twice. The fast copy asks
+// them once, at the top of the pass, and then runs on cs_num temporaries (type
+// and 64 bits, cstar_rt.h) with the methods' bodies in place; the ordinary
+// copy runs the pass from its start when an answer does not fit.
+//
+// Why no program can tell:
+//   * Every check comes before the first write, and nothing after the checks
+//     can raise, allocate or call. So a pass runs completely in one copy, and
+//     every error comes from the ordinary one, after the same side effects.
+//   * ACCEPTED: straight-line bodies of `x = e`, `r.name = e`, their `+=`,
+//     `-=`, `*=` forms, and `r.m(…)` alone. x is a dynamic local; r a local
+//     that the body does not assign, or `self` in a method. In e: int and
+//     float literals, locals, r.name, + - *, unary -, `%` by an int literal,
+//     r.m(…). Anything else declines, and the loop is emitted as before.
+//   * SHAPE: cs_lane_slots proves that the instance has every attribute the
+//     body names, all of them in its own block, and (cs_lane_miss) that no
+//     attribute hides a method. Only then is `r.name = e` a plain store: it
+//     cannot add an attribute.
+//   * METHODS: found by name; two classes with the method decline. The check
+//     at run time is that the receiver's class has exactly that function. The
+//     call has the method's parameters, positionally, so the binder has
+//     nothing to do. Parameters and locals become names for temporaries.
+//     Contract m2c §1.4 (amended): the call's entry safe point disappears.
+//   * NUMBERS: a value read before the body writes it is checked to be an int
+//     or a float (bool is neither). The operations keep numbers numbers, so
+//     no other value needs a check.
+//   * `%` takes ints only. A Val knows which checked values must be ints for
+//     it to be an int; `%` adds those to the checks.
+//   * TWO NAMES FOR ONE OBJECT: a write to r.name forgets what is known of
+//     q.name for every other receiver q, so the next read loads the slot
+//     again. Whether that value is an int is then unknown: `%` declines.
+//   * ORDER: operations are emitted in evaluation order, one C statement
+//     each. Their results equal cs_add_f and friends bit for bit.
+struct Emitter::ObjectLane {
+  struct Val {
+    std::string text;            // a cs_num expression without side effects
+    bool can_be_int = true;      // false: a float, or not known
+    std::set<std::string> ints;  // checks (by key) that make it an int
+  };
+  struct Receiver {
+    std::string slot;  // C lvalue of the variable
+    std::vector<std::string> attrs;
+    std::vector<const FuncDecl*> calls;
+  };
+  struct Scope {  // an inlined method; null for the loop body itself
+    const FuncDecl* m;
+    size_t recv;
+    std::map<std::string, Val> vals;  // parameters and locals
+  };
+  static constexpr size_t kReceivers = 4, kAttrs = 16, kCalls = 8;
+
+  Emitter& em;
+  const std::string id;
+  std::vector<Receiver> recvs;
+  std::vector<std::string> code;    // the fast copy
+  std::vector<std::string> checks;  // keys, in the order of the first read
+  std::map<std::string, std::string> check_ptr;  // key -> cs_value* text
+  std::set<std::string> must_int;                // keys
+  std::set<std::string> assigned;                // names the body assigns
+  std::map<std::string, Val> vars;               // slot -> current value
+  std::set<std::string> num_slots;               // slots used as numbers
+  std::map<std::string, std::map<size_t, Val>> attr_vals;  // name -> receiver
+  std::map<std::string, std::set<size_t>> attr_seen, attr_written;
+  size_t n_attrs = 0, n_calls = 0, n_temps = 0;
+  std::string loop_var;  // the variable that the loop binds
+  VarRes loop_res = VarRes::Unresolved;
+
+  explicit ObjectLane(Emitter& e) : em(e), id(std::to_string(e.lane_next_)) {}
+
+  std::string attr_ptr(size_t r, size_t a) const {
+    return "cs_la" + id + "_" + std::to_string(r) + "_" + std::to_string(a);
+  }
+  std::string obj_ptr(size_t r) const {
+    return "cs_lo" + id + "_" + std::to_string(r);
+  }
+  std::string rec_name(const char* prefix, size_t r) const {
+    return prefix + id + "_" + std::to_string(r);
+  }
+  Val let(Val v) {
+    std::string t = "cs_ln" + id + "_" + std::to_string(n_temps++);
+    code.push_back("const cs_num " + t + " = " + v.text + ";");
+    v.text = t;
+    return v;
+  }
+  Val checked_load(const std::string& key, const std::string& ptr) {
+    checks.push_back(key);
+    check_ptr[key] = ptr;
+    Val v;
+    v.text = "cs_num_load(" + ptr + ")";
+    v.ints.insert(key);
+    return let(v);
+  }
+
+  // A parameter or local that lives in an ordinary frame slot.
+  bool frame_slot(const std::string& name, VarRes res) const {
+    if (res != VarRes::Local && res != VarRes::Param) return false;
+    size_t i;
+    if (pinned_binding(*em.cur_func_, name)) return false;
+    if (em.own_param_index(name, i)) return !slot_is_cell(*em.cur_func_, i);
+    return em.own_local_index(name, i) && !em.cur_func_->local_is_cell[i];
+  }
+  bool native(const std::string& name, VarRes res) const {
+    std::string a, b;
+    return em.native_slot_text(name, res, a, b) ||
+           em.native_float_slot_text(name, res, a, b);
+  }
+
+  bool receiver(const Expr* o, const Scope* sc, size_t& r) {
+    if (!o || o->kind != ExprKind::Var || o->is_cell) return false;
+    if (sc) {
+      r = sc->recv;
+      return o->res == VarRes::Param && o->name == sc->m->params[0];
+    }
+    if (!frame_slot(o->name, o->res) || native(o->name, o->res) ||
+        assigned.count(o->name))
+      return false;
+    const std::string slot = em.storage_for(o->name, o->res, true, o->loc.line);
+    for (r = 0; r < recvs.size(); ++r)
+      if (recvs[r].slot == slot) return true;
+    if (recvs.size() == kReceivers) return false;
+    recvs.push_back(Receiver{slot, {}, {}});
+    return true;
+  }
+  bool attr_index(size_t r, const std::string& name, size_t& a) {
+    std::vector<std::string>& at = recvs[r].attrs;
+    for (a = 0; a < at.size(); ++a)
+      if (at[a] == name) return true;
+    if (n_attrs == kAttrs) return false;
+    ++n_attrs;
+    at.push_back(name);
+    return true;
+  }
+  bool read_attr(size_t r, const std::string& name, Val& out) {
+    size_t a;
+    if (!attr_index(r, name, a)) return false;
+    auto& known = attr_vals[name];
+    auto it = known.find(r);
+    if (it != known.end()) {
+      out = it->second;
+      return true;
+    }
+    if (attr_seen[name].insert(r).second) {
+      out = checked_load("a" + std::to_string(r) + "." + name, attr_ptr(r, a));
+    } else {  // forgotten after a write through another name
+      out = Val();
+      out.text = "cs_num_load(" + attr_ptr(r, a) + ")";
+      out = let(out);
+    }
+    if (!attr_written[name].empty()) out.can_be_int = false;
+    known[r] = out;
+    return true;
+  }
+  bool write_attr(size_t r, const std::string& name, const Val& v) {
+    size_t a;
+    if (!attr_index(r, name, a)) return false;
+    code.push_back("cs_num_store(" + attr_ptr(r, a) + ", " + v.text + ");");
+    attr_seen[name].insert(r);
+    attr_written[name].insert(r);
+    attr_vals[name].clear();
+    attr_vals[name][r] = v;
+    return true;
+  }
+  bool read_var(const std::string& name, VarRes res, bool cell, int line,
+                const Scope* sc, Val& out) {
+    if (cell || (res != VarRes::Local && res != VarRes::Param)) return false;
+    if (sc) {
+      auto it = sc->vals.find(name);
+      if (it == sc->vals.end()) return false;  // self, or not assigned yet
+      out = it->second;
+      return true;
+    }
+    std::string a, b;
+    if (em.native_slot_text(name, res, a, b)) {
+      // The body does not write a native slot, so the variable of this very
+      // loop is set in every pass; any other read must be proven not to raise.
+      const bool own = name == loop_var && res == loop_res;
+      if (!own && !em.native_noflag(name, res)) return false;
+      out.text = "cs_num_int(" +
+                 (own ? a : em.native_read_text(name, res, line)) + ")";
+      return true;
+    }
+    if (em.native_float_slot_text(name, res, a, b)) {
+      if (!em.native_noflag(name, res)) return false;
+      out.text =
+          "cs_num_float(" + em.native_float_read_text(name, res, line) + ")";
+      out.can_be_int = false;
+      return true;
+    }
+    if (!frame_slot(name, res)) return false;
+    const std::string slot = em.storage_for(name, res, true, line);
+    auto it = vars.find(slot);
+    if (it == vars.end()) {
+      num_slots.insert(slot);
+      it = vars.emplace(slot, checked_load("v" + slot, "&" + slot)).first;
+    }
+    out = it->second;
+    return true;
+  }
+
+  static const char* num_fn(const std::string& op) {
+    if (op == "+" || op == "+=") return "cs_num_add";
+    if (op == "-" || op == "-=") return "cs_num_sub";
+    if (op == "*" || op == "*=") return "cs_num_mul";
+    return nullptr;
+  }
+  Val arith(const char* fn, const Val& l, const Val& r) {
+    Val v;
+    v.text = std::string(fn) + "(" + l.text + ", " + r.text + ")";
+    v.can_be_int = l.can_be_int && r.can_be_int;
+    v.ints = l.ints;
+    v.ints.insert(r.ints.begin(), r.ints.end());
+    return let(v);
+  }
+
+  bool expr(const Expr* e, const Scope* sc, Val& out) {
+    if (!e) return false;
+    out = Val();
+    switch (e->kind) {
+      case ExprKind::IntLit:
+        out.text = "cs_num_int(" + cint64(e->ival) + ")";
+        return true;
+      case ExprKind::FloatLit:
+        out.text = "cs_num_float(" + float_literal_raw(e->fval) + ")";
+        out.can_be_int = false;
+        return true;
+      case ExprKind::Var:
+        return read_var(e->name, e->res, e->is_cell, e->loc.line, sc, out);
+      case ExprKind::Attr: {
+        size_t r;
+        return receiver(e->lhs.get(), sc, r) && read_attr(r, e->attr, out);
+      }
+      case ExprKind::Unary: {
+        Val v;
+        if (e->op != "-" || !expr(e->lhs.get(), sc, v)) return false;
+        v.text = "cs_num_neg(" + v.text + ")";
+        out = let(v);
+        return true;
+      }
+      case ExprKind::Binary: {
+        Val l, r;
+        if (e->op == "%") {
+          if (!e->lhs || !e->rhs || e->rhs->kind != ExprKind::IntLit ||
+              e->rhs->ival == 0 ||
+              (e->lhs->kind != ExprKind::Var && e->lhs->kind != ExprKind::Attr) ||
+              !expr(e->lhs.get(), sc, l) || !l.can_be_int)
+            return false;
+          must_int.insert(l.ints.begin(), l.ints.end());
+          out.text = "cs_num_int(cs_nmod(" + l.text + ".u.i, " +
+                     cint64(e->rhs->ival) + ", " + std::to_string(e->loc.line) +
+                     "))";
+          out = let(out);
+          return true;
+        }
+        const char* fn = num_fn(e->op);
+        if (!fn || !expr(e->lhs.get(), sc, l) || !expr(e->rhs.get(), sc, r))
+          return false;
+        out = arith(fn, l, r);
+        return true;
+      }
+      case ExprKind::MethodCall: {
+        bool has_value = false;
+        return call(*e, sc, has_value, out) && has_value;
+      }
+      default:
+        return false;
+    }
+  }
+
+  // The program's only method of this name, if the lane can bind the call.
+  const FuncDecl* method(const Expr& e) const {
+    const FuncDecl* m = nullptr;
+    for (const FuncDecl* f : em.prog_.functions) {
+      if (!f || !f->is_method || f->name != e.method) continue;
+      if (m) return nullptr;
+      m = f;
+    }
+    if (!m || m->cfunc || m->has_vararg || m->has_kwarg ||
+        !m->captures.empty() || !m->pinned.empty() ||
+        m->params.size() != e.elems.size() + 1u)
+      return nullptr;
+    for (bool c : m->param_is_cell)
+      if (c) return nullptr;
+    for (bool c : m->local_is_cell)
+      if (c) return nullptr;
+    for (const std::string& n : e.elem_names)
+      if (!n.empty()) return nullptr;
+    return m;
+  }
+  bool call(const Expr& e, const Scope* sc, bool& has_value, Val& out) {
+    size_t r;
+    const FuncDecl* m = method(e);
+    // The limit also ends a method that calls itself.
+    if (!m || ++n_calls > kCalls || !receiver(e.lhs.get(), sc, r)) return false;
+    Scope in{m, r, {}};
+    for (size_t i = 0; i < e.elems.size(); ++i) {
+      Val v;
+      if (!expr(e.elems[i].get(), sc, v)) return false;
+      in.vals[m->params[i + 1u]] = v;
+    }
+    std::vector<const FuncDecl*>& cs = recvs[r].calls;
+    if (std::find(cs.begin(), cs.end(), m) == cs.end()) cs.push_back(m);
+    for (size_t i = 0; i < m->body.size(); ++i) {
+      const Stmt& s = m->body[i];
+      if (s.kind != StmtKind::Return) {
+        if (!stmt(s, &in)) return false;
+        continue;
+      }
+      if (i + 1u != m->body.size()) return false;
+      if (!s.expr) return true;
+      has_value = true;
+      return expr(s.expr.get(), &in, out);
+    }
+    return true;
+  }
+
+  bool stmt(const Stmt& s, Scope* sc) {
+    if (s.kind == StmtKind::ExprStmt) {
+      bool has_value = false;
+      Val v;
+      if (!s.expr || s.expr->kind != ExprKind::MethodCall ||
+          !call(*s.expr, sc, has_value, v))
+        return false;
+      if (has_value) code.push_back("(void)" + v.text + ";");
+      return true;
+    }
+    if (s.kind != StmtKind::Assign) return false;
+    const char* fn = nullptr;
+    if (!s.op.empty() && !(fn = num_fn(s.op))) return false;
+    Val cur, v;
+    if (s.target.kind == AssignTarget::Kind::Attr) {
+      size_t r;
+      if (!receiver(s.target.object.get(), sc, r) ||
+          (fn && !read_attr(r, s.target.attr, cur)) ||
+          !expr(s.expr.get(), sc, v))
+        return false;
+      if (fn) v = arith(fn, cur, v);
+      return write_attr(r, s.target.attr, v);
+    }
+    if (s.target.kind != AssignTarget::Kind::Name || s.is_cell ||
+        (s.res != VarRes::Local && s.res != VarRes::Param))
+      return false;
+    if (sc ? s.name == sc->m->params[0]
+           : (!frame_slot(s.name, s.res) || native(s.name, s.res)))
+      return false;
+    if ((fn && !read_var(s.name, s.res, s.is_cell, s.loc.line, sc, cur)) ||
+        !expr(s.expr.get(), sc, v))
+      return false;
+    if (fn) v = arith(fn, cur, v);
+    if (sc) {
+      sc->vals[s.name] = v;
+      return true;
+    }
+    const std::string slot = em.storage_for(s.name, s.res, true, s.loc.line);
+    code.push_back("cs_num_store(&" + slot + ", " + v.text + ");");
+    num_slots.insert(slot);
+    vars[slot] = v;
+    return true;
+  }
+
+  bool plan(const Stmt& loop) {
+    if (!em.cur_func_ || em.twin_fn_ || em.bulk_fn_ || em.finally_depth_ > 0)
+      return false;
+    loop_var = loop.name;
+    loop_res = loop.res;
+    for (const Stmt& s : loop.body)
+      if (s.kind == StmtKind::Assign &&
+          s.target.kind == AssignTarget::Kind::Name)
+        assigned.insert(s.name);
+    for (const Stmt& s : loop.body)
+      if (!stmt(s, nullptr)) return false;
+    for (const Receiver& r : recvs)
+      if (num_slots.count(r.slot)) return false;  // an object and a number
+    return n_attrs > 0;
+  }
+
+  // The checks and the fast copy. Afterwards `done()` says whether it ran.
+  std::string done() const { return "cs_ld" + id; }
+  void emit() {
+    auto put = [&](const std::string& t) { em.line(em.ind() + t); };
+    for (size_t r = 0; r < recvs.size(); ++r) {
+      const Receiver& rc = recvs[r];
+      std::string names, calls;
+      for (const std::string& a : rc.attrs)
+        names += (names.empty() ? "\"" : ", \"") + c_escape(a) + "\"";
+      for (const FuncDecl* m : rc.calls)
+        calls += (calls.empty() ? "{\"" : ", {\"") + c_escape(m->name) +
+                 "\", &" + meta_name(*m) + "}";
+      if (!names.empty())
+        put("static const char* const " + rec_name("cs_lk", r) + "[] = {" +
+            names + "};");
+      if (!calls.empty())
+        put("static const cs_lane_call " + rec_name("cs_lm", r) + "[] = {" +
+            calls + "};");
+      put("static cs_lane " + rec_name("cs_lr", r) + " = {" +
+          (names.empty() ? "NULL" : rec_name("cs_lk", r)) + ", " +
+          std::to_string(rc.attrs.size()) + "u, " +
+          std::to_string(rc.calls.size()) + "u, " +
+          (calls.empty() ? "NULL" : rec_name("cs_lm", r)) +
+          ", {NULL, NULL, NULL, NULL, false}, 0u, 0u, {0u}};");
+    }
+    put("bool " + done() + " = false;");
+    for (size_t r = 0; r < recvs.size(); ++r) {
+      std::string get = "cs_lane_slots(&" + recvs[r].slot + ", &" +
+                        rec_name("cs_lr", r) + ", " +
+                        (recvs[r].calls.empty() ? "false)" : "true)");
+      put("cs_value* const " + obj_ptr(r) + " = " +
+          (r ? obj_ptr(r - 1u) + " == NULL ? NULL : " : "") + get + ";");
+    }
+    put("if (" + obj_ptr(recvs.size() - 1u) + " != NULL) {");
+    em.indent_ += 2;
+    for (size_t r = 0; r < recvs.size(); ++r)
+      for (size_t a = 0; a < recvs[r].attrs.size(); ++a)
+        put("cs_value* const " + attr_ptr(r, a) + " = " + obj_ptr(r) + " + " +
+            rec_name("cs_lr", r) + ".idx[" + std::to_string(a) + "];");
+    std::string cond;
+    for (const std::string& k : checks) {
+      const std::string& p = check_ptr[k];
+      cond += cond.empty() ? "" : " && ";
+      cond += must_int.count(k) ? "(" + p + ")->tag == CS_INT"
+                                : "cs_is_num(" + p + ")";
+    }
+    put("if (" + (cond.empty() ? "true" : cond) + ") {");
+    em.indent_ += 2;
+    for (const std::string& c : code) put(c);
+    put(done() + " = true;");
+    em.indent_ -= 2;
+    put("}");
+    em.indent_ -= 2;
+    put("}");
+  }
+};
+
+// The body of a `for` loop, after the loop variable is bound.
+void Emitter::emit_loop_body(const Stmt& s, bool in_function) {
+  ObjectLane lane(*this);
+  if (!in_function || !lane.plan(s)) {
+    emit_body(s.body, in_function);
+    return;
+  }
+  ++lane_next_;
+  lane.emit();
+  line(ind() + "if (!" + lane.done() + ") {");
+  indent_ += 2;
+  emit_body(s.body, in_function);
+  indent_ -= 2;
+  line(ind() + "}");
+}
+
+// A `finally` body is emitted once per edge that leaves the try. Loops in it
+// get no lane: the copies would only add code.
+void Emitter::emit_finally(const std::vector<Stmt>& body, bool in_function) {
+  ++finally_depth_;
+  emit_body(body, in_function);
+  --finally_depth_;
+}
+
 // ---- M2-2C §2: try/except/finally lowering --------------------------------
 //
 // One source try becomes one C scope holding setjmp landing pads (setjmp
@@ -8640,7 +9107,7 @@ void Emitter::emit_try_exits(int bound_depth, bool in_function) {
       const Stmt* saved_fin = try_stack_[i].finally_src;
       try_stack_[i].entered.clear();
       try_stack_[i].finally_src = nullptr;
-      emit_body(fin->finally_body, in_function);
+      emit_finally(fin->finally_body, in_function);
       try_stack_[i].entered = saved_entered;
       try_stack_[i].finally_src = saved_fin;
     }
@@ -8682,7 +9149,7 @@ void Emitter::emit_try(const Stmt& s, bool in_function) {
       // copy suppressed — the registered path's emit_fin_copy does the same
       // bookkeeping before its finally body.
       try_stack_.back().finally_src = nullptr;
-      emit_body(s.finally_body, in_function);
+      emit_finally(s.finally_body, in_function);
     }
     try_stack_.pop_back();
     indent_ -= 2;
@@ -8714,7 +9181,7 @@ void Emitter::emit_try(const Stmt& s, bool in_function) {
     const Stmt* saved_fin = try_stack_[idx].finally_src;
     try_stack_[idx].entered.clear();
     try_stack_[idx].finally_src = nullptr;
-    emit_body(src.finally_body, in_function);
+    emit_finally(src.finally_body, in_function);
     try_stack_[idx].entered = saved_entered;
     try_stack_[idx].finally_src = saved_fin;
   };
@@ -9514,7 +9981,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
         } else {
           line(ind() + target + " = cs_int(" + iv + ");");  // bind before body (§5)
         }
-        emit_body(s.body, in_function);
+        emit_loop_body(s, in_function);
         // range3 + cs_int bind never allocate (§7.3): body decides alone.
         if (!body_alloc_free(s.body))
           line(ind() + "cs_gc_maybe();");  // loop back-edge safe point (2C §1.4)
@@ -9561,7 +10028,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
         indent_ += 2;
         loop_depth_++;
         line(ind() + target + " = " + cur + ";");  // bind before body (§5)
-        emit_body(s.body, in_function);
+        emit_loop_body(s, in_function);
         line(ind() + "cs_gc_maybe();");  // loop back-edge safe point (2C §1.4)
         loop_depth_--;
         indent_ -= 2;

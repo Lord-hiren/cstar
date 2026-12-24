@@ -133,6 +133,8 @@ What to notice:
 | `cs_ng_<name>`, `cs_ng_ok_<name>` | native-int global slot + its "assigned" flag |
 | `cs_fn_<name>_i` | the native int-lane twin of `cs_fn_<name>` (int64 params → int64 result) |
 | `cs_iv<N>` | the induction variable of an open-coded `range()` loop |
+| `cs_lr<N>_<r>`, `cs_lk…`, `cs_lm…` | object number lane *N*: what it knows about object *r*, that object's attribute names, the methods called on it |
+| `cs_lo<N>_<r>`, `cs_la<N>_<r>_<a>`, `cs_ln<N>_<k>`, `cs_ld<N>` | the same lane's pointers to the object's values and to one attribute, its number temporaries, and whether it ran |
 | `cs_cell_<name>` | a captured (boxed) local's heap cell |
 | `cs_p_<fn>_<name>` / `cs_px_<fn>_<name>` | program-lifetime storage for a binding pinned by `variable.` (plain / immortal-cell shape) |
 | `cs_main_block` | the lowered `main:` body |
@@ -160,7 +162,7 @@ is pruned, but code generation does not run.
 | `f(args)` to a known function | stack `bound[]` + direct `cs_fn_f(bound, env)`; arity/named checks already done at compile time |
 | `f(args)` to an int-lane-viable function over int-shaped positional args | `cs_int(cs_fn_f_i(args…))` — the call runs in the callee's int64 lane; anything else (floats, named args, defaults) keeps the dynamic form |
 | `f(args)` otherwise | `cs_call(fnv, posvals, npos, argnames, nnamed, line)` — binds at run time |
-| `obj.m(args)` | `cs_call_method(obj, "m", args, nargs, argnames, nnamed, line)` |
+| `obj.m(args)` | `cs_call_method_lit(line, "m", obj, args, nargs)` — a macro that gives each site a [static cache](runtime.md#classes-and-instances-spec-512) of the last class and its method; with named arguments `cs_call_method(obj, "m", args, nargs, argnames, nnamed, line)` |
 | `obj.attr` / `obj.attr = v` | `cs_getattr_lit` / `cs_setattr_lit` — macros that give each site a static cache of the last [shape](runtime.md#instances-and-shapes); a miss calls `cs_getattr_miss` / `cs_setattr_miss` |
 | `a is b` | `cs_bool(cs_identical(a, b, line))` |
 | `[..]`, `{..}`, `(..)` | `cs_list_of`, map/set/tuple constructors from compound-literal arrays |
@@ -171,10 +173,63 @@ is pruned, but code generation does not run.
 | `if`/`while`/`switch` | C control flow; `switch` is a first-match chain; conditions use total `cs_truthy` |
 | `for x in range(…)` | open-coded C `for` (above) |
 | `for x in other` | the runtime iteration protocol |
+| a `for` body that only does arithmetic on object attributes | emitted twice: [the object number lane](#the-object-number-lane), then the ordinary body |
 | `try`/`except`/`finally` | a C scope holding a `cs_handler` and `setjmp` landing pad; `finally` bodies are duplicated onto each exit edge |
 | `class C: …` | `cs_class_new(name, line)` bound to the global, then `cs_class_add_method(...)` per method |
 | nested `name(params):` declaration | a C function taking the closure `env`; captured locals live in `cs_cell`s; closures are built in the enclosing function's prologue |
 | `variable.<q> x` | direct read/write of the pinned static (or the module global) |
+
+### The object number lane
+
+```python
+for a in accounts:
+    a.visits = a.visits + 1
+    s = s + a.balance * a.rate - a.number % 3 + a.fee()
+```
+
+The ordinary code asks the same questions at every operation: does this object
+have the shape I know, which method is this, int or float? `ObjectLane` in
+`src/codegen.cpp` emits such a body twice. The fast copy asks once, at the top
+of the pass, and then runs on `cs_num` temporaries (a type and 64 bits) with
+the methods' bodies in place of the calls. If an answer does not fit, the
+ordinary copy runs the pass from its start.
+
+**What is accepted.** A straight-line body in a function, made of `x = e`,
+`r.name = e`, their `+=`, `-=` and `*=` forms, and `r.m(…)` on its own. *x* is a
+dynamic local, *r* the loop variable or another local that the body does not
+assign. *e* is built from int and float literals, locals, `r.name`, `+`, `-`,
+`*`, unary `-`, `%` by an int literal, and `r.m(…)`, where the method's body
+obeys the same rules and may end in `return e`. At most 4 objects, 16
+attributes and 8 calls. Everything else (`if`, `while`, `/`, comparisons,
+module-level loops, a loop in a `finally` body) gets the ordinary code only.
+
+**What is checked, and why:**
+
+| Check | Without it |
+|---|---|
+| the object is an instance with the known shape | the slot index means another attribute, or none |
+| its class has exactly the method that was compiled in (only when the body calls one) | another class's method would have to run |
+| its block has room for every attribute used | the first instances of a class keep later values in `more`; the lane would read past the block |
+| every value that is read before the body writes it is an int or a float | the operation would have to raise, or join texts |
+| for `%`: every value the left side is computed from is an int | a float `%` raises |
+
+The rules that make the two copies equal:
+
+* **No check follows a write**, and nothing after the checks can raise, allocate
+  or call. A pass runs in one copy from start to end.
+* **Two variables may hold one object.** A write to `r.name` makes the lane load
+  `q.name` again for every other object *q*. Whether that value is an int is then
+  unknown, so a body that uses it with `%` is declined.
+* **The arithmetic is that of `cs_add_f` and friends.** Float `+` and `*` are
+  single machine instructions (`cs_num_fadd`, `cs_num_fmul`): a product and a
+  sum are rounded separately, and of two NaNs the left one stays, whose sign a
+  program can print. Written as C, clang would swap the operands.
+* **An inlined call has no entry safe point** (contract m2c §1.4, amendment of
+  2026-12-23). The loop's own safe point stays.
+
+What a lane knows about an object is one static `cs_lane` record, filled by
+`cs_lane_miss` in the runtime when an object does not match. A loop over objects
+of many shapes would fill it at every pass, so only the misses 1, 2, 4, 8, … do.
 
 ## Inspecting generated C
 

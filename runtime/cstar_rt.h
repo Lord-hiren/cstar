@@ -1861,6 +1861,139 @@ static inline cs_value cs_neg_f(cs_value a, int line) {
   return cs_neg(a, line);
 }
 
+/* ---- the object number lane (docs/internals/code-generation.md) --------- *
+ * A `for` body that only does arithmetic on object attributes is emitted
+ * twice. The fast copy first checks everything it relies on: every object's
+ * shape, class and block size, and that every value it reads is a number.
+ * After that nothing in it can raise or allocate, so it needs no line numbers
+ * and no rooted temporaries. If a check fails, the ordinary copy runs the
+ * pass from its start. */
+
+/* A number: CS_INT or CS_FLOAT and its 64 bits. Two registers, where a
+ * cs_value is 32 bytes of memory. */
+typedef struct cs_num {
+  cs_tag t;
+  union {
+    int64_t i;
+    double d;
+  } u;
+} cs_num;
+
+static inline bool cs_is_num(const cs_value* v) {
+  return v->tag == CS_INT || v->tag == CS_FLOAT;
+}
+static inline cs_num cs_num_int(int64_t i) {
+  cs_num r;
+  r.t = CS_INT;
+  r.u.i = i;
+  return r;
+}
+static inline cs_num cs_num_float(double d) {
+  cs_num r;
+  r.t = CS_FLOAT;
+  r.u.d = d;
+  return r;
+}
+static inline cs_num cs_num_load(const cs_value* v) {
+  cs_num r;
+  r.t = v->tag;
+  r.u.i = v->as.i; /* the same 64 bits hold a float */
+  return r;
+}
+static inline void cs_num_store(cs_value* v, cs_num a) {
+  v->tag = a.t;
+  v->as.i = a.u.i;
+}
+static inline double cs_num_dbl(cs_num a) {
+  return a.t == CS_INT ? (double)a.u.i : a.u.d;
+}
+/* a + b and a * b of two NaNs give the first one on x86, and its sign shows
+ * (`-nan`). To C the operands may be swapped, and in a lane, where values come
+ * straight from memory, clang does swap them. These keep the order. They also
+ * keep a product and a sum from being rounded only once (see cs_nfmul). */
+static inline double cs_num_fadd(double a, double b) {
+#if defined(__AVX__)
+  double r;
+  __asm__("vaddsd %2, %1, %0" : "=x"(r) : "x"(a), "xm"(b));
+  return r;
+#elif defined(__x86_64__)
+  __asm__("addsd %1, %0" : "+x"(a) : "xm"(b));
+  return a;
+#else
+  return a + b;
+#endif
+}
+static inline double cs_num_fmul(double a, double b) {
+#if defined(__AVX__)
+  double r;
+  __asm__("vmulsd %2, %1, %0" : "=x"(r) : "x"(a), "xm"(b));
+  return r;
+#elif defined(__x86_64__)
+  __asm__("mulsd %1, %0" : "+x"(a) : "xm"(b));
+  return a;
+#else
+  return cs_nfmul(a, b);
+#endif
+}
+/* The number paths of cs_add_f, cs_sub_f, cs_mul_f and cs_neg_f, bit for
+ * bit. */
+static inline cs_num cs_num_add(cs_num a, cs_num b) {
+  if (a.t == CS_INT && b.t == CS_INT)
+    return cs_num_int(cs_nwrap_add(a.u.i, b.u.i));
+  return cs_num_float(cs_num_fadd(cs_num_dbl(a), cs_num_dbl(b)));
+}
+static inline cs_num cs_num_sub(cs_num a, cs_num b) {
+  if (a.t == CS_INT && b.t == CS_INT)
+    return cs_num_int(cs_nwrap_sub(a.u.i, b.u.i));
+  return cs_num_float(cs_num_dbl(a) - cs_num_dbl(b));
+}
+static inline cs_num cs_num_mul(cs_num a, cs_num b) {
+  if (a.t == CS_INT && b.t == CS_INT)
+    return cs_num_int(cs_nwrap_mul(a.u.i, b.u.i));
+  return cs_num_float(cs_num_fmul(cs_num_dbl(a), cs_num_dbl(b)));
+}
+static inline cs_num cs_num_neg(cs_num a) {
+  if (a.t == CS_INT) return cs_num_int(cs_nwrap_neg(a.u.i));
+  return cs_num_float(-a.u.d);
+}
+
+#define CS_LANE_ATTRS 16u /* the generator accepts no more in one body */
+
+/* A method whose body the lane contains: the receiver's class must have
+ * exactly this function under this name. */
+typedef struct cs_lane_call {
+  const char* name;
+  const cs_funmeta* meta;
+} cs_lane_call;
+
+/* What a lane knows about one of its objects. `mc` is registered with the
+ * collector when there are calls, because then it remembers a class. */
+typedef struct cs_lane {
+  const char* const* attrs; /* the attributes the body uses … */
+  uint32_t n_attrs;
+  uint32_t n_calls;
+  const cs_lane_call* calls;
+  cs_mc mc;                 /* mc.shape NULL = nothing yet */
+  uint32_t need;            /* slots the instance's block must have */
+  uint32_t misses;
+  uint32_t idx[CS_LANE_ATTRS]; /* … and where the shape has them */
+} cs_lane;
+
+cs_value* cs_lane_miss(const cs_value* v, cs_lane* ln);
+
+/* The object's value slots if the lane may use them, else NULL. */
+static inline cs_value* cs_lane_slots(const cs_value* v, cs_lane* ln,
+                                      bool calls) {
+  if (v->tag == CS_INSTANCE) {
+    cs_obj* o = v->as.o;
+    if (o->as.inst.shape == ln->mc.shape && ln->mc.shape != NULL &&
+        (!calls || o->as.inst.cls == ln->mc.cls) && o->n_slots >= ln->need)
+      return CS_INST_SLOTS(o);
+    return cs_lane_miss(v, ln);
+  }
+  return NULL;
+}
+
 /* Ordering: int/int and float/float inline (IEEE compare matches cs_cmp3's
  * long double compare exactly, NaN unordered → all false); mixed numeric,
  * text/bytes and error cases fall back. */
