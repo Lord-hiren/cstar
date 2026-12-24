@@ -19,7 +19,17 @@ cleanup() {
   local p
   # The checks first (only when interrupted), so that none starts more.
   for p in $(jobs -p); do kill -KILL "$p" 2>/dev/null; done
-  for p in $(ours); do [ "$p" != "$BASHPID" ] && kill -KILL "$p" 2>/dev/null; done
+  # Again until none is found: one that is just being killed may have started
+  # another after the list was made.
+  local left try
+  for ((try = 0; try < 100; try++)); do
+    left=0
+    for p in $(ours); do
+      [ "$p" != "$BASHPID" ] && kill -KILL "$p" 2>/dev/null && left=1
+    done
+    [ "$left" -eq 0 ] && break
+    sleep 0.05
+  done
 }
 trap cleanup EXIT
 
