@@ -115,6 +115,14 @@ boundaries in `cs_main_block` and C `main`. The runtime never collects
 mid-operation, so no runtime op needs protection except the callback case
 in 1.3(4).
 
+> **Amendment 2026-12-23 (plan 19-04): a call that is compiled into its
+> caller has no entry safe point.** The generator may emit a method's body
+> in place of the call. The function-entry safe point then does not exist;
+> the enclosing loop's back-edge or the caller's own safe points serve
+> instead. This is allowed only where the emitted code between two safe
+> points is bounded, as straight-line code is. A program cannot tell:
+> automatic collections already happen at moments §1.5 leaves open.
+
 **Statement-end temp clearing (implementation rule):** after each
 statement, the emitter assigns `cs_unset()` to every temp that statement
 created. Without this, a stale temp slot would keep the last-evaluated

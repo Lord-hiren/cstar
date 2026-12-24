@@ -1628,6 +1628,20 @@ typedef struct cs_mic_entry {
 } cs_mic_entry;
 static cs_mic_entry cs_mic[CS_MIC_SIZE];
 
+/* The filled method-call sites (cs_mc, cstar_rt.h). They live in static
+ * storage, so the list only grows and never holds a dead site. */
+static cs_mc* cs_mc_sites;
+static void cs_mc_fill(cs_mc* mc, const cs_shape* shape, cs_obj* cls, cs_obj* fn) {
+  mc->shape = shape;
+  mc->cls = cls;
+  mc->fn = fn;
+  if (!mc->listed) {
+    mc->listed = true;
+    mc->next = cs_mc_sites;
+    cs_mc_sites = mc;
+  }
+}
+
 /* (Defined here — after the complete cs_obj: CS_INSTANCE/CS_EXCEPTION
  * wording carries the class name.) */
 /* ---- SPEC §15.2/§15.3: C function boundary --------------------------- */
@@ -2296,6 +2310,15 @@ void cs_gc_collect_full(void) {
       default:
         break; /* leaf kinds (text/bytes/cell/CS_FILE: no traced members) */
     }
+  }
+  { /* A site must not outlive the class it knows. A marked class has marked
+     * methods, so the class alone decides. */
+    cs_mc* mc;
+    for (mc = cs_mc_sites; mc != NULL; mc = mc->next)
+      if (mc->shape != NULL && !cs_gc_blk_of(mc->cls)->h.marked) {
+        mc->shape = NULL;
+        mc->cls = mc->fn = NULL;
+      }
   }
   cs_gc_sweep();
   /* Next threshold: double the surviving bytes, never below 1 MiB. */
@@ -7430,9 +7453,31 @@ static cs_value cs_method_process(cs_value obj, const char* m, const cs_value* a
 
 /* ---- dispatch (§13/§15) ---- */
 
-cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
-                        size_t nargs, const char* const* argnames,
-                        size_t nnamed, int line) {
+/* Run an exact positional call of `fn` on `obj`: the uniform ABI with a
+ * C-stack self vector. */
+static inline cs_value cs_call_exact(cs_obj* fn, cs_value obj,
+                                     const cs_value* args, size_t nargs,
+                                     int line) {
+  cs_value bound[nargs + 1u]; /* C11 VLA */
+  cs_value r;
+  size_t j;
+  bound[0] = obj;
+  for (j = 0; j < nargs; j++) bound[j + 1u] = args[j];
+  cs_call_push_stack(bound, line);
+  r = fn->as.fun.meta->fn(bound, fn->as.fun.env);
+  cs_call_pop_free();
+  return r;
+}
+
+/* `mc`: the call site's cache, NULL when it has none (named arguments). */
+static inline cs_value cs_call_method_any(cs_value obj, const char* name,
+                                          const cs_value* args, size_t nargs,
+                                          const char* const* argnames,
+                                          size_t nnamed, int line, cs_mc* mc) {
+  if (mc != NULL && obj.tag == CS_INSTANCE &&
+      obj.as.o->as.inst.shape == mc->shape && mc->shape != NULL &&
+      obj.as.o->as.inst.cls == mc->cls)
+    return cs_call_exact(mc->fn, obj, args, nargs, line);
   cs_no_missing(obj, line);
   if (obj.tag == CS_INSTANCE) {
     /* M2-2C §3.2: methods resolve through the instance-method inline
@@ -7473,15 +7518,9 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
          * safe point exactly as the binder path does, and an exception
          * unwinds cleanly (cs_throw drops stack entries without freeing
          * them). */
-        cs_value bound[meta->n_params]; /* C11 VLA; n_params ≥ 1 */
-        cs_value r;
-        size_t j;
-        bound[0] = obj;
-        for (j = 0; j < nargs; j++) bound[j + 1u] = args[j];
-        cs_call_push_stack(bound, line);
-        r = meta->fn(bound, fnv.as.o->as.fun.env);
-        cs_call_pop_free();
-        return r;
+        if (mc != NULL && io->as.inst.shape != NULL)
+          cs_mc_fill(mc, io->as.inst.shape, cls, fnv.as.o);
+        return cs_call_exact(fnv.as.o, obj, args, nargs, line);
       }
       /* Not exact (defaults/vararg/kwarg/named): self-prepended heap
        * vector + the ordinary binder — same binding, same errors. */
@@ -7526,6 +7565,17 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
                        cs_type_name(obj), name);
       return cs_none(); /* not reached */
   }
+}
+
+cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
+                        size_t nargs, const char* const* argnames,
+                        size_t nnamed, int line) {
+  return cs_call_method_any(obj, name, args, nargs, argnames, nnamed, line, NULL);
+}
+
+cs_value cs_call_method_ic(cs_value obj, const char* name, const cs_value* args,
+                           size_t nargs, int line, cs_mc* mc) {
+  return cs_call_method_any(obj, name, args, nargs, NULL, 0u, line, mc);
 }
 
 /* ====================================================================== *

@@ -8076,10 +8076,11 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       }
       // Positional-only (the 2B §13 form — byte-identical to before).
       std::string t = decl_temp();
-      std::string call = "cs_call_method(" + obj + ", \"" + c_escape(e.method) + "\", ";
+      std::string call = "cs_call_method_lit(" + std::to_string(e.loc.line) + ", \"" +
+                         c_escape(e.method) + "\", " + obj + ", ";
       call += args.empty() ? "NULL, 0u"
                            : value_array_text(args) + ", " + std::to_string(args.size()) + "u";
-      call += ", NULL, 0u, " + ln + ")";
+      call += ")";
       line(ind() + t + " = " + call + ";");
       return t;
     }
@@ -8456,10 +8457,11 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       std::vector<std::string> args;
       args.reserve(e.elems.size());
       for (const auto& el : e.elems) args.push_back(inline_child(*el, in_function));
-      std::string call = "cs_call_method(" + obj + ", \"" + c_escape(e.method) + "\", ";
+      std::string call = "cs_call_method_lit(" + std::to_string(e.loc.line) + ", \"" +
+                         c_escape(e.method) + "\", " + obj + ", ";
       call += args.empty() ? "NULL, 0u"
                            : value_array_text(args) + ", " + std::to_string(args.size()) + "u";
-      call += ", NULL, 0u, " + std::to_string(e.loc.line) + ")";
+      call += ")";
       return call;
     }
 

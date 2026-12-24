@@ -703,6 +703,35 @@ cs_value cs_call_method(cs_value obj, const char* name, const cs_value* args,
                         size_t nargs, const char* const* argnames,
                         size_t nnamed, int line);
 
+/* One method-call site's memory: a receiver with this shape and class gets
+ * this function. The shape says that no attribute hides the method, so a hit
+ * needs neither the name nor the method table. Filled only when the call has
+ * exactly the method's parameters, so a hit needs no binder either.
+ *
+ * Classes and functions can be collected and their addresses used again. The
+ * collector therefore empties the entries whose class it is about to free. It
+ * does not keep the class alive, as a root would: that would change what
+ * collect() returns. A program without filled sites pays one test per
+ * collection. */
+typedef struct cs_mc {
+  const struct cs_shape* shape; /* NULL = nothing yet */
+  struct cs_obj* cls;
+  struct cs_obj* fn;
+  struct cs_mc* next; /* the list that the collector walks */
+  bool listed;
+} cs_mc;
+
+cs_value cs_call_method_ic(cs_value obj, const char* name, const cs_value* args,
+                           size_t nargs, int line, cs_mc* mc);
+
+/* What the generator emits for a positional `obj.name(...)`: a macro, so that
+ * every site gets its own cache. The last arguments are `args, nargs`. */
+#define cs_call_method_lit(line, name, obj, ...)                         \
+  __extension__({                                                        \
+    static cs_mc cs_mc_site;                                             \
+    cs_call_method_ic((obj), (name), __VA_ARGS__, (line), &cs_mc_site);  \
+  })
+
 /* ---- constructors (§2/§4) -------------------------------------------- */
 
 cs_value cs_list_new(void);          /* empty list */
