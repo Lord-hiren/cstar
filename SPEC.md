@@ -3129,6 +3129,7 @@ cstar <file.cst> [args...]              # = run
 cstar run [<file.cst> [args...]]        # compile (cached) + exec, pass [args] through
 cstar build [<file.cst>] [-o out]       # native executable, default: ./<base>
 cstar check [<file.cst>]                # parse + semantic only; silent on success
+cstar start | stop | restart | delete | list | logs   # background programs, §10.1
 cstar --help | -h
 cstar --version | -v                    # prints: cstar 0.4.0
 ```
@@ -3256,6 +3257,73 @@ cstar --version | -v                    # prints: cstar 0.4.0
     `socket.create_connection` (measured in CI: 2.0 s for each).
   - the event loop (§5.11.13) waits with `WSAPoll` (part of Winsock);
     Linux uses `epoll`. Callbacks, order and errors are the same.
+
+### 10.1 Background programs
+
+*(since v0.6)* `cstar` can keep a program running without a terminal,
+start it again after a crash and collect its output. Such a program is an
+**app** and has a name.
+
+```text
+cstar start [--name <name>] [<file.cst> [args...]]  # compile, run in the background
+cstar start <name>                                  # start a stopped app again
+cstar stop <name>
+cstar restart <name>                                # compile again and replace
+cstar delete <name>                                 # stop it and remove its data
+cstar list
+cstar logs <name> [-n <lines>] [-f]
+```
+
+- **Names.** Without `--name` the name is the file name without `.cst`. A name
+  has 1 to 64 letters, digits, `.`, `_` or `-`, starts with a letter or digit
+  and does not end with `.`; the Windows device names (`con`, `nul`, `com1`, …)
+  are refused. Anything else is a usage error: `invalid app name '<name>'`.
+  Names that differ only in case mean the same app.
+- **`start` with a file** (`./index.cst` without one) compiles it in the
+  foreground, with the messages and exit code of `build`; if that fails,
+  nothing is registered. It then runs the program in the current folder with
+  `args`, prints `started '<name>'` and returns. If the name belongs to another
+  source file or folder: `error: app '<name>' already exists for '<path>'; choose a
+  name with --name, or delete it first`. `start <name>` compiles and runs
+  the registered file with its folder and arguments. Both fail when the app is
+  running: `error: app '<name>' is already running (cstar restart <name>)`.
+- **The program** gets the environment of the command that started or
+  restarted it (the environment is never stored), an empty standard input, and
+  `CSTAR_UNBUFFERED=1` (below). It has no terminal.
+- **Restarts.** A program that ends with an exit code other than 0, or by a
+  signal, is started again after 0.1 s, then 0.2 s, 0.4 s and so on. A run of
+  10 s or more starts that series anew. The 8th shorter run in a row that ends
+  this way is the last: the app has `failed`. A program that ends with exit
+  code 0 has `finished` and is not started again.
+- **`stop`** returns when the program has ended and prints `stopped '<name>'`.
+  On Linux the program and the processes it started (its process group) get
+  `SIGTERM`, and `SIGKILL` after 5 s. On Windows they are ended at once.
+  For an app that is not running it prints `app '<name>' is not running`, exit 0.
+- **`restart`** compiles first. If that fails, the running program is left
+  alone and the exit code is 1. Otherwise it is stopped, the new one is
+  started, and `restarted '<name>'` is printed. An app that is not running is
+  started.
+- **`delete`** stops the app, removes its data and prints `deleted '<name>'`.
+- **`list`** prints one line per app: name, status (`running`, `waiting` before
+  a restart, `finished`, `stopped`, `failed`), process id, time since the
+  current process started, number of restarts, and source file. Without apps:
+  `no apps`.
+- **`logs`** prints the last 20 lines (`-n`) of what the program wrote to
+  standard output and standard error, in the order written. `-f` keeps
+  printing new output until interrupted. Lines that begin with `[cstar] ` are
+  `cstar`'s own: starts, exits and stops. A log that reaches 10 MiB is kept as
+  the previous log, replacing the one before, and a new one begins.
+- **Data** is kept per user in `$XDG_STATE_HOME/cstar/` when that is an
+  absolute path, else `~/.local/state/cstar/`; on Windows
+  `%LOCALAPPDATA%\cstar\state\`. Only the user can read it.
+- Each app has its own supervising `cstar` process. When it ends, for whatever
+  reason, the program ends too. Apps are not started when the computer starts.
+- An unknown name is `error: no app named '<name>'`, exit 1. Wrong arguments are
+  usage errors, exit 2.
+
+**`CSTAR_UNBUFFERED`.** With `CSTAR_UNBUFFERED=1` in its environment a
+program writes its output after every `print`, as it does on a terminal.
+Otherwise output to a file or pipe is collected and written in blocks.
 
 ## 11. Implementation and architecture
 
