@@ -344,6 +344,124 @@ C's node fits in one. A model of the walk in C, made while planning this
 change, took 0.911 s with 128-byte nodes and 0.864 s with 64-byte nodes, so
 a still smaller instance would gain about 5% more.
 
+## After 19-04 (2026-12-24): arithmetic on objects
+
+The third speed change took on `records`, the largest gap of the last section.
+Every `obj.m(…)` in the generated code now remembers the last class it saw and
+the method it called, and a `for` loop that only does arithmetic on object
+attributes is compiled twice: a fast copy that checks its objects once per pass
+and then runs as plain machine arithmetic, and the ordinary copy for every pass
+that does not fit
+([code generation](../internals/code-generation.md#the-object-number-lane)).
+The machine, the versions of Node.js and clang, and the method are those above.
+No program's output changed.
+
+`particles` is a new workload, so that the change is not judged by `records`
+alone: 200 000 objects with float attributes, visited in 20 passes. Each visit
+calls a method that writes three attributes, then adds an energy term to a sum.
+
+### Programs
+
+| Workload | Variant | Kernel s | CPU s | Wall s | Peak RSS MB |
+|---|---|---:|---:|---:|---:|
+| `records` | cstar | 0.081 | 0.178 | 0.180 | 58.6 |
+| `records` | Node.js | 0.105 | 0.314 | 0.269 | 146.3 |
+| `particles` | cstar | 0.122 | 0.227 | 0.227 | 58.6 |
+| `particles` | Node.js | 0.110 | 0.316 | 0.281 | 148.9 |
+| `ptrlist` | cstar | 1.145 | 1.983 | 1.985 | 196.0 |
+| `ptrlist` | C | 0.910 | 0.998 | 1.005 | 47.9 |
+| `ptrlist` | Node.js | 0.979 | 1.631 | 1.557 | 179.8 |
+| `wordfreq` | cstar | 0.662 | 0.955 | 0.957 | 66.0 |
+| `wordfreq` | Node.js | 0.603 | 1.041 | 1.005 | 148.5 |
+
+| Workload | cstar vs Node.js, kernel | cstar vs Node.js, whole process (wall) |
+|---|---:|---:|
+| `records` | 1.29× (19-03: 0.29×) | 1.50× (19-03: 0.54×) |
+| `particles` | 0.90× | 1.24× |
+| `ptrlist` | 0.85× (19-03: 0.75×) | 0.78× (19-03: 0.75×) |
+| `wordfreq` | 0.91× (19-03: 0.91×) | 1.05× (19-03: 1.07×) |
+
+`records` is ahead of Node.js now. Still behind it are the kernels of
+`ptrlist`, `particles` and `wordfreq`, and the whole process of `ptrlist`.
+This change does not touch `ptrlist` or `wordfreq`: the first waits for memory,
+the second calls methods of texts and maps, not of objects. Their moves since
+19-03 are differences between sessions (next table).
+
+### Old and new compiler
+
+5 interleaved rounds, minimum of each value. The programs that use objects:
+
+| Program | Old | New | Speed-up | Peak RSS MB, old → new |
+|---|---:|---:|---:|---:|
+| `records`, kernel | 0.379 s | 0.081 s | 4.70× | 58.6 → 58.6 |
+| `records`, wall | 0.508 s | 0.187 s | 2.71× | |
+| `particles`, kernel | 0.709 s | 0.122 s | 5.80× | 58.6 → 58.5 |
+| `particles`, wall | 0.847 s | 0.224 s | 3.78× | |
+| `ptrlist`, kernel | 1.121 s | 1.122 s | 1.00× | 195.9 → 196.0 |
+| `ptrlist`, wall | 1.924 s | 1.896 s | 1.02× | |
+
+The other 26 programs have no classes. Those that take longer than 10 ms moved
+between 0.91× and 1.05×, and no program's peak memory grew by more than 2%.
+The four that looked more than 5% slower were measured again over 15 rounds,
+with ordinary builds and with both compilers' programs and runtimes built with
+`-falign-functions=64` ([optimization §9](optimization.md)):
+
+| Program, wall | Old | New | Speed-up | Speed-up, aligned builds |
+|---|---:|---:|---:|---:|
+| `m2b/list_ops` | 0.0187 s | 0.0178 s | 1.05× | 0.95× |
+| `m2b/text_ops` | 0.0903 s | 0.0916 s | 0.99× | 0.96× |
+| `m2b/while_int` | 0.0077 s | 0.0071 s | 1.09× | 1.04× |
+| `varq/cross_scope` | 0.0100 s | 0.0103 s | 0.97× | 1.05× |
+
+With ordinary builds none is more than 3% slower. The aligned `list_ops` is the
+lowest value, 0.9 ms slower by its minimum and 3% faster by its median: noise
+at this length.
+
+### Build times
+
+The loop is in the program twice, so clang has more to compile. Minimum of 15
+interleaved `cstar build` runs:
+
+| Program | Old | New | New / old |
+|---|---:|---:|---:|
+| `records` | 0.328 s | 0.356 s | 1.09× |
+| `particles` | 0.398 s | 0.436 s | 1.10× |
+| `wordfreq` (no such loop) | 0.392 s | 0.389 s | 0.99× |
+
+The large generated programs in `bench/cases`, which take clang up to five
+minutes, built in 0.98× to 1.02× of the old time (one build each).
+
+### The HTTP server
+
+| Scenario | Server | Best req/s | Median req/s | Median p99 ms | Server CPU % |
+|---|---|---:|---:|---:|---:|
+| `plain` | cstar | 57902 | 55372 | 2.77 | 94 |
+| `plain` | Node.js | 35748 | 26503 | 8.45 | 85 |
+| `json` | cstar | 62476 | 54888 | 2.78 | 95 |
+| `json` | Node.js | 33957 | 32496 | 4.14 | 97 |
+| `echo` | cstar | 48333 | 48074 | 2.84 | 96 |
+| `echo` | Node.js | 23916 | 22614 | 5.58 | 98 |
+
+| Scenario | cstar / Node.js (median req/s) | New / old cstar (median req/s) |
+|---|---:|---:|
+| `plain` | 2.09× | 0.93× |
+| `json` | 1.69× | 0.95× |
+| `echo` | 2.13× | 1.02× |
+
+The old compiler's server, measured right after, reached 59478, 57525 and 47125
+req/s. Its peak memory was 11.7 MB, the new one's 11.5 MB and Node.js's
+86.8 MB. The server's program has no classes, so the last column shows the
+noise between two sessions. Both servers were slower than in the 19-03
+session, Node.js by more: compare only within a session.
+
+### What the fast copy does not take
+
+The loop must be in a function and its body a straight line of assignments and
+method calls. These common forms get the ordinary copy only, with the method
+caches: an `if` in the body, a `while` loop, `/` and comparisons, `%` of a
+float, a method whose name two classes define, and a loop at the top level of
+the program. `if` and `/` are the likeliest to matter in real programs.
+
 ## Measuring again
 
 ```bash

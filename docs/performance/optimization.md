@@ -511,6 +511,27 @@ further 1.13× from Wave 8's pooling); `float_loop` 2.02×;
 `realloc` contiguous array vs the language's linked list); after Wave 9,
 `slice_ops` 1.12× and `mixed_num` 1.17× (both were above 40×).
 
+**Wave 10 — method site caches and the object number lane (2026-12-24).**
+Two changes for programs that work with objects
+([how the code looks](../internals/code-generation.md#the-object-number-lane)):
+
+* *Every positional `obj.m(…)` remembers its method.* The site keeps the last
+  shape, class and function. On a match the function is called directly: the
+  shape says that no attribute hides the method, and the site was filled only
+  because the arguments fit the parameters exactly. Without the shape a field
+  could hide the method; without the class, two classes whose instances have
+  the same attributes would share one method.
+* *A `for` body that only does arithmetic on object attributes is compiled
+  twice.* The fast copy checks, once per pass and before its first write, each
+  object's shape, class and block size and that every value it reads is an int
+  or a float. Then it runs on 16-byte numbers with small methods inlined, and
+  nothing in it can raise. If a check fails, the ordinary copy runs that pass
+  from its start, so errors and side effects stay where they were.
+
+`records` 4.7× and `particles` 5.8× faster on the kernel than before
+([measurements](vs-node.md#after-19-04-2026-12-24-arithmetic-on-objects)).
+The price is code: the loop is in the program twice.
+
 ## 15. Selective imports: pay only for what you name
 
 Modules add no runtime mechanism. The linker renames imported

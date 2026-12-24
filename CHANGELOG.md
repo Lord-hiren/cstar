@@ -82,6 +82,15 @@ the Unreleased section use the names of their time. For the narrative see
   Output is the same. Automatic collections happen at other moments, because
   the collector counts bytes and objects have fewer of them
   ([measurements](docs/performance/vs-node.md#after-19-03-2026-12-23-smaller-instances)).
+- **Method calls and arithmetic on objects are faster.** Each `obj.method(…)`
+  in a program remembers the method it called last. A `for` loop in a function
+  whose body only does arithmetic on object attributes, small methods
+  included, checks its objects once per pass and then runs as plain machine
+  arithmetic. The benchmark over objects with five attributes takes 0.081 s
+  instead of 0.379 s (4.7×) and is now 1.29× as fast as Node.js; one that
+  moves 200 000 particles takes 0.122 s instead of 0.709 s (5.8×). Output is
+  the same
+  ([measurements](docs/performance/vs-node.md#after-19-04-2026-12-24-arithmetic-on-objects)).
 
 ### Fixed
 
