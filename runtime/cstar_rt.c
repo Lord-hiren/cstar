@@ -901,6 +901,12 @@ void cs_init(int argc, char** argv, const char* src_path,
   cs_gc_nglobals = nroots;
   cs_os_init();           /* Windows: binary std streams, UTF-8 console */
   cs_out_tty = cs_os_stdout_is_tty(); /* TTY: print flushes per line */
+  {
+    /* SPEC §10.1: `cstar start` reads the output through a pipe, where a
+     * server's prints would otherwise stay in the buffer until it ends. */
+    const char* unbuffered = getenv("CSTAR_UNBUFFERED");
+    if (unbuffered != NULL && strcmp(unbuffered, "1") == 0) cs_out_tty = 1;
+  }
   atexit(cs_out_flush);   /* every exit() path drains pending output */
   cs_exc_init_classes(); /* 2C §2.2: after roots so the singletons mark */
 }

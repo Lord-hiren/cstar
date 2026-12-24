@@ -841,5 +841,358 @@ bool run_program(const std::string& bin, const std::vector<std::string>& args,
   return true;
 }
 
+// ---- background programs (SPEC §10.1) ---------------------------------------------
+
+std::string state_dir() {
+  std::string base;
+  if (get_env("XDG_STATE_HOME", base) && is_absolute_path(base))
+    return base + "\\cstar";
+  if (get_env("LOCALAPPDATA", base) && !base.empty())
+    return base + "\\cstar\\state";
+  if (get_env("USERPROFILE", base) && !base.empty())
+    return base + "\\AppData\\Local\\cstar\\state";
+  return std::string();
+}
+
+std::vector<std::string> list_dir(const std::string& path) {
+  std::vector<std::string> names;
+  WIN32_FIND_DATAW found;
+  HANDLE h = FindFirstFileW(widen(path + "\\*").c_str(), &found);
+  if (h == INVALID_HANDLE_VALUE) return names;
+  do {
+    const std::string name = narrow(std::wstring(found.cFileName));
+    if (name != "." && name != "..") names.push_back(name);
+  } while (FindNextFileW(h, &found));
+  FindClose(h);
+  return names;
+}
+
+bool change_dir(const std::string& path) {
+  if (SetCurrentDirectoryW(widen(path).c_str())) return true;
+  set_errno_from_last_error();
+  return false;
+}
+
+void set_env(const char* name, const std::string& value) {
+  SetEnvironmentVariableW(widen(name).c_str(), widen(value).c_str());
+}
+
+namespace {
+
+const DWORD kShareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+
+HANDLE as_handle(std::intptr_t h) { return reinterpret_cast<HANDLE>(h); }
+
+void close_handle(std::intptr_t& h) {
+  if (h != -1) CloseHandle(as_handle(h));
+  h = -1;
+}
+
+}  // namespace
+
+std::intptr_t lock_file(const std::string& path, bool wait) {
+  HANDLE h = CreateFileW(widen(path).c_str(), GENERIC_READ | GENERIC_WRITE,
+                         kShareAll, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                         nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    set_errno_from_last_error();
+    return -1;
+  }
+  OVERLAPPED at;
+  std::memset(&at, 0, sizeof at);
+  DWORD flags = LOCKFILE_EXCLUSIVE_LOCK | (wait ? 0 : LOCKFILE_FAIL_IMMEDIATELY);
+  if (!LockFileEx(h, flags, 0, 1, 0, &at)) {
+    set_errno_from_last_error();
+    int e = errno;
+    CloseHandle(h);
+    errno = e;
+    return -1;
+  }
+  return reinterpret_cast<std::intptr_t>(h);
+}
+
+void unlock_file(std::intptr_t lock) { close_handle(lock); }
+
+bool lock_is_held(const std::string& path) {
+  HANDLE h = CreateFileW(widen(path).c_str(), GENERIC_READ, kShareAll, nullptr,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  OVERLAPPED at;
+  std::memset(&at, 0, sizeof at);
+  bool held = !LockFileEx(h, LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at) &&
+              GetLastError() == ERROR_LOCK_VIOLATION;
+  CloseHandle(h);
+  return held;
+}
+
+long long append_file(const std::string& path, const std::string& data) {
+  HANDLE h = CreateFileW(widen(path).c_str(),
+                         FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, kShareAll,
+                         nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    set_errno_from_last_error();
+    return -1;
+  }
+  const char* p = data.data();
+  std::size_t left = data.size();
+  while (left > 0) {
+    DWORD chunk = left > (1u << 30) ? (1u << 30) : static_cast<DWORD>(left);
+    DWORD n = 0;
+    if (!WriteFile(h, p, chunk, &n, nullptr) || n == 0) break;
+    p += n;
+    left -= n;
+  }
+  LARGE_INTEGER size;
+  long long result = left == 0 && GetFileSizeEx(h, &size) ? size.QuadPart : -1;
+  CloseHandle(h);
+  return result;
+}
+
+bool read_file_from(const std::string& path, long long offset, std::string& out,
+                    std::string& id, long long& size) {
+  HANDLE h = CreateFileW(widen(path).c_str(), GENERIC_READ, kShareAll, nullptr,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    set_errno_from_last_error();
+    return false;
+  }
+  BY_HANDLE_FILE_INFORMATION info;
+  bool ok = GetFileInformationByHandle(h, &info) != 0;
+  if (ok) {
+    id = std::to_string(info.dwVolumeSerialNumber) + ":" +
+         std::to_string(info.nFileIndexHigh) + ":" +
+         std::to_string(info.nFileIndexLow);
+    size = (static_cast<long long>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    LARGE_INTEGER at;
+    at.QuadPart = offset;
+    std::vector<char> buf(65536);
+    if (offset < size && SetFilePointerEx(h, at, nullptr, FILE_BEGIN)) {
+      DWORD n = 0;
+      while (offset < size &&
+             ReadFile(h, buf.data(), static_cast<DWORD>(buf.size()), &n, nullptr) &&
+             n > 0) {
+        out.append(buf.data(), n);
+        offset += n;
+      }
+      // Bytes appended while reading are included: the caller goes on after
+      // them.
+      if (offset > size) size = offset;
+    }
+  }
+  CloseHandle(h);
+  return ok;
+}
+
+long long wall_ms() {
+  FILETIME ft;
+  GetSystemTimeAsFileTime(&ft);
+  ULARGE_INTEGER t;
+  t.LowPart = ft.dwLowDateTime;
+  t.HighPart = ft.dwHighDateTime;
+  return static_cast<long long>(t.QuadPart / 10000) - 11644473600000LL;
+}
+
+long long monotonic_ms() { return static_cast<long long>(GetTickCount64()); }
+
+void sleep_ms(int ms) { Sleep(ms > 0 ? static_cast<DWORD>(ms) : 0); }
+
+namespace {
+
+// CreateProcessW with exactly these std handles inherited and nothing else
+// (another handle, such as a pipe of the terminal, would stay open for as
+// long as the new process runs).
+bool create_process(const std::string& app, std::wstring cmd, const std::string& cwd,
+                    HANDLE in, HANDLE out, DWORD flags, PROCESS_INFORMATION& pi) {
+  STARTUPINFOEXW si;
+  std::memset(&si, 0, sizeof si);
+  si.StartupInfo.cb = sizeof si;
+  si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  si.StartupInfo.hStdInput = in;
+  si.StartupInfo.hStdOutput = out;
+  si.StartupInfo.hStdError = out;
+  HANDLE inherit[2] = {in, out};
+  SIZE_T bytes = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+  std::vector<char> list(bytes);
+  si.lpAttributeList =
+      reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
+  if (!InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &bytes)) {
+    set_errno_from_last_error();
+    return false;
+  }
+  const std::wstring wapp = widen(app), wcwd = widen(cwd);
+  bool ok = UpdateProcThreadAttribute(si.lpAttributeList, 0,
+                                      PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit,
+                                      sizeof inherit, nullptr, nullptr) &&
+            CreateProcessW(wapp.c_str(), &cmd[0], nullptr, nullptr, TRUE,
+                           flags | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                           wcwd.c_str(), &si.StartupInfo, &pi);
+  DWORD e = ok ? 0 : GetLastError();
+  DeleteProcThreadAttributeList(si.lpAttributeList);
+  if (!ok) {
+    SetLastError(e);
+    errno = errno_from_win32(e);
+  }
+  return ok;
+}
+
+HANDLE open_nul(DWORD access) {
+  SECURITY_ATTRIBUTES sa;
+  std::memset(&sa, 0, sizeof sa);
+  sa.nLength = sizeof sa;
+  sa.bInheritHandle = TRUE;
+  return CreateFileW(L"NUL", access, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                     OPEN_EXISTING, 0, nullptr);
+}
+
+}  // namespace
+
+// Its own hidden console, and outside the job of the terminal or editor
+// where that job allows it (closing the terminal could end it otherwise).
+bool spawn_detached(const std::vector<std::string>& args, const std::string& cwd) {
+  const std::string self = narrow(module_path());
+  std::vector<std::string> argv = args;
+  argv.insert(argv.begin(), self);
+  HANDLE in = open_nul(GENERIC_READ), out = open_nul(GENERIC_WRITE);
+  const DWORD flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+  PROCESS_INFORMATION pi;
+  std::memset(&pi, 0, sizeof pi);
+  bool ok = create_process(self, command_line(argv), cwd, in, out,
+                           flags | CREATE_BREAKAWAY_FROM_JOB, pi) ||
+            create_process(self, command_line(argv), cwd, in, out, flags, pi);
+  int e = errno;
+  if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
+  if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
+  if (ok) {
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+  }
+  errno = e;
+  return ok;
+}
+
+// The program is in a job before its first instruction, so everything it
+// starts is too; the job ends them all when its last handle closes, which is
+// this process's.
+bool spawn_child(const std::string& bin, const std::vector<std::string>& args,
+                 const std::string& cwd, Child& child) {
+  std::vector<std::string> argv = args;
+  argv.insert(argv.begin(), bin);
+  SECURITY_ATTRIBUTES sa;
+  std::memset(&sa, 0, sizeof sa);
+  sa.nLength = sizeof sa;
+  sa.bInheritHandle = TRUE;
+  HANDLE read_end = nullptr, write_end = nullptr;
+  if (!CreatePipe(&read_end, &write_end, &sa, 1 << 20)) {
+    set_errno_from_last_error();
+    return false;
+  }
+  SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0);
+  HANDLE job = CreateJobObjectW(nullptr, nullptr);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+  std::memset(&limits, 0, sizeof limits);
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  HANDLE in = open_nul(GENERIC_READ);
+  PROCESS_INFORMATION pi;
+  std::memset(&pi, 0, sizeof pi);
+  bool ok = job != nullptr &&
+            SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits,
+                                    sizeof limits);
+  if (!ok) {
+    set_errno_from_last_error();
+  } else {
+    ok = create_process(bin, command_line(argv), cwd, in, write_end,
+                        CREATE_SUSPENDED, pi);
+    if (ok && !AssignProcessToJobObject(job, pi.hProcess)) {
+      set_errno_from_last_error();
+      TerminateProcess(pi.hProcess, 1);
+      CloseHandle(pi.hThread);
+      CloseHandle(pi.hProcess);
+      ok = false;
+    }
+  }
+  int e = errno;
+  if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
+  CloseHandle(write_end);
+  if (!ok) {
+    CloseHandle(read_end);
+    if (job != nullptr) CloseHandle(job);
+    errno = e;
+    return false;
+  }
+  ResumeThread(pi.hThread);
+  CloseHandle(pi.hThread);
+  child = Child();
+  child.pid = pi.dwProcessId;
+  child.process = reinterpret_cast<std::intptr_t>(pi.hProcess);
+  child.job = reinterpret_cast<std::intptr_t>(job);
+  child.output = reinterpret_cast<std::intptr_t>(read_end);
+  return true;
+}
+
+namespace {
+
+// What the pipe holds now, up to 1 MiB; false when it was empty.
+bool read_output(Child& child, std::string& out) {
+  char buf[65536];
+  std::size_t total = 0;
+  while (child.output != -1 && total < (1u << 20)) {
+    DWORD ready = 0, n = 0;
+    if (!PeekNamedPipe(as_handle(child.output), nullptr, 0, nullptr, &ready,
+                       nullptr)) {
+      close_handle(child.output);  // every writer has closed it
+      break;
+    }
+    if (ready == 0) break;
+    if (!ReadFile(as_handle(child.output), buf, sizeof buf, &n, nullptr) || n == 0)
+      break;
+    out.append(buf, n);
+    total += n;
+  }
+  return total > 0;
+}
+
+}  // namespace
+
+// An anonymous pipe can't be waited for, so it is looked at often while
+// output comes and up to every 50 ms when none does.
+bool wait_child(Child& child, int ms, std::string& out, CommandResult& result) {
+  const long long until = monotonic_ms() + ms;
+  DWORD pause = 1;
+  bool ended = false;
+  for (;;) {
+    ended = WaitForSingleObject(as_handle(child.process), 0) == WAIT_OBJECT_0;
+    if (ended || read_output(child, out)) break;
+    const long long left = until - monotonic_ms();
+    if (left <= 0) break;
+    if (left < static_cast<long long>(pause)) pause = static_cast<DWORD>(left);
+    WaitForSingleObject(as_handle(child.process), pause);
+    if (pause < 50) pause *= 2;
+  }
+  if (!ended) return false;
+  DWORD code = 1;
+  GetExitCodeProcess(as_handle(child.process), &code);
+  TerminateJobObject(as_handle(child.job), 1);
+  while (read_output(child, out)) {
+  }
+  close_handle(child.output);
+  close_handle(child.job);
+  close_handle(child.process);
+  child = Child();
+  result = CommandResult();
+  result.started = true;
+  result.exited = true;
+  result.code = static_cast<int>(code);
+  return true;
+}
+
+void end_child(const Child& child, bool force) {
+  (void)force;
+  if (child.job != -1) TerminateJobObject(as_handle(child.job), 1);
+}
+
+void catch_termination() {}
+bool termination_requested() { return false; }
+
 }  // namespace platform
 }  // namespace cstar

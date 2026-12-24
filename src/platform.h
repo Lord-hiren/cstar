@@ -13,6 +13,7 @@
 #define CSTAR_PLATFORM_H
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -125,6 +126,66 @@ std::string compiler_identity();
 // the caller then exits with that code.
 bool run_program(const std::string& bin, const std::vector<std::string>& args,
                  bool delete_after, int* exit_code);
+
+// ---- background programs (SPEC §10.1, src/manager.cpp) -----------------------
+
+// Where the apps' data lives: $XDG_STATE_HOME/cstar when that is absolute,
+// else ~/.local/state/cstar (POSIX) or %LOCALAPPDATA%\\cstar\\state. "" when no
+// home directory can be found.
+std::string state_dir();
+// The names in a directory, without `.` and `..`, in no order.
+std::vector<std::string> list_dir(const std::string& path);
+bool change_dir(const std::string& path);
+void set_env(const char* name, const std::string& value);
+
+// An exclusive lock on `path` (created if needed), held until unlock_file or
+// the end of the process, however it ends. Started programs do not inherit
+// it. -1 when another process holds it (and `wait` is false) or on an error.
+std::intptr_t lock_file(const std::string& path, bool wait);
+void unlock_file(std::intptr_t lock);
+// Whether some process holds the lock. The test takes a shared lock for a
+// moment, so lock_file(path, false) can fail once because of it.
+bool lock_is_held(const std::string& path);
+
+// Appends to `path` (created if needed); its new size, or -1.
+long long append_file(const std::string& path, const std::string& data);
+// Reads from `offset` to the end. `id` names the file itself: it stays the
+// same when the file is renamed. A reader never blocks a rename.
+bool read_file_from(const std::string& path, long long offset, std::string& out,
+                    std::string& id, long long& size);
+
+long long wall_ms();       // since 1970
+long long monotonic_ms();  // never goes back
+void sleep_ms(int ms);
+
+// Starts this same `cstar` with `args`, in folder `cwd`, free of the terminal,
+// session and open files of this process. False with errno set.
+bool spawn_detached(const std::vector<std::string>& args, const std::string& cwd);
+
+// A program whose output this process reads. It is ended with this process.
+struct Child {
+  long long pid = 0;
+  std::intptr_t process = -1;  // Windows: process and job handles
+  std::intptr_t job = -1;
+  std::intptr_t output = -1;   // read end; -1 once the program closed it
+  int idle = 0;                // waits since then
+};
+// stdin is empty; stdout and stderr are one pipe. False with errno set,
+// also when `cwd` can't be entered.
+bool spawn_child(const std::string& bin, const std::vector<std::string>& args,
+                 const std::string& cwd, Child& child);
+// Waits up to `ms` for output, appended to `out`, or for the end. True once
+// the program has ended: every process of its group is ended too, its last
+// output is in `out`, `result` says how it ended and `child` is closed.
+bool wait_child(Child& child, int ms, std::string& out, CommandResult& result);
+// Asks the program's group to end (POSIX: SIGTERM), or ends it (`force`).
+// Windows has no such request and always ends it.
+void end_child(const Child& child, bool force);
+
+// After catch_termination, SIGTERM, SIGINT and SIGHUP no longer end this
+// process but make termination_requested true. Windows: does nothing.
+void catch_termination();
+bool termination_requested();
 
 }  // namespace platform
 }  // namespace cstar

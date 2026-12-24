@@ -2,8 +2,12 @@
 // src/platform.h. The only file in the driver that includes POSIX headers.
 #include "platform.h"
 
+#include <dirent.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pwd.h>
+#include <sys/file.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -11,9 +15,11 @@
 
 #include <cerrno>
 #include <climits>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 namespace cstar {
 namespace platform {
@@ -371,6 +377,342 @@ bool run_program(const std::string& bin, const std::vector<std::string>& args,
   errno = exec_err;
   return false;
 }
+
+// ---- background programs (SPEC §10.1) ---------------------------------------------
+
+std::string state_dir() {
+  const char* xdg = std::getenv("XDG_STATE_HOME");
+  if (xdg != nullptr && xdg[0] == '/') return std::string(xdg) + "/cstar";
+  const char* home = std::getenv("HOME");
+  if (home == nullptr || home[0] != '/') {
+    struct passwd* pw = getpwuid(getuid());
+    home = pw != nullptr ? pw->pw_dir : nullptr;
+  }
+  if (home == nullptr || home[0] != '/') return std::string();
+  return std::string(home) + "/.local/state/cstar";
+}
+
+std::vector<std::string> list_dir(const std::string& path) {
+  std::vector<std::string> names;
+  DIR* d = ::opendir(path.c_str());
+  if (d == nullptr) return names;
+  while (struct dirent* e = ::readdir(d)) {
+    const std::string name = e->d_name;
+    if (name != "." && name != "..") names.push_back(name);
+  }
+  ::closedir(d);
+  return names;
+}
+
+bool change_dir(const std::string& path) { return ::chdir(path.c_str()) == 0; }
+
+void set_env(const char* name, const std::string& value) {
+  ::setenv(name, value.c_str(), 1);
+}
+
+std::intptr_t lock_file(const std::string& path, bool wait) {
+  int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  if (fd < 0) return -1;
+  while (::flock(fd, LOCK_EX | (wait ? 0 : LOCK_NB)) != 0) {
+    if (errno == EINTR) continue;
+    int e = errno;
+    ::close(fd);
+    errno = e;
+    return -1;
+  }
+  return fd;
+}
+
+void unlock_file(std::intptr_t lock) {
+  if (lock >= 0) ::close(static_cast<int>(lock));
+}
+
+bool lock_is_held(const std::string& path) {
+  int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  bool held = ::flock(fd, LOCK_SH | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+  ::close(fd);
+  return held;
+}
+
+long long append_file(const std::string& path, const std::string& data) {
+  int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+  if (fd < 0) return -1;
+  const char* p = data.data();
+  std::size_t left = data.size();
+  long long size = -1;
+  while (left > 0) {
+    ssize_t n = ::write(fd, p, left);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) break;
+    p += n;
+    left -= static_cast<std::size_t>(n);
+  }
+  struct stat st;
+  if (left == 0 && ::fstat(fd, &st) == 0) size = st.st_size;
+  ::close(fd);
+  return size;
+}
+
+bool read_file_from(const std::string& path, long long offset, std::string& out,
+                    std::string& id, long long& size) {
+  int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  struct stat st;
+  bool ok = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
+  if (ok) {
+    id = std::to_string(st.st_dev) + ":" + std::to_string(st.st_ino);
+    size = st.st_size;
+    char buf[65536];
+    while (offset < size) {
+      ssize_t n = ::pread(fd, buf, sizeof buf, offset);
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) break;
+      out.append(buf, static_cast<std::size_t>(n));
+      offset += n;
+    }
+  }
+  ::close(fd);
+  return ok;
+}
+
+namespace {
+
+long long clock_ms(clockid_t clock) {
+  struct timespec ts;
+  ::clock_gettime(clock, &ts);
+  return static_cast<long long>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+
+// A forked child reports the errno of what failed through this pipe; a
+// successful exec closes it.
+bool error_pipe(int fd[2]) { return ::pipe2(fd, O_CLOEXEC) == 0; }
+
+[[noreturn]] void report_and_exit(int fd) {
+  int e = errno;
+  ssize_t n = ::write(fd, &e, sizeof e);
+  (void)n;
+  ::_exit(127);
+}
+
+bool read_error(int fd) {  // true: nothing failed
+  int e = 0;
+  ssize_t n;
+  while ((n = ::read(fd, &e, sizeof e)) < 0 && errno == EINTR) {
+  }
+  ::close(fd);
+  if (n == static_cast<ssize_t>(sizeof e)) {
+    errno = e;
+    return false;
+  }
+  return true;
+}
+
+// stdin, stdout and stderr, whichever numbers the sources have.
+bool set_stdio(int in, int out, int err) {
+  int src[3] = {in, out, err};
+  for (int& s : src) {
+    s = ::fcntl(s, F_DUPFD_CLOEXEC, 3);  // out of the way of 0, 1 and 2
+    if (s < 0) return false;
+  }
+  for (int k = 0; k < 3; ++k) {
+    if (::dup2(src[k], k) < 0) return false;
+  }
+  return true;
+}
+
+// Signals as a login shell starts a program: nothing blocked or ignored
+// (`nohup` and some shells leave SIGHUP or SIGINT ignored).
+void default_signals() {
+  for (int s : {SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGALRM, SIGTERM, SIGCHLD})
+    ::signal(s, SIG_DFL);
+  sigset_t none;
+  sigemptyset(&none);
+  ::sigprocmask(SIG_SETMASK, &none, nullptr);
+}
+
+void close_inherited(int keep) {
+  std::vector<int> fds;
+  if (DIR* d = ::opendir("/proc/self/fd")) {
+    while (struct dirent* e = ::readdir(d)) {
+      int fd = std::atoi(e->d_name);
+      if (fd > 2 && fd != keep && fd != ::dirfd(d)) fds.push_back(fd);
+    }
+    ::closedir(d);
+  }
+  for (int fd : fds) ::close(fd);
+}
+
+volatile std::sig_atomic_t termination = 0;
+
+}  // namespace
+
+long long wall_ms() { return clock_ms(CLOCK_REALTIME); }
+long long monotonic_ms() { return clock_ms(CLOCK_MONOTONIC); }
+void sleep_ms(int ms) {
+  struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
+  ::nanosleep(&ts, nullptr);  // a signal may end it early
+}
+
+// Two forks: the first child leads a new session and exits, so the second
+// has no terminal, can never get one, and belongs to init.
+bool spawn_detached(const std::vector<std::string>& args, const std::string& cwd) {
+  char self[PATH_MAX];
+  ssize_t len = ::readlink("/proc/self/exe", self, sizeof self - 1);
+  if (len <= 0) return false;
+  self[len] = '\0';
+  std::vector<char*> argv = program_argv("cstar", args);
+  int fd[2];
+  if (!error_pipe(fd)) return false;
+  pid_t pid = ::fork();
+  if (pid < 0) {
+    int e = errno;
+    ::close(fd[0]);
+    ::close(fd[1]);
+    errno = e;
+    return false;
+  }
+  if (pid == 0) {
+    if (::setsid() < 0) report_and_exit(fd[1]);
+    pid_t second = ::fork();
+    if (second < 0) report_and_exit(fd[1]);
+    if (second > 0) ::_exit(0);
+    close_inherited(fd[1]);
+    int nul = ::open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (nul < 0 || !set_stdio(nul, nul, nul) || ::chdir(cwd.c_str()) != 0)
+      report_and_exit(fd[1]);
+    default_signals();
+    ::execv(self, argv.data());
+    report_and_exit(fd[1]);
+  }
+  ::close(fd[1]);
+  while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+  }
+  return read_error(fd[0]);
+}
+
+bool spawn_child(const std::string& bin, const std::vector<std::string>& args,
+                 const std::string& cwd, Child& child) {
+  std::vector<char*> argv = program_argv(bin, args);
+  int err[2], out[2];
+  if (!error_pipe(err)) return false;
+  if (!error_pipe(out)) {
+    int e = errno;
+    ::close(err[0]);
+    ::close(err[1]);
+    errno = e;
+    return false;
+  }
+  const pid_t parent = ::getpid();
+  pid_t pid = ::fork();
+  if (pid == 0) {
+    ::setpgid(0, 0);
+    // Ended with this supervisor, which may be gone already.
+    ::prctl(PR_SET_PDEATHSIG, SIGKILL);
+    if (::getppid() != parent) ::_exit(127);
+    int nul = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (nul < 0 || !set_stdio(nul, out[1], out[1]) || ::chdir(cwd.c_str()) != 0)
+      report_and_exit(err[1]);
+    ::setenv("PWD", cwd.c_str(), 1);
+    default_signals();
+    ::execv(bin.c_str(), argv.data());
+    report_and_exit(err[1]);
+  }
+  int e = errno;
+  ::close(err[1]);
+  ::close(out[1]);
+  if (pid < 0) {
+    ::close(err[0]);
+    ::close(out[0]);
+    errno = e;
+    return false;
+  }
+  ::setpgid(pid, pid);  // in both, so neither has to wait for the other
+  if (!read_error(err[0])) {
+    e = errno;
+    while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+    }
+    ::close(out[0]);
+    errno = e;
+    return false;
+  }
+  ::fcntl(out[0], F_SETFL, O_NONBLOCK);
+  child = Child();
+  child.pid = pid;
+  child.output = out[0];
+  return true;
+}
+
+namespace {
+
+// What the pipe holds now, up to 1 MiB, so a program that never stops
+// writing cannot keep the caller here.
+void read_output(Child& child, std::string& out) {
+  char buf[65536];
+  for (std::size_t total = 0; child.output >= 0 && total < (1u << 20);) {
+    ssize_t n = ::read(static_cast<int>(child.output), buf, sizeof buf);
+    if (n > 0) {
+      out.append(buf, static_cast<std::size_t>(n));
+      total += static_cast<std::size_t>(n);
+    } else if (n == 0) {
+      ::close(static_cast<int>(child.output));
+      child.output = -1;
+    } else if (errno != EINTR) {
+      return;  // empty for now
+    }
+  }
+}
+
+}  // namespace
+
+bool wait_child(Child& child, int ms, std::string& out, CommandResult& result) {
+  if (child.output >= 0) {
+    struct pollfd p = {static_cast<int>(child.output), POLLIN, 0};
+    if (::poll(&p, 1, ms) > 0) read_output(child, out);
+  } else {
+    // Usually the program is about to end; it may also have closed its output.
+    sleep_ms(child.idle < 50 ? (ms < 5 ? ms : 5) : ms);
+    if (child.idle < 50) ++child.idle;
+  }
+  const pid_t pid = static_cast<pid_t>(child.pid);
+  siginfo_t info;
+  std::memset(&info, 0, sizeof info);
+  // Looked at, not collected: until then the group's id can't be reused.
+  if (::waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) !=
+          0 ||
+      info.si_pid != pid) {
+    return false;
+  }
+  ::kill(-pid, SIGKILL);
+  int status = 0;
+  while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+  }
+  read_output(child, out);
+  if (child.output >= 0) ::close(static_cast<int>(child.output));
+  child = Child();
+  result = CommandResult();
+  result.started = true;
+  if (WIFEXITED(status)) {
+    result.exited = true;
+    result.code = WEXITSTATUS(status);
+  } else if (WIFSIGNALED(status)) {
+    result.signal = WTERMSIG(status);
+  }
+  return true;
+}
+
+void end_child(const Child& child, bool force) {
+  if (child.pid > 0) ::kill(-static_cast<pid_t>(child.pid), force ? SIGKILL : SIGTERM);
+}
+
+void catch_termination() {
+  struct sigaction sa;
+  std::memset(&sa, 0, sizeof sa);
+  sa.sa_handler = [](int) { termination = 1; };  // no SA_RESTART: waits end early
+  for (int s : {SIGTERM, SIGINT, SIGHUP}) ::sigaction(s, &sa, nullptr);
+}
+
+bool termination_requested() { return termination != 0; }
 
 }  // namespace platform
 }  // namespace cstar

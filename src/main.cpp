@@ -358,6 +358,13 @@ std::string legacy_source_hint(const std::string& p) {
          ".cst' (the .pen/.pent extensions were removed in cstar 0.4)";
 }
 
+int source_path_error(const std::string& p) {
+  std::string message = "source path must end with '.cst': '" + p + "'";
+  const std::string hint = legacy_source_hint(p);
+  if (!hint.empty()) message += "\n" + hint;
+  return usage_error(message);
+}
+
 // `tools/scanner.cst` -> `scanner` (in the current directory): the source
 // basename without its extension, plus the platform's executable suffix
 // (`scanner.exe` on Windows).
@@ -372,6 +379,55 @@ std::string default_output(const std::string& source_path) {
   std::string base = source_path.substr(start);
   base.resize(base.size() - 4);  // strip the validated ".cst"
   return base + platform::exe_suffix();
+}
+
+// A program read, parsed and linked, before semantic analysis.
+struct Loaded {
+  std::string source;
+  cstar::Diagnostics diags;
+  cstar::Program program;
+  cstar::LinkResult linked;
+  std::string header_blob;  // contents of local headers (run-cache key)
+  std::string libs_blob;    // resolved extern library paths (run-cache key)
+};
+
+// False after a message on stderr.
+bool load_program(const std::string& source_path, bool check, Loaded& p) {
+  if (!read_file(source_path, p.source)) {
+    std::fprintf(stderr, "error: cannot read source file '%s': %s\n",
+                 source_path.c_str(), std::strerror(errno));
+    return false;
+  }
+
+  p.diags.set_source(source_path, p.source);
+  if (!cstar::parse_source(source_path, p.source, p.program, p.diags))
+    return false;
+
+  // Stage 2D: expand imports. In check mode every imported declaration is
+  // kept for full validation; run/build prune imported declarations that are
+  // unreachable, before semantic analysis or code generation.
+  if (!cstar::link_imports(p.program, source_path, check, p.linked, p.diags))
+    return false;
+  p.diags.set_source(source_path, p.source);  // current file for diagnostics
+
+  // SPEC §15.3: local headers, resolved in every mode (`check` reports a
+  // missing one); their contents key the run cache.
+  if (!cstar::resolve_local_headers(p.program, source_path, p.header_blob,
+                                    p.diags))
+    return false;
+  // SPEC §15.4: extern library file names for this OS, fixed at compile
+  // time; resolved relative paths key the run cache.
+  cstar::resolve_extern_libraries(p.program, source_path, p.libs_blob);
+  return true;
+}
+
+// `source_path` compiled to the executable `out`, as `build` does it. 0, or 1 after a message.
+int build_program(const std::string& source_path, const std::string& out) {
+  Loaded p;
+  if (!load_program(source_path, false, p)) return 1;
+  if (!cstar::semantic_check(p.program, p.diags)) return 1;
+  std::string path = out;
+  return compile_program(p.program, path) != 0 ? 1 : 0;
 }
 
 }  // namespace
@@ -418,13 +474,7 @@ int main(int argc, char** argv) {
   std::vector<std::string> extra(args.begin() + static_cast<long>(first) + 1,
                                  args.end());
 
-  if (!is_source_path(source_path)) {
-    std::string message =
-        "source path must end with '.cst': '" + source_path + "'";
-    const std::string hint = legacy_source_hint(source_path);
-    if (!hint.empty()) message += "\n" + hint;
-    return usage_error(message);
-  }
+  if (!is_source_path(source_path)) return source_path_error(source_path);
 
   std::string build_out;
   if (mode == Mode::Build) {
@@ -456,37 +506,10 @@ int main(int argc, char** argv) {
     }
   }
 
-  std::string source;
-  if (!read_file(source_path, source)) {
-    std::fprintf(stderr, "error: cannot read source file '%s': %s\n",
-                 source_path.c_str(), std::strerror(errno));
-    return 1;
-  }
+  if (mode == Mode::Build) return build_program(source_path, build_out);
 
-  cstar::Diagnostics diags;
-  diags.set_source(source_path, source);
-  cstar::Program program;
-  if (!cstar::parse_source(source_path, source, program, diags)) return 1;
-
-  // Stage 2D: expand imports. In check mode every imported declaration is
-  // kept for full validation; run/build prune imported declarations that are
-  // unreachable, before semantic analysis or code generation.
-  cstar::LinkResult linked;
-  if (!cstar::link_imports(program, source_path, mode == Mode::Check, linked,
-                             diags)) {
-    return 1;
-  }
-  diags.set_source(source_path, source);  // reset current file for diagnostics
-
-  // SPEC §15.3: local headers, resolved in every mode (`check` reports a
-  // missing one); their contents key the run cache below.
-  std::string header_blob;
-  if (!cstar::resolve_local_headers(program, source_path, header_blob, diags))
-    return 1;
-  // SPEC §15.4: extern library file names for this OS, fixed at compile
-  // time; resolved relative paths key the run cache below.
-  std::string libs_blob;
-  cstar::resolve_extern_libraries(program, source_path, libs_blob);
+  Loaded loaded;
+  if (!load_program(source_path, mode == Mode::Check, loaded)) return 1;
 
   // Cache fast path for `run`. The key covers the entry source and every
   // imported module's source, so editing a dependency invalidates the cached
@@ -496,14 +519,14 @@ int main(int argc, char** argv) {
   if (mode == Mode::Run) {
     std::string cdir = cache_dir();
     if (!cdir.empty()) {
-      std::string key_material = source;
-      if (!linked.dependency_blob.empty()) {
+      std::string key_material = loaded.source;
+      if (!loaded.linked.dependency_blob.empty()) {
         key_material.push_back('\0');
-        key_material += linked.dependency_blob;
+        key_material += loaded.linked.dependency_blob;
       }
-      if (!header_blob.empty()) {  // only with local headers
+      if (!loaded.header_blob.empty()) {  // only with local headers
         key_material.push_back('\0');
-        key_material += header_blob;
+        key_material += loaded.header_blob;
       }
       // SPEC §14.7: the program prints its path as given in runtime errors,
       // and a relative extern library path is fixed into it as resolved
@@ -511,10 +534,10 @@ int main(int argc, char** argv) {
       key_material.push_back('\0');
       key_material += "path:";
       key_material += source_path;
-      if (!libs_blob.empty()) {
+      if (!loaded.libs_blob.empty()) {
         key_material.push_back('\0');
         key_material += "libs:";
-        key_material += libs_blob;
+        key_material += loaded.libs_blob;
       }
       std::string key = compute_cache_key(key_material);
       if (!key.empty() && ensure_dir(cdir)) {
@@ -534,14 +557,12 @@ int main(int argc, char** argv) {
     }
   }
 
-  if (!cstar::semantic_check(program, diags)) return 1;
+  if (!cstar::semantic_check(loaded.program, loaded.diags)) return 1;
 
   if (mode == Mode::Check) return 0;  // silent success
 
-  std::string out = (mode == Mode::Build) ? build_out : cache_bin;
-  if (compile_program(program, out) != 0) return 1;
-
-  if (mode == Mode::Build) return 0;
+  std::string out = cache_bin;
+  if (compile_program(loaded.program, out) != 0) return 1;
 
   // With a cache the binary stays as the cache entry; without one it was
   // built into the scratch dir and must not outlive the run.
