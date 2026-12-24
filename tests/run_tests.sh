@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus twenty-seven CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus thirty-seven CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -30,9 +30,10 @@
 # given in the run-cache key (source_path_cache), a relative extern library
 # path in the key and in a built program (extern_cache), a library that
 # appears between two extern calls (extern_retry), another process's
-# memory (procmem_other, procmem_denied, procmem_gone; tests/procmem/), and
+# memory (procmem_other, procmem_denied, procmem_gone; tests/procmem/),
 # no warning about the CPU from clang 18 on an AVX10 machine
-# (clang_avx10_quiet).
+# (clang_avx10_quiet), and the ten checks of the background-program commands
+# (pm_*; tests/pm/run.sh, needs ps, setsid and python3).
 # A check that cannot run on this machine is reported as SKIP; under CI
 # (CI=true) a skip fails the run.
 
@@ -60,7 +61,8 @@ tcp_pid=""
 loop_pid=""
 hs_pid=""
 pm_proc=""
-trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$loop_pid" ] && kill "$loop_pid" 2>/dev/null; [ -n "$hs_pid" ] && kill "$hs_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
+bg_proc=""
+trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$loop_pid" ] && kill "$loop_pid" 2>/dev/null; [ -n "$hs_pid" ] && kill "$hs_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; [ -n "$bg_proc" ] && kill "$bg_proc" 2>/dev/null && wait "$bg_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
 
 pass=0
 fail=0
@@ -97,6 +99,19 @@ cases=(tests/cases/*.cst)
 if [ "${#cases[@]}" -eq 0 ]; then
   echo "error: no test cases found in tests/cases" >&2
   exit 1
+fi
+
+# Background programs (SPEC §10.1): real processes, tests/pm/run.sh. It mostly
+# waits (restart delays, the 5 s before SIGKILL), so it runs beside the cases;
+# its results are reported at the end.
+bg_missing=""
+for tool in ps setsid python3; do
+  command -v "$tool" >/dev/null 2>&1 || bg_missing+=" $tool"
+done
+if [ -z "$bg_missing" ]; then
+  mkdir -p "$work/pm"
+  bash tests/pm/run.sh "$cstar" "$work/pm" >"$work/pm.txt" 2>&1 </dev/null &
+  bg_proc=$!
 fi
 
 n=0
@@ -1097,6 +1112,47 @@ if [ -n "$detail" ]; then
   report_fail "$n" "clang_avx10_quiet" "$detail"
 else
   report_pass "$n" "clang_avx10_quiet$av_note"
+fi
+
+# Background programs (SPEC §10.1): the results of tests/pm/run.sh, which was
+# started before the cases.
+if [ -n "$bg_missing" ]; then
+  n=$((n + 1))
+  report_skip "$n" "pm" "needs$bg_missing"
+else
+  wait "$bg_proc"
+  bg_proc=""
+  bg_seen=0
+  bg_failed=""
+  bg_detail=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      "PASS "* | "FAIL "*)
+        if [ -n "$bg_failed" ]; then
+          n=$((n + 1))
+          report_fail "$n" "$bg_failed" "$bg_detail"
+        fi
+        bg_seen=$((bg_seen + 1))
+        bg_failed=""
+        bg_detail=""
+        if [ "${line%% *}" = PASS ]; then
+          n=$((n + 1))
+          report_pass "$n" "${line#PASS }"
+        else
+          bg_failed="${line#FAIL }"
+        fi
+        ;;
+      *) bg_detail+="$line"$'\n' ;;
+    esac
+  done <"$work/pm.txt"
+  if [ -n "$bg_failed" ]; then
+    n=$((n + 1))
+    report_fail "$n" "$bg_failed" "$bg_detail"
+  fi
+  if [ "$bg_seen" -ne 10 ]; then
+    n=$((n + 1))
+    report_fail "$n" "pm" "$bg_seen results instead of 10:"$'\n'"$(cat "$work/pm.txt")"
+  fi
 fi
 
 echo "passed: $pass failed: $fail"

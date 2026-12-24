@@ -5,6 +5,10 @@ cstar <file.cst> [args...]              # shorthand for `run`
 cstar run   [<file.cst> [args...]]      # compile (cached) and execute
 cstar build [<file.cst>] [-o out]       # emit a native executable
 cstar check [<file.cst>]                # parse + analyse only
+cstar start [--name <name>] [<file.cst> [args...]]   # run in the background
+cstar start | stop | restart | delete <name>
+cstar list
+cstar logs  <name> [-n <lines>] [-f]
 cstar --help | -h
 cstar --version | -v                    # prints: cstar 0.4.0
 ```
@@ -91,13 +95,18 @@ as unused. Diagnostics can therefore point into imported files. See
 Lexer and parser errors stop at the *first* error. The semantic pass reports
 **every** error it finds before failing.
 
+### `start`, `stop`, `restart`, `delete`, `list`, `logs`
+
+Keep programs running in the background, start them again after a crash and
+read their output: see [background programs](processes.md) (SPEC §10.1).
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | `0` | success (including an empty program) |
-| `1` | lexer/parser error, semantic error, uncaught runtime exception, unreadable source file, missing `clang`, or a failed `clang` run |
-| `2` | usage error: no input file (and no `./index.cst`), a path not ending in `.cst`, a default `build` output that is an existing directory, an unknown option, `-o` without a path, extra arguments to `check` |
+| `1` | lexer/parser error, semantic error, uncaught runtime exception, unreadable source file, missing `clang`, or a failed `clang` run; for the background commands also an unknown app name, or an app that is already running |
+| `2` | usage error: no input file (and no `./index.cst`), a path not ending in `.cst`, a default `build` output that is an existing directory, an unknown option, `-o` without a path, extra arguments to `check`, an invalid app name |
 
 Usage errors print `error: <reason>` followed by the usage text on stderr.
 
@@ -162,12 +171,15 @@ cstar toolchain requires clang to build programs` and exits `1`.
 | Variable | Effect |
 |---|---|
 | `XDG_CACHE_HOME` | base of the cache directory (default `~/.cache`) |
+| `XDG_STATE_HOME` | base of the data of [background programs](processes.md) (default `~/.local/state`) |
 | `TMPDIR` | base of the per-build scratch directory (default `/tmp`) |
 | `CSTAR_PATH` | colon-separated (`;` on Windows) extra roots searched for imported modules, after the importing file's directory and the working directory |
 | `PATH` | must contain `clang`, unless the driver is in an SDK folder with its own compiler (a cached `run` calls no compiler) |
 
 No other environment variable or configuration file is read by the driver on
-Linux. Programs read their own variables with `env()`. On
+Linux. Programs read their own variables with `env()`; the
+runtime itself reads `CSTAR_UNBUFFERED`: with the value `1`, a program writes
+its output after every `print` even to a file or pipe (SPEC §10.1). On
 Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
 `TMPDIR` (below).
 
@@ -187,6 +199,8 @@ The Windows SDK folder carries its own compiler: llvm-mingw's clang in
 - `build tools\scan.cst` writes `scan.exe` in the current folder.
 - The run cache is `%LOCALAPPDATA%\cstar\` (entries `<key>.exe`), or
   `%XDG_CACHE_HOME%\cstar\` when `XDG_CACHE_HOME` is set.
+- [Background programs](processes.md) keep their data in
+  `%LOCALAPPDATA%\cstar\state\`, and `stop` ends a program at once.
 - Scratch folders (`cstar-XXXXXX`) go under `%TEMP%` (Windows' order: `%TMP%`,
   `%TEMP%`, `%USERPROFILE%`) and are removed as on Linux; `TMPDIR` is not used.
 - `CSTAR_PATH` entries are separated by `;`, as in

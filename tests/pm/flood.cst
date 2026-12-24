@@ -1,0 +1,14 @@
+// 500 000 numbered lines (26 MB, two log rotations) in 100 portions, then waits
+state = {"n": 0}
+
+portion():
+    n = state["n"]
+    if n < 500000:
+        for i in range(n + 1, n + 5001):
+            print("line " + str(i) + " ........................................")
+        state["n"] = n + 5000
+        if n + 5000 == 500000:
+            print("flood done")
+
+every(0.02, portion)
+run_loop()

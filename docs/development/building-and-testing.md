@@ -407,7 +407,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **531 checks = 504 program cases + 27 extra checks**. A full run
+Current size: **551 checks = 514 program cases + 37 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -444,7 +444,7 @@ returns (the `extern_cache` check builds two libraries that differ only there).
 names a Windows-targeting clang, and a compiler that is a `.exe` gets its paths in
 Windows form (the Windows harness uses this with the SDK's `clang.exe`).
 
-Twenty-seven extra CLI-level checks follow the cases:
+Thirty-seven extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -475,6 +475,7 @@ Twenty-seven extra CLI-level checks follow the cases:
 | `procmem_denied` | `proc_open` of a target that allows nothing raises `permission denied for process <pid>`: as root, peek runs as `nobody` (`setpriv`); otherwise Yama's `ptrace_scope` ≥ 1 refuses it. A non-root run with `ptrace_scope` 0 cannot be refused and reports SKIP, which fails the run under `CI=true` |
 | `procmem_gone` | a target that has exited and been waited for: `no process with id <pid>` |
 | `clang_avx10_quiet` | no compile prints a warning about the CPU (SPEC §10): a `clang` shim first on `PATH` appends `-mavx512f -mavx10.1-256`, so any x86-64 host looks to clang 18 like an AVX10 CPU (Intel Xeon 6), and `cstar build` must exit 0 with empty stderr. A clang that cannot print that warning at all (clang 14) passes without the build |
+| `pm_*` (ten checks) | the background-program commands (SPEC §10.1) with real processes, `tests/pm/run.sh` (needs `ps`, `setsid` and `python3`): `pm_detach` (a server outlives its killed session), `pm_crash`, `pm_give_up`, `pm_stop` (a program that ignores `SIGTERM`), `pm_restart` (a source that does not compile), `pm_logs`, `pm_follow` (26 MB across two rotations), `pm_names`, `pm_parallel` (commands at the same time) and `pm_damaged` (broken state files). They mostly wait, so they run beside the cases and are reported last. Each has its own `XDG_STATE_HOME` and fails if a process is left. Alone: `mkdir -p /tmp/pm && bash tests/pm/run.sh build/cstar /tmp/pm pm_stop`. They do not run on Windows yet |
 
 ### Isolation
 

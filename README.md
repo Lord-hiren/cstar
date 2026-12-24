@@ -197,7 +197,7 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 | [Modules and imports](docs/guide/modules.md) | multi-file programs, selective loading, zero runtime cost |
 | [Gotchas](docs/guide/gotchas.md) | what surprises Python programmers |
 | [Errors and diagnostics](docs/guide/errors-and-diagnostics.md) | reading messages, exit codes |
-| [CLI reference](docs/guide/cli.md) | `run`, `build`, `check`, the cache |
+| [CLI reference](docs/guide/cli.md) | `run`, `build`, `check`, the cache, background programs |
 | [Builtins guide](docs/guide/builtins.md) | all 92 builtins, methods, files |
 | [`SPEC.md`](SPEC.md) | the normative specification ([map by topic](docs/reference/spec-map.md)) |
 | [Known issues](docs/reference/known-issues.md) | reproduced bugs with workarounds |

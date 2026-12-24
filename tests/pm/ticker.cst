@@ -1,0 +1,9 @@
+// prints a counter for ever: every line must reach the log at once
+state = {"n": 0}
+
+tick():
+    state["n"] = state["n"] + 1
+    print("tick " + str(state["n"]))
+
+every(0.05, tick)
+run_loop()

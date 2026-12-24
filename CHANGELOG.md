@@ -53,6 +53,17 @@ the Unreleased section use the names of their time. For the narrative see
   by extension, `index.html` for a folder, `Last-Modified` with 304 for
   `If-Modified-Since`, and nothing outside the folder (`..`, dot files and
   links out of it are 404).
+- **Background programs** (SPEC §10.1): `cstar start api.cst 8080` compiles a
+  program and keeps it running without a terminal, and starts it again after a
+  crash (with growing delays; after 8 quick crashes in a row it gives up).
+  `stop`, `restart`, `delete`, `list` and `logs [-n <lines>] [-f]` do the
+  rest. `restart` compiles first, so a version that does not compile never
+  replaces a running one. Each app has its own supervising process and a log
+  that is rotated at 10 MiB. Apps do not start with the computer yet, and the
+  Windows version has been built but not yet run
+  ([guide](docs/guide/processes.md)).
+- **`CSTAR_UNBUFFERED=1`** in a program's environment makes each `print`
+  appear at once in a file or pipe, as on a terminal.
 - **Benchmarks against Node.js.** `bash bench/run-server.sh` serves the same
   three routes (`GET /plain`, `GET /json`, `POST /echo/<id>`) from cstar's
   `http_app` and from Node.js's `http` module, checks every reply byte for

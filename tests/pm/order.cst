@@ -1,0 +1,10 @@
+// standard output and standard error in the order written
+cinclude "<stdio.h>"
+
+cfunc complain(s: text) -> None:
+    fprintf(stderr, "%s\n", s);
+
+print("out 1")
+complain("err 1")
+print("out 2")
+complain("err 2")

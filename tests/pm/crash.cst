@@ -1,0 +1,3 @@
+// ends at once with an uncaught error
+print("crashing")
+print([1][5])

@@ -1,0 +1,12 @@
+// an HTTP server: prints its port; "/" answers its arguments and a file of its folder
+hello(req):
+    f = open("marker.txt")
+    text = f.read()
+    f.close()
+    return str(args()) + " " + text.strip() + " " + str(env("PM_PROBE", "none"))
+
+app = http_app()
+app.route("GET", "/", hello)
+app.listen("127.0.0.1", 0)
+print("port " + str(app.port))
+run_loop()

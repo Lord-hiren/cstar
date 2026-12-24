@@ -1,0 +1,12 @@
+// ignores SIGTERM and starts a second process that ignores it too
+cinclude "<signal.h>"
+cinclude "<unistd.h>"
+
+cfunc deaf() -> None:
+    signal(SIGTERM, SIG_IGN);
+    if (fork() == 0) for (;;) pause();
+
+deaf()
+print("deaf")
+every(60, deaf)
+run_loop()

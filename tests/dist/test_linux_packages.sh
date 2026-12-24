@@ -122,7 +122,7 @@ if [ -n "$old_deb" ]; then
 fi
 
 d=""
-if ! apt-get install -y -q "$deb" python3 >> "$work/apt.log" 2>&1; then
+if ! apt-get install -y -q "$deb" python3 procps >> "$work/apt.log" 2>&1; then
   d+="apt-get install failed:"$'\n'"$(tail -n 15 "$work/apt.log")"$'\n'
 else
   command -v clang > /dev/null || d+="clang was not installed with the package"$'\n'
