@@ -34,7 +34,7 @@ unlocks the next:
 ## Current Milestone
 
 **v0.6 Built-in Server & JSON** (v0.6.0)
-Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 ✅ (2026-12-21); Phase 18 ✅ (2026-12-22); Phase 19 in progress (19-01 ✅ 2026-12-22: Node.js baseline recorded; 19-02 ✅ 2026-12-23: size-class pages; 19-03 ✅ 2026-12-23: smaller instances; 19-04 ✅ 2026-12-24: the records gap)
+Status: 🚧 In progress — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 ✅ (2026-12-21); Phase 18 ✅ (2026-12-22); Phase 19 in progress (19-01 ✅ 2026-12-22: Node.js baseline recorded; 19-02 ✅ 2026-12-23: size-class pages; 19-03 ✅ 2026-12-23: smaller instances; 19-04 ✅ 2026-12-24: the records gap; 19-05 ✅ 2026-12-24: the process manager on Linux)
 Phases: 4 of 5 complete (details under Planned Milestones → v0.6)
 
 v0.4 and v0.5 are code-complete; their milestone closes wait on publishing 0.4.0 (below: the v0.4 record).
@@ -297,4 +297,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-24 (19-05 planned: the process manager)*
+*Last updated: 2026-12-24 (19-05 complete: the process manager on Linux)*
