@@ -1,4 +1,5 @@
-// src/main.cpp — cstar CLI driver: run / build / check.
+// src/main.cpp — cstar CLI driver: run / build / check
+// (the background-program commands are in src/manager.cpp).
 //
 // Implements the CLI contract in docs/contracts/m1-semantics.md §9 and drives the
 // compile pipeline of §10:
@@ -20,6 +21,7 @@
 #include "cpu_fingerprint.h"
 #include "diagnostics.h"
 #include "frontend.h"
+#include "manager.h"
 #include "modules.h"
 #include "platform.h"
 #include "runtime_embed.h"
@@ -48,6 +50,10 @@ void print_usage(std::FILE* out) {
       "       cstar run [<file.cst> [args...]]\n"
       "       cstar build [<file.cst>] [-o out]\n"
       "       cstar check [<file.cst>]\n"
+      "       cstar start [--name <name>] [<file.cst> [args...]]\n"
+      "       cstar start | stop | restart | delete <name>\n"
+      "       cstar list\n"
+      "       cstar logs <name> [-n <lines>] [-f]\n"
       "       cstar --help\n"
       "       cstar --version\n"
       "source files use the .cst extension;\n"
@@ -421,7 +427,8 @@ bool load_program(const std::string& source_path, bool check, Loaded& p) {
   return true;
 }
 
-// `source_path` compiled to the executable `out`, as `build` does it. 0, or 1 after a message.
+// `source_path` compiled to the executable `out`, as `build` does it; also
+// what `cstar start` runs (manager.cpp). 0, or 1 after a message.
 int build_program(const std::string& source_path, const std::string& out) {
   Loaded p;
   if (!load_program(source_path, false, p)) return 1;
@@ -446,6 +453,13 @@ int main(int argc, char** argv) {
   if (args[0] == "--version" || args[0] == "-v") {
     std::printf("cstar %s\n", kVersion);
     return 0;
+  }
+
+  // SPEC §10.1: background programs.
+  if (cstar::is_manager_command(args[0])) {
+    const cstar::ManagerHooks hooks = {build_program, usage_error,
+                                       source_path_error, kDefaultEntry};
+    return cstar::manager_main(args, hooks);
   }
 
   Mode mode = Mode::Run;
