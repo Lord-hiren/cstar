@@ -222,6 +222,10 @@ runs end-to-end checks of the Windows run path:
 - `loop_winsock`: the `loop_python` check through `cstar.exe`: the event loop
   (`WSAPoll`, SPEC §5.11.13) serving 50 concurrent Python clients. Without
   Python the check is skipped.
+- `pm_win_detach`, `pm_win_crash`, `pm_win_stop`, `pm_win_restart`,
+  `pm_win_follow`: background programs (SPEC §10.1), `tests/pm/run_windows.sh`.
+  `cstar enable` changes the user's registry, so only the setup's install test
+  runs it;
 - `http_winsock`: the `http_python` check through `cstar.exe`: the HTTP server
   (SPEC §5.11.14) and its static files against Python's `http.client`, with
   the same expected output as on Linux. The client is told `windows`, so it
@@ -386,7 +390,7 @@ or `FAIL <name>` with indented details, then a summary line. Each script exits
 | Script | Checks |
 |---|---|
 | `test_linux_packages.sh <dist> [<old dist>]` | the `.deb`: apt install (pulls in clang and the libcurl headers) over the older `.deb` (`deb_upgrade`: dpkg lists the new version), `--version`, the whole suite through `/usr/bin/cstar`, purge; the `.tar.gz`: `install.sh --prefix` over the older tarball's install (`tgz_upgrade`: only `bin/cstar` left), `run` and `build`, `--uninstall` |
-| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip> [-OldSetup <exe>] [-ExpectSigner <subject>]` | upgrades from the older setup: into another folder (`upgrade_other_folder`: the old folder and its PATH entry gone), into the same folder with stray files planted (`upgrade_same_folder`: files equal to the SDK), while `cstar.exe` runs (`upgrade_while_running`: exit 3, nothing changed, then success), then uninstall (`upgrade_cleanup`); then the setup: silent install, the Authenticode signer of the setup, the installed and the zipped `cstar.exe` (`signatures`, with `-ExpectSigner <subject>`) into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, the VS Code extension's CLI lookup finding the installed `cstar.exe` (`extension_finds_cli`), reinstall, uninstall, the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
+| `test_windows_setup.ps1 -Setup <exe> -Sdk <folder> -Zip <zip> [-OldSetup <exe>] [-ExpectSigner <subject>]` | upgrades from the older setup: into another folder (`upgrade_other_folder`: the old folder and its PATH entry gone), into the same folder with stray files planted (`upgrade_same_folder`: files equal to the SDK), while `cstar.exe` runs (`upgrade_while_running`: exit 3, nothing changed, then success), then uninstall (`upgrade_cleanup`); then the setup: silent install, the Authenticode signer of the setup, the installed and the zipped `cstar.exe` (`signatures`, with `-ExpectSigner <subject>`) into a folder whose name has a space and an accented letter, files equal to the SDK, the Apps entry, the PATH entry, `--version`/`run`/`build` from a terminal that takes PATH from the registry, the VS Code extension's CLI lookup finding the installed `cstar.exe` (`extension_finds_cli`), reinstall, an enabled app started by the command of the `Run` registry value (`apps_at_logon`), uninstall (the apps' data stays), the user PATH equal to the snapshot taken first; the zip: one top folder, files equal to the SDK |
 
 The older packages come from `make dist-windows dist-linux VERSION=0.3.99-upgradetest DIST=dist-old`
 (above). Without them the upgrade checks print `SKIP`, which fails the run
@@ -407,7 +411,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **551 checks = 514 program cases + 37 extra checks**. A full run
+Current size: **553 checks = 514 program cases + 39 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -475,7 +479,7 @@ Thirty-seven extra CLI-level checks follow the cases:
 | `procmem_denied` | `proc_open` of a target that allows nothing raises `permission denied for process <pid>`: as root, peek runs as `nobody` (`setpriv`); otherwise Yama's `ptrace_scope` ≥ 1 refuses it. A non-root run with `ptrace_scope` 0 cannot be refused and reports SKIP, which fails the run under `CI=true` |
 | `procmem_gone` | a target that has exited and been waited for: `no process with id <pid>` |
 | `clang_avx10_quiet` | no compile prints a warning about the CPU (SPEC §10): a `clang` shim first on `PATH` appends `-mavx512f -mavx10.1-256`, so any x86-64 host looks to clang 18 like an AVX10 CPU (Intel Xeon 6), and `cstar build` must exit 0 with empty stderr. A clang that cannot print that warning at all (clang 14) passes without the build |
-| `pm_*` (ten checks) | the background-program commands (SPEC §10.1) with real processes, `tests/pm/run.sh` (needs `ps`, `setsid` and `python3`): `pm_detach` (a server outlives its killed session), `pm_crash`, `pm_give_up`, `pm_stop` (a program that ignores `SIGTERM`), `pm_restart` (a source that does not compile), `pm_logs`, `pm_follow` (26 MB across two rotations), `pm_names`, `pm_parallel` (commands at the same time) and `pm_damaged` (broken state files). They mostly wait, so they run beside the cases and are reported last. Each has its own `XDG_STATE_HOME` and fails if a process is left. Alone: `mkdir -p /tmp/pm && bash tests/pm/run.sh build/cstar /tmp/pm pm_stop`. They do not run on Windows yet |
+| `pm_*` (twelve checks) | the background-program commands (SPEC §10.1) with real processes, `tests/pm/run.sh` (needs `ps`, `setsid` and `python3`): `pm_detach` (a server outlives its killed session), `pm_crash`, `pm_give_up`, `pm_stop` (a program that ignores `SIGTERM`), `pm_restart` (a source that does not compile), `pm_logs`, `pm_follow` (26 MB across two rotations), `pm_names`, `pm_parallel` (commands at the same time), `pm_damaged` (broken state files), `pm_boot` (enabled apps start from the systemd unit's own command) and `pm_boot_errors`. The last two put recording stand-ins for `systemctl` and `loginctl` on `PATH`, so they don't change the login setup of the machine. They mostly wait, so they run beside the cases and are reported last. Each has its own `XDG_STATE_HOME` and fails if a process is left. Alone: `mkdir -p /tmp/pm && bash tests/pm/run.sh build/cstar /tmp/pm pm_stop`. Windows has its own: `pm_win_*`, `tests/pm/run_windows.sh` |
 
 ### Isolation
 

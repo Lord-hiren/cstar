@@ -27,7 +27,7 @@ node editors/vscode/test/smoke.js      # runs natively on Windows
 
 ```bash
 make                                   # build/cstar (also precompiles + embeds the runtime)
-make test                              # bash tests/run_tests.sh: builds the extern test library, then every tests/cases/*.cst + 37 CLI checks (~30 s; needs python3; a skipped check fails under CI=true)
+make test                              # bash tests/run_tests.sh: builds the extern test library, then every tests/cases/*.cst + 39 CLI checks (~30 s; needs python3; a skipped check fails under CI=true)
 make clean                             # rm -rf build build-win dist tests/cases/lib/ffi
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
 make sdk                               # build-win/sdk/: bin/cstar.exe + toolchain/ (the bundled clang), README.txt, LICENSE.txt
@@ -75,7 +75,7 @@ src/modules.cpp   link_imports: resolve, reject cycles, mangle (__csm<id>_<name>
 src/semantic.cpp  5 phases — reports ALL errors
 src/codegen.cpp   AST → gen.c (+ native-int lane, definite assignment, alloc-free proof)
 src/main.cpp      CLI, cache key (built-in SHA-256, src/sha256.cpp), runtime-object cache, clang invocations
-src/manager.cpp   start/stop/restart/delete/list/logs (SPEC §10.1): one supervising cstar process per app, state in ~/.local/state/cstar
+src/manager.cpp   start/stop/restart/delete/enable/disable/list/logs (SPEC §10.1): one supervising cstar process per app, state in ~/.local/state/cstar
 src/platform*     the driver's only OS layer: platform.h; platform_posix.cpp (Linux), platform_win.cpp (Windows)
 runtime/          cstar_rt.{h,c}; OS calls via cs_os_* — POSIX in cstar_rt.c, Windows in cstar_rt_win.c (included last, _WIN32 only)
 ```
@@ -107,7 +107,7 @@ runtime/          cstar_rt.{h,c}; OS calls via cs_os_* — POSIX in cstar_rt.c, 
 - Every bug fix lands with a regression case. Never loosen a test to make it pass.
 - The harness isolates `XDG_CACHE_HOME` and scratch dirs per run.
 - The `procmem_` checks run `tests/procmem/target.c` as a second process and read and write it with `tests/procmem/peek.cst`; as root, the refused-permission check runs peek as `nobody` (`setpriv`).
-- The `pm_*` checks (`tests/pm/run.sh CSTAR WORKDIR [CHECK...]`) start real background programs, each check with its own `XDG_STATE_HOME`; the harness runs them beside the cases. They wait on conditions with a deadline, never a fixed time, and fail if a process is left. Linux only so far.
+- The `pm_*` checks (`tests/pm/run.sh CSTAR WORKDIR [CHECK...]`) start real background programs, each check with its own `XDG_STATE_HOME`; the harness runs them beside the cases. They wait on conditions with a deadline, never a fixed time, and fail if a process is left. `systemctl`/`loginctl` are stand-ins there, so no check changes the machine's login setup. On Windows `tests/pm/run_windows.sh` (the `pm_win_*` checks); `enable` is tested there only by `tests/dist/test_windows_setup.ps1`.
 - The `ext_`/`rt_ext_` cases call `tests/ffi/cstest.c`, which the harness builds into the git-ignored `tests/cases/lib/ffi/` before the cases. To run one of them on its own, run `bash tests/ffi/build.sh` once first. The Windows harness builds `cstest.dll` there itself, with the SDK's clang (`build.sh --dll`).
 
 ## Rules that are easy to break

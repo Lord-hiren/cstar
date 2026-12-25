@@ -59,9 +59,14 @@ the Unreleased section use the names of their time. For the narrative see
   `stop`, `restart`, `delete`, `list` and `logs [-n <lines>] [-f]` do the
   rest. `restart` compiles first, so a version that does not compile never
   replaces a running one. Each app has its own supervising process and a log
-  that is rotated at 10 MiB. Apps do not start with the computer yet, and the
-  Windows version has been built but not yet run
+  that is rotated at 10 MiB. The Windows version has been built but not yet run
   ([guide](docs/guide/processes.md)).
+- **Apps that start with the computer** (SPEC §10.1): `cstar enable <name>` makes
+  an app start whenever the computer does, `cstar disable <name>` ends that, and
+  `cstar list` shows it under `BOOT`. The program of the last `start` or
+  `restart` runs, so nothing is compiled then. On Linux one systemd user service
+  starts all enabled apps, also with nobody logged in; on Windows they start
+  when the user logs on.
 - **`CSTAR_UNBUFFERED=1`** in a program's environment makes each `print`
   appear at once in a file or pipe, as on a terminal.
 - **Benchmarks against Node.js.** `bash bench/run-server.sh` serves the same
