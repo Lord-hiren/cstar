@@ -22,7 +22,8 @@
 # run_tests.sh's http_local check, TCP (Winsock) against Python's socket
 # module (tcp_winsock, run_tests.sh's tcp_python), the event loop (WSAPoll)
 # against 50 Python clients (loop_winsock, loop_python), the HTTP server and its
-# static files against Python's http.client (http_winsock, http_python), the time of a refused ::1
+# static files against Python's http.client (http_winsock, http_python), background programs
+# (pm_win_*, tests/pm/run_windows.sh), the time of a refused ::1
 # connect and of the `localhost` fallback to 127.0.0.1 (tcp_localhost_win,
 # printed in the end-to-end summary line), args()/env() with non-ASCII arguments and
 # variables (the argenv check), the missing-compiler message, and extern on
@@ -511,6 +512,23 @@ else
   wait "$tcp_pid" 2>/dev/null
   tcp_pid=""
   e2e http_winsock "$d"
+fi
+
+# Background programs (SPEC §10.1): tests/pm/run_windows.sh. `cstar enable` is
+# not among them, because it changes the user's registry; the setup's install
+# test (tests/dist/test_windows_setup.ps1) has it.
+pm_checks="pm_win_detach pm_win_crash pm_win_stop pm_win_restart pm_win_follow"
+if [ -z "$py" ]; then
+  for c in $pm_checks; do e2e_skipped "$c" "no Python on this machine"; done
+else
+  rm -rf "$w/pm"
+  mkdir "$w/pm"
+  CSTAR_POWERSHELL="$powershell" CSTAR_PY="$py" \
+    bash tests/pm/run_windows.sh "$w/pm" $pm_checks >"$w/pm.txt" 2>&1 </dev/null
+  for c in $pm_checks; do
+    d="$(cat "$w/pm/$c.detail" 2>/dev/null || echo "  no result: $(tail -n 3 "$w/pm.txt")")"
+    e2e "$c" "${d:+$d$'\n'}"
+  done
 fi
 
 # tcp_connect on loopback, timed (SPEC §5.11.12): ::1 is refused by a

@@ -53,8 +53,11 @@
 #                  through the folder the setup recorded in HKCU\Software\cstar
 #   reinstall      the setup run again into the same folder exits with 0 and
 #                  leaves one PATH entry
-#   uninstall      the uninstaller removes the folder, both HKCU keys and the
-#                  run cache
+#   apps_at_logon  cstar enable writes the Run value cstar-apps; its command, run
+#                  as Windows does at logon, starts the stopped app; disable
+#                  removes the value and leaves the app running
+#   uninstall      the uninstaller removes the folder, both HKCU keys, the
+#                  Run value and the run cache, but not the apps' data
 #   path_restored  the user PATH value and its registry kind equal the snapshot
 #   zip            the zip holds the SDK's files, byte-identical, under one top
 #                  folder named like the zip
@@ -98,11 +101,13 @@ $dirOld = Join-Path $env:LOCALAPPDATA ('Programs\cstar old ' + $eAcute)
 $appKey = 'HKCU:\Software\cstar'
 $uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\cstar'
 $cache = Join-Path $env:LOCALAPPDATA 'cstar'
+$appData = Join-Path $env:LOCALAPPDATA 'cstar-state'
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('cstar-setup-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
-if ((Test-Path $uninstKey) -or (Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $dirOld)) {
-    Write-Output "error: cstar is already installed here (or $dir or $dirOld exists); run this on a throwaway machine"
+if ((Test-Path $uninstKey) -or (Test-Path -LiteralPath $appData) -or (Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $dirOld)) {
+    Write-Output "error: cstar is already installed here (or $dir, $dirOld or $appData exists); run this on a throwaway machine"
     exit 2
 }
 New-Item -ItemType Directory -Path $work | Out-Null
@@ -135,6 +140,13 @@ function Check([string]$name, [scriptblock]$body) {
         Write-Output "FAIL $name"
         foreach ($line in $problems) { Write-Output ('  ' + $line) }
     }
+}
+
+# The Run value that starts the enabled apps at logon; '' without one.
+function Get-RunValue {
+    $k = Get-Item -Path $runKey -ErrorAction SilentlyContinue
+    if ($k) { return [string]$k.GetValue('cstar-apps', '') }
+    return ''
 }
 
 # The user PATH as stored: value (unexpanded) and registry kind, or absent.
@@ -279,8 +291,13 @@ if (-not $OldSetup) {
         if ($code -ne 0) { $p.Add("the older setup exited with $code"); return }
         $old = (Get-ItemProperty -Path $uninstKey).DisplayVersion
         if ($old -ne $oldVersion) { $p.Add("the older setup's DisplayVersion is '$old', expected '$oldVersion'") }
+        # As if an app had been enabled with the older install.
+        if (-not (Test-Path $runKey)) { New-Item -Path $runKey | Out-Null }
+        Set-ItemProperty -Path $runKey -Name 'cstar-apps' -Value ('"' + $dirOld + '\bin\cstar.exe" "--start-enabled"')
         $code = Run-Setup
         if ($code -ne 0) { $p.Add("the setup exited with $code"); return }
+        $want = '"' + $bin + '\cstar.exe" "--start-enabled"'
+        if ((Get-RunValue) -ne $want) { $p.Add("the Run value is '$(Get-RunValue)', expected '$want'") }
         if (Test-Path -LiteralPath $dirOld) { $p.Add("the older folder $dirOld is still there") }
         $n = Count-Entry (Get-UserPath).Value (Join-Path $dirOld 'bin')
         if ($n -ne 0) { $p.Add("the user PATH still names $dirOld\bin $n times") }
@@ -476,9 +493,57 @@ Check 'reinstall' {
     if ($entry.DisplayVersion -ne $version) { $p.Add("DisplayVersion is '$($entry.DisplayVersion)'") }
 }
 
+Check 'apps_at_logon' {
+    param($p)
+    $exe = Join-Path $bin 'cstar.exe'
+    # Its output goes to files: a pipe here would hide a supervisor that keeps it open.
+    function Cstar([string]$arguments, [int]$want) {
+        $r = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $work -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput (Join-Path $work 'pm.out') -RedirectStandardError (Join-Path $work 'pm.err')
+        $null = $r.Handle  # without it ExitCode stays empty in Windows PowerShell
+        if (-not $r.WaitForExit(120000)) { $r.Kill(); $p.Add("cstar $arguments did not end"); return '' }
+        $text = [IO.File]::ReadAllText((Join-Path $work 'pm.out')) + [IO.File]::ReadAllText((Join-Path $work 'pm.err'))
+        if ($r.ExitCode -ne $want) { $p.Add("cstar ${arguments}: exit $($r.ExitCode), expected ${want}: $text") }
+        return $text
+    }
+    [IO.File]::WriteAllText((Join-Path $work 'tick.cst'), "tick():`n    print(`"tick`")`n`nevery(0.2, tick)`nrun_loop()`n", $utf8)
+    if ((Get-RunValue) -ne '') { $p.Add("before enable the Run value is '$(Get-RunValue)'") }
+    try {
+        $null = Cstar 'start tick.cst' 0
+        $null = Cstar 'enable tick' 0
+        $value = Get-RunValue
+        if ($value -notlike ('"' + $exe + '"*--start-enabled*')) { $p.Add("after enable the Run value is '$value'") }
+        $null = Cstar 'stop tick' 0
+        $list = Cstar 'list' 0
+        if ($list -notmatch 'tick\s+stopped') { $p.Add("after stop: $list") }
+        if ($value) {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $exe
+            $psi.Arguments = $value.Substring($exe.Length + 2).Trim()
+            $psi.WorkingDirectory = $env:SystemRoot
+            $psi.UseShellExecute = $false
+            $boot = [Diagnostics.Process]::Start($psi)
+            if (-not $boot.WaitForExit(60000)) { $boot.Kill(); $p.Add('the Run command did not end') }
+            elseif ($boot.ExitCode -ne 0) { $p.Add("the Run command exited with $($boot.ExitCode)") }
+        }
+        $list = Cstar 'list' 0
+        if ($list -notmatch 'tick\s+running') { $p.Add("after the Run command: $list") }
+        $null = Cstar 'disable tick' 0
+        if ((Get-RunValue) -ne '') { $p.Add("after disable the Run value is '$(Get-RunValue)'") }
+        $list = Cstar 'list' 0
+        if ($list -notmatch 'tick\s+running') { $p.Add("after disable: $list") }
+        $null = Cstar 'enable tick' 0  # for the uninstaller to remove
+    } finally {
+        $null = Cstar 'stop tick' 0
+    }
+}
+
 Check 'uninstall' {
     param($p)
     foreach ($l in (Uninstall-At $dir)) { $p.Add($l) }
+    if ((Get-RunValue) -ne '') { $p.Add("the Run value is still there: '$(Get-RunValue)'") }
+    if (-not (Test-Path -LiteralPath (Join-Path $appData 'apps\tick\settings'))) { $p.Add("the apps' data in $appData is gone") }
+    Remove-Item -LiteralPath $appData -Recurse -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $cache) { $p.Add("the run cache $cache is still there") }
 }
 

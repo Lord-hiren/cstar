@@ -37,6 +37,7 @@ ManifestDPIAware true
 !include "LogicLib.nsh"
 
 !define APP_KEY "Software\cstar"
+!define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\cstar"
 !define REPO_URL "https://github.com/Lord-hiren/cstar"
 ; The SDK's longest relative path is 80 characters; a folder of at most 150
@@ -50,6 +51,7 @@ InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
 BrandingText "cstar ${VERSION}"
 ShowInstDetails show
 ShowUninstDetails show
+Var BootValue  ; what starts the enabled apps at logon, "" without one
 
 VIProductVersion "${VI_VERSION}"
 VIAddVersionKey "ProductName" "cstar"
@@ -178,6 +180,10 @@ Section "cstar (required)" SecMain
   StrCpy $R0 "$INSTDIR"
   Call EnsureNotRunning
 
+  ; Set while an app is enabled (cstar enable); the uninstaller of an earlier
+  ; install removes it.
+  ReadRegStr $BootValue HKCU "${RUN_KEY}" "cstar-apps"
+
   ; An earlier install in another folder is uninstalled first, so an old
   ; cstar can never stay on PATH ahead of this one.
   ReadRegStr $0 HKCU "${APP_KEY}" "InstallDir"
@@ -198,6 +204,11 @@ Section "cstar (required)" SecMain
   RMDir /r "$INSTDIR\toolchain"
   File /r "${SDK}/*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
+
+  ; The apps go on starting at logon, now with this cstar.
+  ${If} $BootValue != ""
+    WriteRegStr HKCU "${RUN_KEY}" "cstar-apps" '"$INSTDIR\bin\cstar.exe" "--start-enabled"'
+  ${EndIf}
 
   WriteRegStr HKCU "${APP_KEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "cstar ${VERSION}"
@@ -242,6 +253,9 @@ Section "Uninstall"
     nsExec::ExecToLog '"$PLUGINSDIR\pathedit.exe" remove "$INSTDIR\bin"'
     Pop $0
   ${EndIf}
+
+  ; Without cstar.exe the apps can't start at logon (cstar enable).
+  DeleteRegValue HKCU "${RUN_KEY}" "cstar-apps"
 
   ; Only what the setup installed, by name; the folder itself only if empty.
   RMDir /r "$INSTDIR\bin"
