@@ -3270,6 +3270,8 @@ cstar start <name>                                  # start a stopped app again
 cstar stop <name>
 cstar restart <name>                                # compile again and replace
 cstar delete <name>                                 # stop it and remove its data
+cstar enable <name>                                 # start it when the computer starts
+cstar disable <name>                                # no longer
 cstar list
 cstar logs <name> [-n <lines>] [-f]
 ```
@@ -3304,10 +3306,31 @@ cstar logs <name> [-n <lines>] [-f]
   started, and `restarted '<name>'` is printed. An app that is not running is
   started.
 - **`delete`** stops the app, removes its data and prints `deleted '<name>'`.
+- **`enable`** makes the app start with the computer and prints
+  `enabled '<name>'`; **`disable`** ends that and prints `disabled '<name>'`.
+  Neither starts or stops the app now. Both succeed when there is nothing to
+  change. The setting is kept by `start`, `stop` and `restart` and goes with
+  `delete`.
+- **When the computer starts,** every enabled app that is not running is
+  started, also one that was stopped or had failed before. Nothing is compiled:
+  the program of the last `start` or `restart` runs, with its folder and
+  arguments and the environment that the system gives the user's services. An
+  app that cannot be started has `failed`; the others start all the same.
+  - On Linux this is the systemd user service `cstar-apps.service`, in
+    `$XDG_CONFIG_HOME/systemd/user/` or `~/.config/systemd/user/`. User services
+    run without a login only when *lingering* is on for the account. `enable`
+    turns it on if needed and prints
+    `lingering is now on for this account, so its services run without a login`;
+    `disable` leaves it on.
+  - On Windows this is the value `cstar-apps` of the user's `Run` registry key,
+    so apps start when the user logs on.
+  - It is there while at least one app is enabled. If it can't be installed:
+    `error: cannot start apps with the computer: <reason>`, exit 1, and the app
+    is not enabled.
 - **`list`** prints one line per app: name, status (`running`, `waiting` before
   a restart, `finished`, `stopped`, `failed`), process id, time since the
-  current process started, number of restarts, and source file. Without apps:
-  `no apps`.
+  current process started, number of restarts, whether it is enabled (`yes`,
+  `no`), and source file. Without apps: `no apps`.
 - **`logs`** prints the last 20 lines (`-n`) of what the program wrote to
   standard output and standard error, in the order written. `-f` keeps
   printing new output until interrupted. Lines that begin with `[cstar] ` are
@@ -3317,7 +3340,7 @@ cstar logs <name> [-n <lines>] [-f]
   absolute path, else `~/.local/state/cstar/`; on Windows
   `%LOCALAPPDATA%\cstar\state\`. Only the user can read it.
 - Each app has its own supervising `cstar` process. When it ends, for whatever
-  reason, the program ends too. Apps are not started when the computer starts.
+  reason, the program ends too.
 - An unknown name is `error: no app named '<name>'`, exit 1. Wrong arguments are
   usage errors, exit 2.
 
