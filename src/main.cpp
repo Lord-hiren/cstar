@@ -52,6 +52,7 @@ void print_usage(std::FILE* out) {
       "       cstar check [<file.cst>]\n"
       "       cstar start [--name <name>] [<file.cst> [args...]]\n"
       "       cstar start | stop | restart | delete <name>\n"
+      "       cstar enable | disable <name>\n"
       "       cstar list\n"
       "       cstar logs <name> [-n <lines>] [-f]\n"
       "       cstar --help\n"

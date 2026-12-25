@@ -3338,7 +3338,7 @@ cstar logs <name> [-n <lines>] [-f]
   the previous log, replacing the one before, and a new one begins.
 - **Data** is kept per user in `$XDG_STATE_HOME/cstar/` when that is an
   absolute path, else `~/.local/state/cstar/`; on Windows
-  `%LOCALAPPDATA%\cstar\state\`. Only the user can read it.
+  `%LOCALAPPDATA%\cstar-state\`. Only the user can read it.
 - Each app has its own supervising `cstar` process. When it ends, for whatever
   reason, the program ends too.
 - An unknown name is `error: no app named '<name>'`, exit 1. Wrong arguments are

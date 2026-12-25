@@ -6,12 +6,14 @@
 // stays its own.
 //
 //   <state>/apps/<key>/   settings, status, stop, log, log.1, app-<launch>
-//   <state>/locks/        <key>.command, <key>.running (never removed: a lock
-//                         on a removed file would lock out nobody)
+//   <state>/locks/        <key>.command, <key>.running, .boot (never removed: a
+//                         lock on a removed file would lock out nobody)
 //
 // The key is the app's name in lower case.
-//   * `<key>.command` is held by start, stop, restart and delete, so two
-//     commands for one app never overlap.
+//   * `<key>.command` is held by the commands that change an app, so two of
+//     them never overlap for one app.
+//   * `.boot` (no app can have that name) is held, after `<key>.command`, while
+//     the enabled apps and the system's one entry for them change together.
 //   * `<key>.running` is held by the supervisor for its whole life. The OS
 //     releases it however the supervisor ends, so it alone says whether an
 //     app is running; the status file and process ids are only shown.
@@ -36,6 +38,7 @@ namespace {
 namespace platform = cstar::platform;
 
 constexpr const char kSuperviseWord[] = "--supervise-app";  // internal
+constexpr const char kBootWord[] = "--start-enabled";       // internal
 constexpr int kPollMs = 250;             // how often a stop request is looked for
 constexpr int kStopGraceMs = 5000;       // SIGTERM, then SIGKILL after this
 constexpr int kStopLimitMs = 15000;      // the command gives up waiting
@@ -177,12 +180,13 @@ long long number(const Fields& fields, const char* key) {
 struct Settings {
   std::string name, source, folder, binary, launch;
   std::vector<std::string> args;
+  bool boot = false;  // enabled: started with the computer
 };
 
 bool read_settings(const App& app, Settings& s) {
   const Fields f = read_fields(app.file("settings"));
   s = Settings{field(f, "name"), field(f, "source"), field(f, "folder"),
-               field(f, "binary"), field(f, "launch"), {}};
+               field(f, "binary"), field(f, "launch"), {}, field(f, "boot") == "1"};
   for (const auto& one : f)
     if (one.first == "arg") s.args.push_back(one.second);
   // `end` is the last line: without it the file was cut short.
@@ -194,6 +198,7 @@ bool write_settings(const App& app, const Settings& s) {
   Fields f = {{"name", s.name},     {"source", s.source}, {"folder", s.folder},
               {"binary", s.binary}, {"launch", s.launch}};
   for (const std::string& a : s.args) f.emplace_back("arg", a);
+  if (s.boot) f.emplace_back("boot", "1");
   f.emplace_back("end", "1");
   return write_fields(app.file("settings"), f);
 }
@@ -408,6 +413,31 @@ void remove_binaries(const App& app, const std::string& keep) {
     if (f.compare(0, 4, "app-") == 0 && f != keep) platform::remove_file(app.file(f));
 }
 
+void new_launch(Settings& set) {
+  set.launch = std::to_string(platform::wall_ms()) + "-" + platform::process_tag();
+}
+
+// Starts the supervisor for the settings just written, and waits until it says
+// that the program runs.
+int start_supervisor(const App& app, const Settings& set, const char* verb) {
+  if (!platform::spawn_detached({kSuperviseWord, lower(set.name), set.launch}, app.dir))
+    return fail_errno("cannot start app '" + set.name + "'");
+  const long long until = platform::monotonic_ms() + kStartLimitMs;
+  for (;;) {
+    const Status st = read_status(app);
+    if (st.launch == set.launch && !st.state.empty()) {
+      if (!st.error.empty())
+        return fail("cannot start app '" + set.name + "': " + st.error);
+      break;
+    }
+    if (platform::monotonic_ms() > until)
+      return fail("cannot start app '" + set.name + "': its supervisor does not answer");
+    platform::sleep_ms(5);
+  }
+  std::printf("%s '%s'\n", verb, set.name.c_str());
+  return 0;
+}
+
 // Compiles and starts `set`, replacing a running app only once the new
 // program is there. The caller holds the command lock.
 int launch(const App& app, Settings set, const ManagerHooks& hooks,
@@ -416,7 +446,7 @@ int launch(const App& app, Settings set, const ManagerHooks& hooks,
     return fail_errno("cannot create folder '" + app.dir + "'");
   if (!platform::change_dir(set.folder))
     return fail_errno("cannot use folder '" + set.folder + "'");
-  set.launch = std::to_string(platform::wall_ms()) + "-" + platform::process_tag();
+  new_launch(set);
   set.binary = "app-" + set.launch + platform::exe_suffix();
 
   const auto discard = [&] {
@@ -441,22 +471,72 @@ int launch(const App& app, Settings set, const ManagerHooks& hooks,
     return fail_errno("cannot write to folder '" + app.dir + "'");
   }
   remove_binaries(app, set.binary);
-  if (!platform::spawn_detached({kSuperviseWord, lower(set.name), set.launch}, app.dir))
-    return fail_errno("cannot start app '" + set.name + "'");
+  return start_supervisor(app, set, verb);
+}
 
-  const long long until = platform::monotonic_ms() + kStartLimitMs;
-  for (;;) {
-    const Status st = read_status(app);
-    if (st.launch == set.launch && !st.state.empty()) {
-      if (!st.error.empty())
-        return fail("cannot start app '" + set.name + "': " + st.error);
-      break;
-    }
-    if (platform::monotonic_ms() > until)
-      return fail("cannot start app '" + set.name + "': its supervisor does not answer");
-    platform::sleep_ms(5);
+// ---- starting with the computer ---------------------------------------------------
+
+std::vector<std::string> app_keys(const std::string& state) {
+  std::vector<std::string> keys;
+  for (const std::string& key : platform::list_dir(state + "/apps"))
+    if (valid_name(key)) keys.push_back(key);
+  std::sort(keys.begin(), keys.end());
+  return keys;
+}
+
+// Changes the app's setting and the system's entry together; the caller holds
+// the command lock. The entry never lacks an enabled app. If this is
+// interrupted it can be there without one, which does no harm.
+int set_boot(const std::string& state, const App& app, Settings set, bool on) {
+  const std::string path = state + "/locks/.boot";
+  const std::intptr_t lock = platform::lock_file(path, true);
+  if (lock == -1) return fail_errno("cannot lock '" + path + "'");
+  std::string note, why;
+  int rc = 0;
+  if (on) {
+    // The system's own environment may not have this one.
+    std::vector<std::string> args = {kBootWord};
+    std::string home;
+    if (platform::get_env("XDG_STATE_HOME", home) && platform::is_absolute_path(home))
+      args.push_back(home);
+    if (!platform::add_boot_entry(args, note, why))
+      rc = fail("cannot start apps with the computer: " + why);
   }
-  std::printf("%s '%s'\n", verb, set.name.c_str());
+  if (rc == 0 && set.boot != on) {
+    set.boot = on;
+    if (!write_settings(app, set))
+      rc = fail_errno("cannot write to folder '" + app.dir + "'");
+  }
+  if (!on || rc != 0) {
+    bool any = false;
+    for (const std::string& key : app_keys(state)) {
+      Settings other;
+      any = any || (read_settings(app_at(state, key), other) && other.boot);
+    }
+    if (!any && !platform::remove_boot_entry(why) && rc == 0)
+      rc = fail("cannot remove the entry that starts apps with the computer: " + why);
+  }
+  platform::unlock_file(lock);
+  if (!note.empty() && rc == 0) std::printf("%s\n", note.c_str());
+  return rc;
+}
+
+// What the entry runs. One app's trouble is in its own log and status, and
+// never the exit code: systemd would end the apps that did start.
+int start_enabled(const std::string& state) {
+  for (const std::string& key : app_keys(state)) {
+    const App app = app_at(state, key);
+    CommandLock lock(app);
+    Settings set;
+    if (!lock.ok() || !read_settings(app, set) || !set.boot || is_running(app))
+      continue;
+    new_launch(set);
+    platform::remove_file(app.file("stop"));
+    if (write_settings(app, set))
+      start_supervisor(app, set, "started");
+    else
+      fail_errno("cannot write to folder '" + app.dir + "'");
+  }
   return 0;
 }
 
@@ -532,6 +612,7 @@ int cmd_start(const std::string& state, const std::vector<std::string>& args,
     if (old.folder != set.folder || real(old) != real(set))
       return fail("app '" + old.name + "' already exists for '" + full(old) +
                   "'; choose a name with --name, or delete it first");
+    set.boot = old.boot;
   }
   return launch(app, set, hooks, "started");
 }
@@ -548,8 +629,9 @@ int cmd_stop(const App& app, const Settings& set) {
 
 // Only files that belong to an app are removed, and the folder only if it is
 // empty then.
-int cmd_delete(const App& app, const Settings& set) {
+int cmd_delete(const std::string& state, const App& app, const Settings& set) {
   if (!stop_app(app)) return fail_errno("cannot stop app '" + set.name + "'");
+  if (set.boot && set_boot(state, app, set, false) != 0) return 1;
   // Last, so that an interrupted delete can be repeated.
   const std::string settings = "settings";
   for (const std::string& f : platform::list_dir(app.dir)) {
@@ -576,12 +658,9 @@ std::string duration(long long ms) {
 }
 
 int cmd_list(const std::string& state) {
-  std::vector<std::string> keys = platform::list_dir(state + "/apps");
-  std::sort(keys.begin(), keys.end());
   std::vector<std::vector<std::string>> rows = {
-      {"NAME", "STATUS", "PID", "UPTIME", "RESTARTS", "SOURCE"}};
-  for (const std::string& key : keys) {
-    if (!valid_name(key)) continue;
+      {"NAME", "STATUS", "PID", "UPTIME", "RESTARTS", "BOOT", "SOURCE"}};
+  for (const std::string& key : app_keys(state)) {
     const App app = app_at(state, key);
     Settings set;
     if (!read_settings(app, set)) continue;
@@ -594,7 +673,7 @@ int cmd_list(const std::string& state) {
     const bool up = alive && st.state == "running" && st.pid > 0;
     rows.push_back({set.name, st.state, up ? std::to_string(st.pid) : "-",
                     up ? duration(platform::wall_ms() - st.since) : "-",
-                    std::to_string(st.restarts),
+                    std::to_string(st.restarts), set.boot ? "yes" : "no",
                     platform::is_absolute_path(set.source)
                         ? set.source
                         : set.folder + "/" + set.source});
@@ -679,14 +758,18 @@ int cmd_logs(const App& app, long lines, bool follow) {
 }  // namespace
 
 bool is_manager_command(const std::string& word) {
-  for (const char* w : {"start", "stop", "restart", "delete", "list", "logs",
-                        kSuperviseWord})
+  for (const char* w : {"start", "stop", "restart", "delete", "enable", "disable",
+                        "list", "logs", kSuperviseWord, kBootWord})
     if (word == w) return true;
   return false;
 }
 
 int manager_main(const std::vector<std::string>& args, const ManagerHooks& hooks) {
   const std::string& command = args[0];
+  if (command == kBootWord) {
+    if (args.size() > 2) return 2;
+    if (args.size() == 2) platform::set_env("XDG_STATE_HOME", args[1]);
+  }
   const std::string state = platform::state_dir();
   if (state.empty()) return fail("cannot find a folder for the apps' data (HOME is not set)");
   if (command == kSuperviseWord) {
@@ -699,6 +782,7 @@ int manager_main(const std::vector<std::string>& args, const ManagerHooks& hooks
   }
   if (!platform::ensure_dir(state + "/apps") || !platform::ensure_dir(state + "/locks"))
     return fail_errno("cannot create folder '" + state + "'");
+  if (command == kBootWord) return start_enabled(state);
   if (command == "start") return cmd_start(state, args, hooks);
 
   // The others take the name of an app; logs has options too.
@@ -736,7 +820,12 @@ int manager_main(const std::vector<std::string>& args, const ManagerHooks& hooks
   if (!lock.ok()) return fail_errno("cannot lock '" + app.command_lock + "'");
   if (!read_settings(app, set)) return no_such_app(name);
   if (command == "stop") return cmd_stop(app, set);
-  if (command == "delete") return cmd_delete(app, set);
+  if (command == "delete") return cmd_delete(state, app, set);
+  if (command == "enable" || command == "disable") {
+    const int rc = set_boot(state, app, set, command == "enable");
+    if (rc == 0) std::printf("%sd '%s'\n", command.c_str(), set.name.c_str());
+    return rc;
+  }
   return launch(app, set, hooks, "restarted");
 }
 

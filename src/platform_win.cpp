@@ -843,14 +843,16 @@ bool run_program(const std::string& bin, const std::vector<std::string>& args,
 
 // ---- background programs (SPEC §10.1) ---------------------------------------------
 
+// Not below %LOCALAPPDATA%\cstar: every uninstaller, also the one that an upgrade
+// into another folder runs, removes that folder as the run cache.
 std::string state_dir() {
   std::string base;
   if (get_env("XDG_STATE_HOME", base) && is_absolute_path(base))
     return base + "\\cstar";
   if (get_env("LOCALAPPDATA", base) && !base.empty())
-    return base + "\\cstar\\state";
+    return base + "\\cstar-state";
   if (get_env("USERPROFILE", base) && !base.empty())
-    return base + "\\AppData\\Local\\cstar\\state";
+    return base + "\\AppData\\Local\\cstar-state";
   return std::string();
 }
 
@@ -1193,6 +1195,48 @@ void end_child(const Child& child, bool force) {
 
 void catch_termination() {}
 bool termination_requested() { return false; }
+
+namespace {
+
+constexpr const wchar_t kRunKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr const wchar_t kRunValue[] = L"cstar-apps";
+
+bool registry_ok(LSTATUS s, std::string& why) {
+  if (s == ERROR_SUCCESS) return true;
+  why = std::string("the registry: ") +
+        std::strerror(errno_from_win32(static_cast<DWORD>(s)));
+  return false;
+}
+
+}  // namespace
+
+bool add_boot_entry(const std::vector<std::string>& args, std::string& note,
+                    std::string& why) {
+  note.clear();
+  std::vector<std::string> argv = args;
+  argv.insert(argv.begin(), narrow(module_path()));
+  const std::wstring command = command_line(argv);
+  if (command.size() > 260) {  // Windows ignores a longer one
+    why = "cstar's path is too long for Windows' Run key";
+    return false;
+  }
+  HKEY key = nullptr;
+  if (!registry_ok(RegCreateKeyExW(HKEY_CURRENT_USER, kRunKey, 0, nullptr, 0,
+                                   KEY_SET_VALUE, nullptr, &key, nullptr),
+                   why))
+    return false;
+  const LSTATUS s = RegSetValueExW(
+      key, kRunValue, 0, REG_SZ, reinterpret_cast<const BYTE*>(command.c_str()),
+      static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+  RegCloseKey(key);
+  return registry_ok(s, why);
+}
+
+bool remove_boot_entry(std::string& why) {
+  const LSTATUS s = RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunValue);
+  return s == ERROR_FILE_NOT_FOUND || registry_ok(s, why);
+}
 
 }  // namespace platform
 }  // namespace cstar

@@ -1149,9 +1149,9 @@ else
     n=$((n + 1))
     report_fail "$n" "$bg_failed" "$bg_detail"
   fi
-  if [ "$bg_seen" -ne 10 ]; then
+  if [ "$bg_seen" -ne 12 ]; then
     n=$((n + 1))
-    report_fail "$n" "pm" "$bg_seen results instead of 10:"$'\n'"$(cat "$work/pm.txt")"
+    report_fail "$n" "pm" "$bg_seen results instead of 12:"$'\n'"$(cat "$work/pm.txt")"
   fi
 fi
 

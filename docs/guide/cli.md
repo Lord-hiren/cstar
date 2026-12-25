@@ -7,6 +7,7 @@ cstar build [<file.cst>] [-o out]       # emit a native executable
 cstar check [<file.cst>]                # parse + analyse only
 cstar start [--name <name>] [<file.cst> [args...]]   # run in the background
 cstar start | stop | restart | delete <name>
+cstar enable | disable <name>
 cstar list
 cstar logs  <name> [-n <lines>] [-f]
 cstar --help | -h
@@ -200,7 +201,7 @@ The Windows SDK folder carries its own compiler: llvm-mingw's clang in
 - The run cache is `%LOCALAPPDATA%\cstar\` (entries `<key>.exe`), or
   `%XDG_CACHE_HOME%\cstar\` when `XDG_CACHE_HOME` is set.
 - [Background programs](processes.md) keep their data in
-  `%LOCALAPPDATA%\cstar\state\`, and `stop` ends a program at once.
+  `%LOCALAPPDATA%\cstar-state\`, and `stop` ends a program at once.
 - Scratch folders (`cstar-XXXXXX`) go under `%TEMP%` (Windows' order: `%TMP%`,
   `%TEMP%`, `%USERPROFILE%`) and are removed as on Linux; `TMPDIR` is not used.
 - `CSTAR_PATH` entries are separated by `;`, as in

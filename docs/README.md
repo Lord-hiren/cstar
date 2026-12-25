@@ -38,7 +38,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [gotchas.md](guide/gotchas.md) | the surprises: `//`, `->` calls, `in`, comma-join, `and`/`or`, builtins as values, exact exception matching … |
 | [errors-and-diagnostics.md](guide/errors-and-diagnostics.md) | compile-time vs runtime errors, common messages and fixes, exception classes, exit codes |
 | [cli.md](guide/cli.md) | commands, exit codes, the run cache, the compile pipeline, environment |
-| [processes.md](guide/processes.md) | `start`, `stop`, `restart`, `delete`, `list`, `logs`: programs that keep running, crash restarts, logs, limits |
+| [processes.md](guide/processes.md) | `start`, `stop`, `restart`, `delete`, `enable`, `disable`, `list`, `logs`: programs that keep running, crash restarts, start with the computer, logs, limits |
 | [builtins.md](guide/builtins.md) | all ninety-two builtins, the method tables, files, stubs, deviations from Python |
 | [native-interop.md](guide/native-interop.md) | C functions (`cfunc`, `cinclude`) with typed parameters — in development for 0.5 |
 | [sqli.md](guide/sqli.md) | worked SQL-injection walkthroughs (UNION-based GET, raw-POST templating) against a local lab on 127.0.0.1 |

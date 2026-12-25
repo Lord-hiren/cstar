@@ -12,7 +12,7 @@ cstar="$(realpath "$1")"
 work="$(realpath "$2")"
 shift 2
 here="$(cd "$(dirname "$0")" && pwd)"
-all="pm_detach pm_crash pm_give_up pm_stop pm_restart pm_logs pm_follow pm_names pm_parallel pm_damaged"
+all="pm_detach pm_crash pm_give_up pm_stop pm_restart pm_logs pm_follow pm_names pm_parallel pm_damaged pm_boot pm_boot_errors"
 
 ours() { grep -lsaz "^XDG_STATE_HOME=$work/" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3; }
 cleanup() {
@@ -284,6 +284,134 @@ pm_damaged() {
   echo mine >"$dir/notes.txt"
   expect 0 "deleted 'd'" "$cstar" delete d
   [ -f "$dir/notes.txt" ] || note "delete removed a file that is not its own"
+}
+
+# Recording stand-ins for systemd, so that no check changes the login setup of
+# the machine it runs on. `touch fail-WORD` makes calls with that word fail.
+stand_ins() {
+  mkdir -p bin
+  cat >bin/systemctl <<EOF
+#!/bin/sh
+echo "\${0##*/} \$*" >>"$PWD/calls"
+for word in "\$@"; do
+  if [ -e "$PWD/fail-\$word" ]; then echo "refused \$word"; exit 1; fi
+done
+case "\$*" in
+  *show-user*) if [ -e "$PWD/lingers" ]; then echo Linger=yes; else echo Linger=no; fi ;;
+  *enable-linger*) touch "$PWD/lingers" ;;
+esac
+EOF
+  chmod +x bin/systemctl
+  cp bin/systemctl bin/loginctl
+  export PATH="$PWD/bin:$PATH" XDG_CONFIG_HOME="$PWD/config dir/100%"
+  unit="$XDG_CONFIG_HOME/systemd/user/cstar-apps.service"
+}
+# What systemd would run for the unit, without the variables of this shell.
+boot() {
+  python3 - "$unit" <<'EOF'
+import shlex, subprocess, sys
+line = next(l for l in open(sys.argv[1]) if l.startswith("ExecStart="))
+words = shlex.split(line[len("ExecStart="):].replace("%%", "%").replace("$$", "$"))
+sys.exit(subprocess.run(words, env={"PATH": "/nowhere", "HOME": "/nonexistent"}, stdin=subprocess.DEVNULL).returncode)
+EOF
+}
+
+pm_boot() {
+  stand_ins
+  echo 'print("args " + str(args()))' >a.cst
+  cat "$here/ticker.cst" >>a.cst
+  cp "$here/ticker.cst" b.cst
+  cp "$here/ticker.cst" c.cst
+  "$cstar" start a.cst x "two words" >/dev/null
+  "$cstar" start b.cst >/dev/null
+  "$cstar" start c.cst >/dev/null
+  is a 6 no || note "BOOT before enable: $(col a 6)"
+  expect 0 "lingering is now on" "$cstar" enable a
+  [ -f "$unit" ] || note "no unit file"
+  grep -q "enable cstar-apps.service" calls || note "the unit was not enabled"
+  is a 6 yes || note "BOOT after enable: $(col a 6)"
+  [ "$("$cstar" enable A)" = "enabled 'a'" ] || note "a second enable says something else"
+  "$cstar" enable b >/dev/null
+  # Every way to start it again keeps the setting.
+  "$cstar" restart a >/dev/null
+  is a 6 yes || note "restart lost the setting"
+  local app
+  for app in a b c; do "$cstar" stop $app >/dev/null; done
+  "$cstar" start a.cst x "two words" >/dev/null
+  is a 6 yes || note "start with the file lost the setting"
+  "$cstar" stop a >/dev/null
+  is a 6 yes || note "stop lost the setting"
+  # The boot: no compiler, and one source that no longer compiles.
+  echo 'broken (' >>a.cst
+  : >"$XDG_STATE_HOME/cstar/apps/a/log"
+  boot >boot.txt 2>&1 || note "the boot failed: $(cat boot.txt)"
+  is a 2 running || note "a after the boot: $(col a 2)"
+  is b 2 running || note "b after the boot: $(col b 2)"
+  is c 2 stopped || note "c is not enabled but is $(col c 2)"
+  until_ok 10 logged a "args [x, two words]" || note "a lost its arguments"
+  # Again, with everything running: nothing changes.
+  local pid
+  pid="$(col a 3)"
+  boot >boot.txt 2>&1
+  is a 3 "$pid" || note "a second boot command replaced a running app"
+  expect 0 "disabled 'a'" "$cstar" disable a
+  is a 3 "$pid" || note "disable touched the running app"
+  [ -f "$unit" ] || note "the unit went while b is enabled"
+  expect 0 "deleted 'b'" "$cstar" delete b
+  [ -e "$unit" ] && note "the unit is left without an enabled app"
+  expect 0 "disabled 'a'" "$cstar" disable a
+  expect 0 "enabled 'c'" "$cstar" enable c
+  expect 0 "disabled 'c'" "$cstar" disable c
+  [ -e "$unit" ] && note "the unit is left after the last disable"
+}
+
+pm_boot_errors() {
+  stand_ins
+  cp "$here/ticker.cst" a.cst
+  cp "$here/ticker.cst" b.cst
+  "$cstar" start a.cst >/dev/null
+  "$cstar" start b.cst >/dev/null
+  expect 1 "no app named 'nope'" "$cstar" enable nope
+  expect 2 "'enable' requires an app name" "$cstar" enable
+  expect 2 "'disable' takes one app name" "$cstar" disable a b
+  local word
+  for word in show-environment enable enable-linger; do
+    touch "fail-$word"
+    expect 1 "error: cannot start apps with the computer: " "$cstar" enable a
+    is a 6 no || note "enabled although $word failed"
+    [ -e "$unit" ] && note "a unit is left although $word failed"
+    rm "fail-$word"
+  done
+  # A failure for one app leaves the entry of another.
+  "$cstar" enable b >/dev/null
+  touch fail-enable
+  expect 1 "systemctl: refused enable" "$cstar" enable a
+  [ -f "$unit" ] || note "a failed enable removed the entry of another app"
+  rm fail-enable
+  # An app that can't start does not keep the next one from starting.
+  "$cstar" enable a >/dev/null
+  "$cstar" stop a >/dev/null
+  "$cstar" stop b >/dev/null
+  rm "$XDG_STATE_HOME"/cstar/apps/a/app-*
+  boot >boot.txt 2>&1 || note "one bad app made the boot command fail"
+  is a 2 failed || note "a without its program: $(col a 2)"
+  logged a "cannot start the program" || note "a's log does not say why"
+  is b 2 running || note "b was not started: $(col b 2)"
+  # At the same time: the entry is there exactly when an app is enabled.
+  local i pids
+  for i in 1 2 3 4 5; do
+    pids=""
+    "$cstar" enable a >/dev/null 2>&1 & pids+=" $!"
+    "$cstar" disable a >/dev/null 2>&1 & pids+=" $!"
+    "$cstar" disable b >/dev/null 2>&1 & pids+=" $!"
+    "$cstar" enable b >/dev/null 2>&1 & pids+=" $!"
+    wait $pids
+    if is a 6 yes || is b 6 yes; then
+      [ -f "$unit" ] || note "round $i: an app is enabled without a unit"
+    else
+      [ -e "$unit" ] && note "round $i: a unit without an enabled app"
+    fi
+  done
 }
 
 one() {

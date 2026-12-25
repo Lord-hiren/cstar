@@ -714,5 +714,138 @@ void catch_termination() {
 
 bool termination_requested() { return termination != 0; }
 
+namespace {
+
+constexpr const char kUnit[] = "cstar-apps.service";
+
+// The folder of the user's own systemd units; "" without a home directory.
+std::string unit_dir() {
+  std::string base;
+  if (get_env("XDG_CONFIG_HOME", base) && is_absolute_path(base))
+    return base + "/systemd/user";
+  if (!get_env("HOME", base) || !is_absolute_path(base)) {
+    const struct passwd* pw = getpwuid(getuid());
+    base = pw != nullptr && pw->pw_dir != nullptr ? pw->pw_dir : "";
+  }
+  return is_absolute_path(base) ? base + "/.config/systemd/user" : std::string();
+}
+
+// Runs a fixed shell command; `out` gets the first line of all it printed.
+bool shell(const char* command, std::string& out) {
+  out.clear();
+  std::FILE* p = ::popen(command, "r");
+  if (p == nullptr) {
+    out = std::strerror(errno);
+    return false;
+  }
+  char buf[512];
+  std::string all;
+  while (std::size_t n = std::fread(buf, 1, sizeof buf, p)) all.append(buf, n);
+  out = all.substr(0, all.find('\n'));
+  return ::pclose(p) == 0;
+}
+
+// systemd's quoting: `%` starts a specifier and `$` a variable in a command.
+std::string unit_word(const std::string& s, bool command) {
+  std::string q = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') q += '\\';
+    if (c == '%' || (c == '$' && command)) q += c;
+    q += c;
+  }
+  return q + "\"";
+}
+
+}  // namespace
+
+bool add_boot_entry(const std::vector<std::string>& args, std::string& note,
+                    std::string& why) {
+  const std::string dir = unit_dir();
+  if (dir.empty()) {
+    why = "HOME is not set";
+    return false;
+  }
+  char self[PATH_MAX];
+  const ssize_t len = ::readlink("/proc/self/exe", self, sizeof self - 1);
+  if (len <= 0) {
+    why = std::strerror(errno);
+    return false;
+  }
+  const std::string exe(self, static_cast<std::size_t>(len));
+  std::string command = unit_word(exe, false);
+  for (const std::string& a : args) command += " " + unit_word(a, true);
+  for (char c : command)
+    if (static_cast<unsigned char>(c) < ' ') {
+      why = "a path has a control character in it";
+      return false;
+    }
+  // The apps' supervisors stay in this service's group after its command has
+  // ended, and are asked to stop with it when the system goes down.
+  const std::string unit =
+      "# Written by `cstar enable`, removed when no app is enabled.\n"
+      "[Unit]\n"
+      "Description=cstar apps\n"
+      "\n"
+      "[Service]\n"
+      "Type=oneshot\n"
+      "RemainAfterExit=yes\n"
+      "ExecStart=" + command + "\n"
+      "\n"
+      "[Install]\n"
+      "WantedBy=default.target\n";
+  std::string said;
+  if (!shell("systemctl --user show-environment >/dev/null 2>&1", said)) {
+    why = "there is no systemd user session here";
+    return false;
+  }
+  const std::string path = dir + "/" + kUnit, fresh = path + ".tmp" + process_tag();
+  if (!ensure_dir(dir) || !write_file(fresh, unit.data(), unit.size()) ||
+      !rename_replace(fresh, path)) {
+    why = "cannot write '" + path + "': " + std::strerror(errno);
+    remove_file(fresh);
+    return false;
+  }
+  if (!shell("systemctl --user daemon-reload 2>&1", said) ||
+      !shell("systemctl --user --quiet enable cstar-apps.service 2>&1", said)) {
+    why = "systemctl: " + said;
+    return false;
+  }
+  const std::string uid = std::to_string(::getuid());
+  const std::string query =
+      "loginctl show-user " + uid + " --property=Linger 2>/dev/null";
+  if (!shell(query.c_str(), said)) {  // logind doesn't know the user just now
+    const struct passwd* pw = getpwuid(getuid());
+    if (pw != nullptr &&
+        is_regular_file(std::string("/var/lib/systemd/linger/") + pw->pw_name))
+      return true;
+  }
+  if (said == "Linger=yes") return true;
+  if (!shell(("loginctl enable-linger " + uid + " 2>&1").c_str(), said)) {
+    why = "lingering can't be turned on for this account (an administrator can: "
+          "loginctl enable-linger " + uid + "): " + said;
+    return false;
+  }
+  note = "lingering is now on for this account, so its services run without a login";
+  return true;
+}
+
+// Not through `systemctl disable`: this works without a user session too.
+bool remove_boot_entry(std::string& why) {
+  const std::string dir = unit_dir();
+  if (dir.empty()) return true;
+  const std::string path = dir + "/" + kUnit;
+  const std::string link = dir + "/default.target.wants/" + kUnit;
+  struct stat st;
+  if (::lstat(path.c_str(), &st) != 0 && ::lstat(link.c_str(), &st) != 0) return true;
+  for (const std::string& f : {link, path})
+    if (::unlink(f.c_str()) != 0 && errno != ENOENT) {
+      why = "'" + f + "': " + std::strerror(errno);
+      return false;
+    }
+  std::string said;
+  shell("systemctl --user daemon-reload >/dev/null 2>&1", said);
+  return true;
+}
+
 }  // namespace platform
 }  // namespace cstar

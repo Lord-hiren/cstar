@@ -2,7 +2,8 @@
 
 `cstar start` keeps a program running without a terminal: it survives closing
 the terminal, is started again after a crash, and its output is collected in a
-log. This page shows the commands with a small web server; the exact rules are
+log. It can also start with the computer. This page shows the commands with a
+small web server; the exact rules are
 in [SPEC §10.1](../../SPEC.md#101-background-programs).
 
 ## A server from start to finish
@@ -29,8 +30,8 @@ Start it. Everything after the file goes to the program:
 $ cstar start api.cst 8080
 started 'api'
 $ cstar list
-NAME  STATUS   PID    UPTIME  RESTARTS  SOURCE
-api   running  41872  4s      0         /home/me/shop/api.cst
+NAME  STATUS   PID    UPTIME  RESTARTS  BOOT  SOURCE
+api   running  41872  4s      0         no    /home/me/shop/api.cst
 $ cstar logs api
 [cstar] 2026-12-24 10:15:02 started, process 41872
 listening on port 8080
@@ -73,11 +74,46 @@ stops it and removes its log and settings; your source file is not touched.
 | `cstar stop <name>` | end the program |
 | `cstar restart <name>` | compile again and replace the running program |
 | `cstar delete <name>` | stop, then remove the app's data |
+| `cstar enable <name>` | start the app when the computer starts |
+| `cstar disable <name>` | no longer start it then |
 | `cstar list` | all apps |
 | `cstar logs <name> [-n <lines>] [-f]` | the last 20 (or `-n`) lines; `-f` keeps following until Ctrl+C |
 
 An app is named after its file (`api.cst` → `api`). Use `--name`, before the
 file, to run one file twice: `cstar start --name api2 api.cst 8081`.
+
+## Start with the computer
+
+<!-- no-run -->
+```text
+$ cstar enable api
+lingering is now on for this account, so its services run without a login
+enabled 'api'
+```
+
+From now on `api` starts whenever the computer does, also if it was stopped
+before. `cstar disable api` ends that. Neither command starts or stops the app
+now, and `list` shows the setting under `BOOT`.
+
+- **What runs** is the program of the last `start` or `restart`. Nothing is
+  compiled, so a half-finished edit can't keep a server down. Run
+  `cstar restart api` to put an edited version to use.
+- **Linux** needs systemd. All enabled apps belong to one service of your own
+  user, `cstar-apps.service`; no administrator rights are needed on most
+  systems. It runs without a login because `enable` turns on *lingering* for
+  your account. `disable` leaves that on, since other services may use it
+  (`loginctl disable-linger` turns it off). Without systemd, let the system run
+  `cstar start <name>` in its own way, for example with cron's `@reboot`.
+- **Windows** starts the apps when you log on, not before. A console window can
+  show for a moment.
+- **Variables** of your shell are not there. On Linux put what the program needs
+  in a file such as `~/.config/environment.d/shop.conf`, one `NAME=value` per
+  line; on Windows make it a user environment variable. Keep a file with
+  passwords readable by you only (`chmod 600`).
+- **A network address** may not be ready yet. A program that fails because of
+  that is tried again like after any crash, for about 13 seconds in all if it
+  fails at once. `cstar logs api` shows it; then listen on `0.0.0.0`, or wait
+  for the address in the program.
 
 ## After a crash
 
@@ -103,8 +139,8 @@ every `print` at once there too.
 
 ## Limits
 
-- **Apps do not start when the computer starts.** After a reboot they are
-  listed as `stopped`; run `cstar start <name>`.
+- **After a reboot** apps that are not enabled are listed as `stopped`; run
+  `cstar start <name>`.
 - **The environment comes from your shell.** The program sees the variables of
   the shell in which you type `start` or `restart`. They are not saved, because
   they often hold passwords, so set them again before a `restart` from a new
@@ -120,4 +156,4 @@ every `print` at once there too.
   memory limit and no restart when a file changes.
 
 The data is in `~/.local/state/cstar/` (`$XDG_STATE_HOME/cstar/` when that is
-set), on Windows in `%LOCALAPPDATA%\cstar\state\`. Only you can read it.
+set), on Windows in `%LOCALAPPDATA%\cstar-state\`. Only you can read it.

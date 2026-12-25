@@ -130,7 +130,7 @@ bool run_program(const std::string& bin, const std::vector<std::string>& args,
 // ---- background programs (SPEC §10.1, src/manager.cpp) -----------------------
 
 // Where the apps' data lives: $XDG_STATE_HOME/cstar when that is absolute,
-// else ~/.local/state/cstar (POSIX) or %LOCALAPPDATA%\\cstar\\state. "" when no
+// else ~/.local/state/cstar (POSIX) or %LOCALAPPDATA%\\cstar-state. "" when no
 // home directory can be found.
 std::string state_dir();
 // The names in a directory, without `.` and `..`, in no order.
@@ -186,6 +186,17 @@ void end_child(const Child& child, bool force);
 // process but make termination_requested true. Windows: does nothing.
 void catch_termination();
 bool termination_requested();
+
+// Makes the system run this `cstar` with `args` when the computer starts
+// (Linux: a systemd user service; Windows: when the user logs on), replacing
+// what an earlier call installed. `note` is something the user should know, or
+// "". False with the reason in `why`; part of it may be there then, for
+// remove_boot_entry to clear.
+bool add_boot_entry(const std::vector<std::string>& args, std::string& note,
+                    std::string& why);
+// False with `why` when it is there and can't be removed. Programs that the
+// entry started keep running.
+bool remove_boot_entry(std::string& why);
 
 }  // namespace platform
 }  // namespace cstar
