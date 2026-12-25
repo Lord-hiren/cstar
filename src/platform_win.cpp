@@ -332,7 +332,16 @@ bool is_executable(const std::string& path) {
   return is_regular_file(path) && can_open(path, FILE_EXECUTE);
 }
 
-void remove_file(const std::string& path) { DeleteFileW(widen(path).c_str()); }
+// A program that has just ended, or a file that a virus scanner is reading,
+// can't be deleted for a moment.
+void remove_file(const std::string& path) {
+  const std::wstring w = widen(path);
+  for (int i = 0; i < 40 && !DeleteFileW(w.c_str()); ++i) {
+    const DWORD e = GetLastError();
+    if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION) return;
+    Sleep(5);
+  }
+}
 
 void remove_dir(const std::string& path) {
   RemoveDirectoryW(widen(path).c_str());
