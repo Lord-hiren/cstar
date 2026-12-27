@@ -12,7 +12,9 @@
 #   * <name>.out  — exact byte match of stdout;
 #   * <name>.err  — every line a substring of stderr; absent: stderr empty;
 #   * <name>.exit — expected exit code (default 0); stdin is <name>.in or empty;
-# plus: stderr never contains a CR byte. Before the cases it builds the extern
+# plus: stderr never contains a CR byte. A cstar.exe that runs for more than
+# $CSTAR_LIMIT seconds is ended and its check fails, so a program that never
+# ends has a name in the results. Before the cases it builds the extern
 # test library tests/cases/lib/ffi/cstest.dll with the SDK's clang.exe
 # (tests/ffi/build.sh --dll); a failed build stops the run (exit 1). Then
 # end-to-end checks of the Windows run path: a cache hit with the compiler
@@ -103,6 +105,7 @@ mkdir -p "$run_root/cache" "$run_root/tmp" "$run_root/out"
 export CSTAR_MODE="$mode"
 export CSTAR_WIN_EXE="$sdk/bin/cstar.exe"
 export CSTAR_WIN_RUN="$run_root"
+export CSTAR_LIMIT=120  # seconds; the slowest case takes a few
 if [ "$mode" = wsl ]; then
   export WSLENV="PATH/l:XDG_CACHE_HOME/p:TEMP/p:TMP/p"
   windir="/mnt/c/Windows"
@@ -143,7 +146,8 @@ fi
 # win_cstar CACHE TEMP ARGS... — the SDK's cstar.exe with only Windows' own
 # folders on PATH (so its bundled compiler is the only one there is) and the
 # given cache and %TEMP%: from WSL as Linux paths (WSLENV translates them),
-# in Git Bash as Windows paths.
+# in Git Bash as Windows paths. The time limit is /usr/bin/timeout, because
+# Windows has a timeout.exe of its own; it exits with 124.
 win_cstar() {
   local cache="$1" tmp="$2"
   shift 2
@@ -151,8 +155,8 @@ win_cstar() {
     cache="$(cygpath -w "$cache")"
     tmp="$(cygpath -w "$tmp")"
   fi
-  PATH="$CSTAR_WIN_PATH" \
-    XDG_CACHE_HOME="$cache" TEMP="$tmp" TMP="$tmp" "$CSTAR_WIN_EXE" "$@"
+  PATH="$CSTAR_WIN_PATH" XDG_CACHE_HOME="$cache" TEMP="$tmp" TMP="$tmp" \
+    /usr/bin/timeout --foreground -k 5 "$CSTAR_LIMIT" "$CSTAR_WIN_EXE" "$@"
 }
 export -f win_cstar
 
@@ -171,8 +175,12 @@ run_case() {
   detail=""
   expected=0
   [ -f "$base.exit" ] && expected="$(tr -d '[:space:]' <"$base.exit")"
-  [ "$actual" -ne "$expected" ] &&
+  if [ "$actual" -eq 124 ]; then
+    detail+="  still running after $CSTAR_LIMIT s"$'\n'
+    : >"$CSTAR_WIN_RUN/limit"
+  elif [ "$actual" -ne "$expected" ]; then
     detail+="  exit code: expected $expected, got $actual"$'\n'
+  fi
   if ! cmp -s "$base.out" "$out"; then
     detail+="  stdout mismatch (expected vs actual):"$'\n'
     detail+="$(diff -u "$base.out" "$out" | head -n 20 | sed 's/^/    /')"$'\n'
@@ -205,6 +213,12 @@ start=$SECONDS
 # The first case compiles the runtime object into the cache; the rest share it.
 run_case "${cases[0]}"
 printf '%s\n' "${cases[@]:1}" | xargs -P "$jobs" -I{} bash -c 'run_case "$1"' _ {}
+# The limit ends cstar.exe, not the program it started (SPEC §10: a child). That
+# would keep a processor busy and its file locked, so it is ended by its place:
+# with all cases done, nothing else runs from this run's folder.
+if [ -e "$run_root/limit" ]; then
+  "$powershell" -NoProfile -Command "Get-Process | Where-Object { \$_.Path -and \$_.Path.StartsWith('$(winpath "$run_root")\\', 'OrdinalIgnoreCase') } | Stop-Process -Force" </dev/null
+fi
 
 pass=0
 fail=0
@@ -523,10 +537,15 @@ if [ -z "$py" ]; then
 else
   rm -rf "$w/pm"
   mkdir "$w/pm"
-  CSTAR_POWERSHELL="$powershell" CSTAR_PY="$py" \
+  pm_start=$SECONDS
+  # After the limit it has a minute to delete its apps.
+  CSTAR_POWERSHELL="$powershell" CSTAR_PY="$py" /usr/bin/timeout -k 60 300 \
     bash tests/pm/run_windows.sh "$w/pm" $pm_checks >"$w/pm.txt" 2>&1 </dev/null
   for c in $pm_checks; do
-    d="$(cat "$w/pm/$c.detail" 2>/dev/null || echo "  no result: $(tail -n 3 "$w/pm.txt")")"
+    d="$(cat "$w/pm/$c.detail" 2>/dev/null || {
+      echo "  no result after $((SECONDS - pm_start)) s; its last commands:"
+      tail -n 4 "$w/pm.txt" "$w/pm/$c.trace" 2>&1 | cut -c1-300 | sed 's/^/    /'
+    })"
     e2e "$c" "${d:+$d$'\n'}"
   done
 fi

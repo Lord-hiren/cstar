@@ -196,6 +196,11 @@ program reads `/tmp/x` as `\tmp\x` on the current drive, so the harness creates
 that folder on the checkout's drive when it is missing, and removes it at the
 end. GitHub's runner, for example, checks out to `D:` and has no `D:\tmp`.
 
+Nothing in the suite can wait for ever. A `cstar.exe` that runs for more than
+120 seconds is ended, and its case fails with `still running after 120 s`. The
+background-program checks (`pm_win_*`) have 5 minutes together. One that has no
+result by then fails with the last commands it ran, and its apps are deleted.
+
 `make test-windows` builds the SDK. `tests/run_tests_windows.sh` then runs every
 `tests/cases/*.cst` through `build-win/sdk/bin/cstar.exe run` as a real Windows
 process, with the same sidecar rules as `make test`. Only Windows' own folders
@@ -665,7 +670,8 @@ use what it uploads. A `v*` tag adds a sixth job, `release`
 - downloads the SDK;
 - sets up Python 3.12 for the HTTP check;
 - runs `bash tests/run_tests_windows.sh -j 4` natively in the runner's Git
-  Bash;
+  Bash, for at most 15 minutes: a suite that has not ended by then fails as
+  `suite_time_limit`, and what it found so far is still published;
 - runs the editor smoke test natively, and
   `tests/editor/test_run_command_windows.ps1`: the ▶ Run command, as the
   extension builds it, executed in PowerShell 7, Windows PowerShell 5.1, cmd

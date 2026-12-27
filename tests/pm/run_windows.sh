@@ -5,10 +5,12 @@
 #
 # Called by tests/run_tests_windows.sh, from WSL or Git Bash; it needs that
 # script's win_cstar function and CSTAR_* variables. Each check writes its
-# problems to WORKDIR/CHECK.detail, which is empty when it passed. The checks
+# problems to WORKDIR/CHECK.detail, which is empty when it passed, and its
+# commands to WORKDIR/CHECK.trace, whose end tells where it is. The checks
 # run at the same time, each with its own state folder, and wait for conditions
 # with a deadline, never for a fixed time. Only processes whose ids cstar
-# printed, or that a check started itself, are ended.
+# printed, or that a check started itself, are ended. When the harness's time
+# limit ends this script (SIGTERM), it deletes the apps first.
 work="$(cd "$1" && pwd)"
 shift
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -133,18 +135,21 @@ pm_win_restart() {
 pm_win_follow() {
   cp "$here/flood.cst" f.cst
   expect 0 "started 'f'" start f.cst
-  # Through PowerShell, which tells the follower's own process id.
-  ps1 "(Start-Process -PassThru -WindowStyle Hidden -FilePath '$(winpath "$CSTAR_WIN_EXE")' -ArgumentList 'logs f -n 1000000 -f' -RedirectStandardOutput followed.txt).Id" >follower.txt
-  local follower n
-  follower="$(head -n 1 follower.txt)"
-  until_ok 120 grep -q "^flood done" followed.txt || note "the end was not followed"
-  [ -n "$follower" ] && end_process "$follower"
+  # One PowerShell starts the follower and ends it. Start-Process hands on
+  # PowerShell's own output too, so whoever reads that waits for the follower:
+  # had PowerShell ended before it, this script would never go on.
+  ps1 "\$f = Start-Process -PassThru -WindowStyle Hidden -FilePath '$(winpath "$CSTAR_WIN_EXE")' -ArgumentList 'logs f -n 1000000 -f' -RedirectStandardOutput followed.txt; \
+    \$end = (Get-Date).AddSeconds(120); \
+    while (\$f -and -not \$f.HasExited -and (Get-Date) -lt \$end -and (Get-Content followed.txt -Tail 1) -ne 'flood done') { Start-Sleep -Milliseconds 100 }; \
+    if (\$f) { Stop-Process -Force -Id \$f.Id -ErrorAction SilentlyContinue }"
+  local n
+  grep -q "^flood done" followed.txt || note "the end was not followed"
   n="$(sed -n 's/^line \([0-9]*\) .*/\1/p' followed.txt | awk '$1 != NR { print "line " NR " is " $1; exit } END { if (NR != 500000) print NR " lines" }' | head -n 1)"
   [ -z "$n" ] || note "followed across two rotations: $n"
   [ "$(ls "$state/cstar/apps/f" | grep -c '^log')" -eq 2 ] || note "not two logs"
 }
 
-one() {
+enter() { # enter CHECK: its folder and its apps, for the rest of this shell
   detail=""
   state="$work/$1/state"
   mkdir -p "$state" "$work/$1/cwd"
@@ -156,16 +161,40 @@ one() {
     export WSLENV="$WSLENV:XDG_STATE_HOME/p"
   fi
   export XDG_STATE_HOME
-  "$1"
+}
+delete_apps() {
   local app
   for app in $(cstar list | tr -d '\r' | awk 'NR > 1 { print $1 }'); do
     cstar delete "$app" >said.txt 2>&1 || note "delete $app: $(cat said.txt)"
   done
+}
+
+one() {
+  enter "$1"
+  exec 9>"$work/$1.trace"
+  BASH_XTRACEFD=9
+  set -x
+  "$1"
+  set +x
+  delete_apps
   [ "$(cstar list | tr -d '\r')" = "no apps" ] || note "apps are left: $(cstar list)"
   printf '%s' "$detail" >"$work/$1.detail"
 }
 
-for c in "$@"; do
+checks=("$@")
+ended() {
+  trap '' TERM
+  kill $(jobs -p) 2>/dev/null
+  wait
+  for c in "${checks[@]}"; do
+    [ -e "$work/$c.detail" ] || (enter "$c" && delete_apps) &
+  done
+  wait
+  exit 1
+}
+trap ended TERM
+
+for c in "${checks[@]}"; do
   one "$c" &
 done
 wait

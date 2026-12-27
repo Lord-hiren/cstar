@@ -416,8 +416,16 @@ jobs:
       - name: Windows test suite (native, Git Bash; CI=true turns any skip into a failure)
         run: |
           set +e
-          bash tests/run_tests_windows.sh -j 4 2>&1 | tee windows-test.log
-          rc=${PIPESTATUS[0]}
+          # A limit below the job's own, on the whole pipe: a suite that hangs,
+          # or leaves a program behind that holds the pipe open, still
+          # publishes what it found and how far it came.
+          /usr/bin/timeout -k 30 15m bash -c \
+            'set -o pipefail; bash tests/run_tests_windows.sh -j 4 2>&1 | tee windows-test.log'
+          rc=$?
+          case "$rc" in
+            124 | 137) printf 'FAIL suite_time_limit\n  not finished after 15 minutes; the last line: %s\n' \
+              "$(tail -n 1 windows-test.log)" >> windows-test.log ;;
+          esac
           bash .github/ci-annotate.sh windows-test.log "Windows suite" '^(cases|end-to-end):'
           exit "$rc"
 
