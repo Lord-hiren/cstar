@@ -18,18 +18,18 @@ phases = 4
 number = 21
 name = "Add and install"
 status = "in_progress"
-plans_completed = 0
+plans_completed = 1
 
 [loop]
-position = "APPLY"
-plan = "21-01"
-plan_path = "phases/21-add-and-install/21-01-PLAN.md"
+position = "PLAN"
+plan = "21-02"
+plan_path = "phases/21-add-and-install/21-02-PLAN.md"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 49
+total_plans = 50
 total_phases = 40
 phases_completed = 20
-last_activity = "2026-12-27T06:39:52Z"
+last_activity = "2026-12-27T06:41:53Z"
