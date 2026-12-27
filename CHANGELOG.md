@@ -71,6 +71,10 @@ the Unreleased section use the names of their time. For the narrative see
   packages that a program uses (`ports = { path = "../ports" }`), and
   `import ports` finds them from any folder. A package sees only its own files
   and what its own `cstar.toml` names. See [packages](docs/guide/packages.md).
+- **`cstar add <git-url>`** (SPEC §16.10) finds the newest version of a package,
+  writes it into `cstar.toml` and installs it. `cstar add <name>` updates a
+  package, and a version or commit can follow. The rest of `cstar.toml` stays
+  as it is.
 - **`cstar install`** (SPEC §16.9) downloads the packages from git that
   `cstar.toml` names (`{ git = "<url>", version = "1.2.0" }`), takes the lowest
   versions that satisfy every package, and records commits and checksums in

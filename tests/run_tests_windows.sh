@@ -531,7 +531,7 @@ fi
 
 # Packages (SPEC §16): tests/pkg/run.sh, as on Linux, without
 # pkg_owner (Windows does not compare owners).
-pkg_checks="pkg_path pkg_errors pkg_isolation pkg_lock pkg_changed pkg_lock_errors pkg_install pkg_versions pkg_hostile pkg_install_errors"
+pkg_checks="pkg_path pkg_errors pkg_isolation pkg_lock pkg_changed pkg_lock_errors pkg_install pkg_versions pkg_hostile pkg_install_errors pkg_add pkg_add_errors"
 rm -rf "$w/pkg"
 mkdir "$w/pkg"
 # shellcheck disable=SC2086

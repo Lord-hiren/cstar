@@ -22,6 +22,7 @@
 #   pkg_lock_errors  every message of §16.6, and one name in two places
 #   pkg_install, pkg_versions, pkg_hostile, pkg_install_errors  `cstar install`
 #                  (git_checks.sh)
+#   pkg_add, pkg_add_errors  `cstar add` (git_checks.sh)
 work="$(cd "$1" && pwd)"
 shift
 unset CSTAR_PATH CSTAR_PROJECT

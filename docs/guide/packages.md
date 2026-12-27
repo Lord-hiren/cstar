@@ -4,8 +4,7 @@ A **package** is a folder of `.cst` files with a name and a version. Your
 program names the packages it uses in a file `cstar.toml` and imports them by
 name, wherever their folders are.
 
-> **Status (0.7, in development).** Packages in local folders and from git work.
-> A command that adds a package to `cstar.toml` for you is still to come.
+> **Status.** Packages are new in 0.7, which is still in development.
 
 ## Make a package and use it
 
@@ -117,29 +116,44 @@ never picks up a file from the folder you happen to be in.
 
 ## Packages from git
 
-Name the package in `cstar.toml` with its URL and a version:
+Run this in the folder of your project, with the URL of the package:
+
+```text
+$ cstar add https://github.com/someone/report
+installed report 1.2.0
+added report 1.2.0
+```
+
+Now `import report` works. cstar took the newest version and wrote this into
+`cstar.toml` (it makes the file if there is none):
 
 ```text
 [dependencies]
 report = { git = "https://github.com/someone/report", version = "1.2.0" }
 ```
 
-Then run this in the folder of your project (or below it):
+You can also write that line yourself and run `cstar install`.
 
-```text
-$ cstar install
-installed report 1.2.0
-```
+| Command | Effect |
+|---|---|
+| `cstar add <url> 1.1.0` | takes that version |
+| `cstar add <url> <commit>` | takes that commit (its full id), for a package without versions |
+| `cstar add report` | updates to the newest version, which can be a new major one |
+| `cstar add report 1.1.0` | goes to that version, up or down |
+| `cstar install` | installs what `cstar.toml` and `cstar.lock` name |
 
-Now `import report` works. `cstar install` needs `git`; `cstar run` and
-`cstar build` never download anything. Private repositories work with the keys
+To remove a package, delete its line and run `cstar install`. `add` never puts a
+package from another URL in the place of one that you use: delete the line first.
+
+`add` and `install` need `git`; `cstar run` and `cstar build` never download
+anything. Private repositories work with the keys
 and passwords that `git clone` uses.
 
 **Which version you get.** `version = "1.2.0"` asks for 1.2.0 or a later
 compatible version: `1.x.y`, or for `0.2.0` only `0.2.x`. cstar takes the
 *lowest* version that satisfies you and all packages that you use. A newer
-release changes nothing until some `cstar.toml` asks for it. To update a package,
-write a higher version and run `cstar install` again.
+release changes nothing until some `cstar.toml` asks for it. `cstar add` writes
+such a wish.
 
 **Nothing in a package is run** when it is installed. There are no install scripts,
 and cstar refuses packages with links, submodules or file names that could
@@ -179,7 +193,9 @@ myscan/cstar.toml:2:1: error: no package 'ports' in 'work/port': there is no cst
 someone else put a `cstar.toml` above your program, for example in `/tmp`. Move
 your program, or give it a `cstar.toml` of its own.
 
-All messages are in [SPEC §16.3](../../SPEC.md#163-errors-in-cstartoml-normative)
-and [§16.6](../../SPEC.md#166-the-file-cstarlock-normative).
+All messages are in SPEC [§16.3](../../SPEC.md#163-errors-in-cstartoml-normative),
+[§16.6](../../SPEC.md#166-the-file-cstarlock-normative),
+[§16.9](../../SPEC.md#169-cstar-install-normative) and
+[§16.10](../../SPEC.md#1610-cstar-add-normative).
 
 Next: [modules and imports](modules.md) and the [CLI reference](cli.md).

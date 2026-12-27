@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 cstar (formerly Pentest) is a Python-like language for security tooling. The `cstar` toolchain (C++17, `src/`) translates a `.cst` program into **one C11 translation unit**, compiles it with `clang -O3 -march=native`, and links it against a C11 runtime (`runtime/cstar_rt.{h,c}`). There is no IR and no optimiser pass: every performance decision is made where C is emitted.
 
-**Linux x86_64 and Windows x64** (Windows natively since 0.4.0: `make windows` cross-builds `build-win/cstar.exe` with llvm-mingw from `~/toolchains/llvm-mingw`; every test program passes through it via `make test-windows`; the HTTP builtins use WinHTTP there; `make sdk` assembles `build-win/sdk/`, a self-contained folder with `bin\cstar.exe` and a trimmed llvm-mingw clang in `toolchain\` (from the Windows-hosted llvm-mingw in `~/toolchains/llvm-mingw-win`), and the driver uses that bundled clang before `PATH`; `make dist` writes the release packages to `dist/`: a Windows setup `.exe` (NSIS, built in WSL by `makensis`) and zip, a Linux `.deb` and `.tar.gz` — `docs/development/building-and-testing.md` § "Building cstar.exe for Windows", § "Building the Windows SDK" and § "Building the packages"). The version string lives only in `src/main.cpp` (`kVersion`, now `0.4.0`); the Makefile reads it for package names. You need `clang`/`clang++`, GNU `make`, the libcurl dev headers (the runtime's `http_get`/`http_post` builtins use libcurl on Linux; `platform::program_link_args()` adds `-lcurl`) `git` for `cstar install`, and `python3` for `make test` (the `http_local` check's local server, `tests/http/`).
+**Linux x86_64 and Windows x64** (Windows natively since 0.4.0: `make windows` cross-builds `build-win/cstar.exe` with llvm-mingw from `~/toolchains/llvm-mingw`; every test program passes through it via `make test-windows`; the HTTP builtins use WinHTTP there; `make sdk` assembles `build-win/sdk/`, a self-contained folder with `bin\cstar.exe` and a trimmed llvm-mingw clang in `toolchain\` (from the Windows-hosted llvm-mingw in `~/toolchains/llvm-mingw-win`), and the driver uses that bundled clang before `PATH`; `make dist` writes the release packages to `dist/`: a Windows setup `.exe` (NSIS, built in WSL by `makensis`) and zip, a Linux `.deb` and `.tar.gz` — `docs/development/building-and-testing.md` § "Building cstar.exe for Windows", § "Building the Windows SDK" and § "Building the packages"). The version string lives only in `src/main.cpp` (`kVersion`, now `0.4.0`); the Makefile reads it for package names. You need `clang`/`clang++`, GNU `make`, the libcurl dev headers (the runtime's `http_get`/`http_post` builtins use libcurl on Linux; `platform::program_link_args()` adds `-lcurl`) `git` for `cstar install`/`add`, and `python3` for `make test` (the `http_local` check's local server, `tests/http/`).
 
 **Building from Windows:** use WSL (`Ubuntu-24.04`, which has clang 18, make, libcurl dev and python3 installed). Run commands from the repo root, because `wsl` starts in the current Windows folder (`/mnt/c/...`):
 
@@ -27,7 +27,7 @@ node editors/vscode/test/smoke.js      # runs natively on Windows
 
 ```bash
 make                                   # build/cstar (also precompiles + embeds the runtime)
-make test                              # bash tests/run_tests.sh: builds the extern test library, then every tests/cases/*.cst + 50 CLI checks (~30 s; needs python3; a skipped check fails under CI=true)
+make test                              # bash tests/run_tests.sh: builds the extern test library, then every tests/cases/*.cst + 52 CLI checks (~30 s; needs python3; a skipped check fails under CI=true)
 make clean                             # rm -rf build build-win dist tests/cases/lib/ffi
 make windows                           # build-win/cstar.exe (llvm-mingw cross-build; run it from WSL via interop)
 make sdk                               # build-win/sdk/: bin/cstar.exe + toolchain/ (the bundled clang), README.txt, LICENSE.txt
@@ -75,7 +75,7 @@ src/modules.cpp   link_imports: resolve, reject cycles, mangle (__csm<id>_<name>
 src/manifest.cpp  parse_manifest: reads and checks cstar.toml (SPEC §16); modules.cpp finds it and the packages
 src/lockfile.cpp  cstar.lock and the checksum of a package (SPEC §16.6); main.cpp compares it before every compilation
 src/packages.cpp  what the linker and `cstar install` share: finding the project, checking a package
-src/installer.cpp `cstar install` (SPEC §16.9): version choice, checks of the files, writing; git.cpp runs `git`
+src/installer.cpp `cstar install`, `cstar add` (SPEC §16.9, §16.10): version choice, checks of the files, writing; git.cpp runs `git`
 src/semantic.cpp  5 phases — reports ALL errors
 src/codegen.cpp   AST → gen.c (+ native-int lane, definite assignment, alloc-free proof)
 src/main.cpp      CLI, cache key (built-in SHA-256, src/sha256.cpp), runtime-object cache, clang invocations
@@ -112,7 +112,7 @@ runtime/          cstar_rt.{h,c}; OS calls via cs_os_* — POSIX in cstar_rt.c, 
 - The harness isolates `XDG_CACHE_HOME` and scratch dirs per run.
 - The `procmem_` checks run `tests/procmem/target.c` as a second process and read and write it with `tests/procmem/peek.cst`; as root, the refused-permission check runs peek as `nobody` (`setpriv`).
 - The `pm_*` checks (`tests/pm/run.sh CSTAR WORKDIR [CHECK...]`) start real background programs, each check with its own `XDG_STATE_HOME`; the harness runs them beside the cases. They wait on conditions with a deadline, never a fixed time, and fail if a process is left. `systemctl`/`loginctl` are stand-ins there, so no check changes the machine's login setup. On Windows `tests/pm/run_windows.sh` (the `pm_win_*` checks); `enable` is tested there only by `tests/dist/test_windows_setup.ps1`.
-- The `pkg_*` checks (`tests/pkg/run.sh WORKDIR CHECK...`, with `CSTAR_BIN`) build small projects with `cstar.toml` files (`tests/pkg/install.py` puts packages from git in place); they run in both harnesses, `pkg_owner` only on Linux as root or with `sudo`. `tests/pkg/git_checks.sh` tests `cstar install` with repositories made on the spot (needs `git`, no network).
+- The `pkg_*` checks (`tests/pkg/run.sh WORKDIR CHECK...`, with `CSTAR_BIN`) build small projects with `cstar.toml` files (`tests/pkg/install.py` puts packages from git in place); they run in both harnesses, `pkg_owner` only on Linux as root or with `sudo`. `tests/pkg/git_checks.sh` tests `cstar install` and `cstar add` with repositories made on the spot (needs `git`, no network).
 - The `ext_`/`rt_ext_` cases call `tests/ffi/cstest.c`, which the harness builds into the git-ignored `tests/cases/lib/ffi/` before the cases. To run one of them on its own, run `bash tests/ffi/build.sh` once first. The Windows harness builds `cstest.dll` there itself, with the SDK's clang (`build.sh --dll`).
 
 ## Rules that are easy to break

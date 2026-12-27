@@ -11,6 +11,7 @@ cstar enable | disable <name>
 cstar list
 cstar logs  <name> [-n <lines>] [-f]
 cstar install                          # download the packages of cstar.toml
+cstar add <git-url> | <name> [<version> | <commit>]   # add or update a package
 cstar --help | -h
 cstar --version | -v                    # prints: cstar 0.4.0
 ```
@@ -102,11 +103,19 @@ Lexer and parser errors stop at the *first* error. The semantic pass reports
 Keep programs running in the background, start them again after a crash and
 read their output: see [background programs](processes.md) (SPEC §10.1).
 
+### `add`
+
+`cstar add <git-url>` adds a [package](packages.md#packages-from-git) to
+`cstar.toml` and installs it; `cstar add <name>` updates one that is there. Both
+take the highest version, or the version or full commit id that follows. Without
+a `cstar.toml` here or in a folder above, `add` makes one in the current folder.
+After an error nothing has changed.
+
 ### `install`
 
 Downloads the [packages from git](packages.md#packages-from-git) that the nearest
-`cstar.toml` (in the current folder or above it) names, and writes `cstar.lock`. It
-is the only command that uses the network and `git`. It prints a line for each
+`cstar.toml` (in the current folder or above it) names, and writes `cstar.lock`. Only
+`install` and `add` use the network and `git`. It prints a line for each
 package that it installed, or `everything is installed`. The packages are kept in
 `packages/` in the cache directory; you can delete that folder and install again.
 
