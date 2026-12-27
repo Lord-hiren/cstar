@@ -21,7 +21,7 @@ status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "PLAN"
+position = "APPLY"
 plan = "21-01"
 plan_path = "phases/21-add-and-install/21-01-PLAN.md"
 
@@ -32,4 +32,4 @@ groom = true
 total_plans = 49
 total_phases = 40
 phases_completed = 20
-last_activity = "2026-12-27T06:20:57Z"
+last_activity = "2026-12-27T06:39:52Z"
