@@ -3528,6 +3528,7 @@ registry and is reclaimed by the collector once unreachable (§7.3).
 | `src/codegen.h` | driver ↔ C backend interface |
 | `src/lexer.{h,cpp}`, `src/parser.{h,cpp}`, `src/semantic.{h,cpp}` | frontend |
 | `src/modules.{h,cpp}` | import resolution, flattening, mangling, selective-loading prune (§14) |
+| `src/manifest.{h,cpp}` | reads and checks `cstar.toml` (§16) |
 | `src/codegen.cpp` | C code generator (backend) |
 | `runtime/cstar_rt.{h,c}` | C11 runtime library (backend) |
 | `src/main.cpp` | CLI driver |
@@ -3715,6 +3716,10 @@ roots in order, taking the first existing candidate:
 3. each entry of **`$CSTAR_PATH`** (empty entries are skipped), separated
    by `:` — by `;` on Windows (§10).
 
+When the project has a `cstar.toml` (v0.7), its folder and its packages are
+searched between 2 and 3, and files of a package have a search order of their
+own (§16.4).
+
 At each root it tries, in order:
 
 ```text
@@ -3828,6 +3833,7 @@ cannot run:
 | Trigger | Message (prefix `error: `, with location) |
 |---|---|
 | no candidate file | `cannot find module '<spec>'` |
+| a mistake in `cstar.toml` or in a package (v0.7) | §16.3 |
 | cycle | `circular import: '<spec>' is already being loaded` / `circular import involving module '<spec>'` |
 | unreadable module file | `cannot read module '<spec>' (<path>): <strerror>` |
 | `from`-importing a private name | `cannot import private name '_x' from module 'm'` |
@@ -3855,7 +3861,8 @@ path, not the entry file that imported it.
 
 When a program has imports, the `run` cache key material includes, in load
 order, the canonical path and full contents of every loaded module (§11.6).
-Editing an imported file therefore re-keys the cached program; the module
+Editing an imported file therefore re-keys the cached program (files of
+packages included, §16); the module
 files themselves are never needed to run the compiled executable.
 
 Every `run` cache key also includes the entry file's path exactly as given
@@ -4261,6 +4268,269 @@ of range`, `buffer indices must be integers, not <t>`.
 - **Linking libraries** into C bodies (`-l`, `-L`, extra include folders).
 - **`errno`** and `GetLastError` as values; a C function can return them itself.
 - **Discovering memory in other processes** (maps, modules, symbols).
+
+---
+
+## 16. Packages (v0.7)
+
+> **Status:** specified for `0.7`; **not implemented in `0.4.0`**. The section was appended after
+> §15, so existing section numbers are unchanged.
+>
+> **Implementation status (0.7 development).** Implemented: `cstar.toml` (§16.2, §16.3) and packages
+> in local folders (§16.4). Not yet: versions, `cstar.lock` and installed packages (§16.5 to §16.7).
+> Until then a program that imports a `git` dependency gets
+> `package '<name>' comes from git; this version of cstar can't install packages yet`.
+
+A **package** is a folder of `.cst` files with a file `cstar.toml` that gives it a name and a version.
+A **project** is the folder of the program being compiled, when it has a `cstar.toml` too. A project
+names the packages it uses, and its files import them by name. As with every import, all of this
+happens at compile time (§14).
+
+### 16.1 Principles (normative)
+
+- **Without a `cstar.toml` nothing changes.** It is looked for only when a program imports something.
+- **Compiling never uses the network** and never runs `git`. Only the commands that add or install
+  packages do.
+- **Installing runs no code** of a package. There are no install scripts.
+- **A package is trusted code once a program imports it.** Its top-level statements and its C
+  functions (§15.1) run with the program's privileges. The checks below make sure that the code is the
+  code that was chosen; they do not judge it.
+- **A package sees only itself and what it names.** What it imports does not depend on the program
+  that uses it, or on the folder in which `cstar` runs.
+
+### 16.2 The file `cstar.toml` (normative)
+
+```text
+# cstar.toml
+[package]
+name = "myscan"
+version = "0.1.0"
+cstar = "0.7"                 # the oldest cstar that works
+description = "Port scanner"
+license = "MIT"
+
+[dependencies]
+ports = { path = "../ports" }
+report = { git = "https://github.com/someone/report", version = "1.2.0" }
+```
+
+**Which file.** The project's `cstar.toml` is the nearest one in the folder of the entry file (its
+canonical path) or in a folder above it. When the variable `CSTAR_PROJECT` is set and not empty, the
+search starts in that folder instead; editors use this to check a copy of a file. On Linux the file
+must belong to the owner of the entry file, to the current user or to root, because anyone can put a
+file into a shared folder such as `/tmp`; otherwise the import is an error. For a symbolic link this
+applies to the link as well.
+
+**Syntax.** A strict subset of TOML 1.0, in UTF-8, at most 1 MiB. A leading byte-order mark is ignored,
+and lines end with `\n` or `\r\n`.
+
+```text
+file    := { line }
+line    := [ section | entry ] [ comment ] EOL
+section := "[" KEY { "." KEY } "]"
+entry   := KEY "=" ( TEXT | "true" | "false" | table )
+table   := "{" [ KEY "=" ( TEXT | "true" | "false" ) { "," KEY "=" ( TEXT | "true" | "false" ) } ] "}"
+KEY     := one or more of A–Z a–z 0–9 _ -
+TEXT    := "…" with the escapes \b \t \n \f \r \" \\ \uXXXX \UXXXXXXXX, or '…' without escapes
+```
+
+Everything stands on one line. Numbers, dates, arrays, multi-line text, quoted or dotted keys and
+tables inside tables are not supported. Every accepted file means the same to any TOML reader.
+
+**Sections.** `[package]`, `[dependencies]` and `[tool.<name>]`, each at most once. Sections under `tool`
+belong to other programs: they follow the same syntax and are otherwise ignored. Any other section or
+key is an error, so a typing mistake is never silent. The key `registry` in a dependency, and a
+dependency written as plain text, are reserved for a later version.
+
+**`[package]`.** A package needs the section with `name` and `version`; an application may leave out
+the section or any of its keys. All values are text.
+
+| Key | Value |
+|---|---|
+| `name` | 1 to 64 of `a`–`z`, `0`–`9` and `_`, starting with a letter; not a keyword or a reserved builtin name (§3.5) |
+| `version` | `MAJOR.MINOR.PATCH`: three numbers up to 999999999, without leading zeros |
+| `cstar` | `MAJOR.MINOR` or `MAJOR.MINOR.PATCH`: the oldest cstar that works. Checked before everything else in the file, so that an old cstar names the real reason |
+| `description`, `license` | any text |
+
+**`[dependencies]`.** The key is the package's `name`, and the word to write after `import`. It can't be
+the project's own name. The value is a table with exactly one of these forms:
+
+| Form | Meaning |
+|---|---|
+| `{ path = "<folder>" }` | a package in a local folder. A relative path counts from the folder of this `cstar.toml`. The separator is `/` on every system |
+| `{ git = "<url>", version = "<version>" }` | that version or a later compatible one (§16.5) |
+| `{ git = "<url>", rev = "<commit>" }` | exactly this commit: its full id, 40 or 64 lower-case hexadecimal digits |
+
+A git URL is `https://…`, `ssh://…`, `file://…` or `user@host:path`. It has no spaces or control
+characters, neither the URL nor its host starts with `-` (`git` would read that as an option), and an
+`https` URL holds no user name or password, because `cstar.toml` and `cstar.lock` are shared.
+
+### 16.3 Errors in `cstar.toml` (normative)
+
+They have the form of §9.1, with the path of the `cstar.toml`, line and column. The first error ends
+the compilation. Columns count bytes, as in source files.
+
+| Trigger | Message (prefix `error: `, with location) |
+|---|---|
+| not UTF-8; too large | `the file is not valid UTF-8` / `the file is larger than 1 MiB` |
+| a line that is neither | `expected '[section]' or 'key = value'` |
+| malformed section | `expected ']' after the section name` |
+| missing `=` | `expected '=' after key '<key>'` |
+| missing or unsupported value | `expected text in quotes, true, false or { ... }` |
+| malformed table | `expected a key` / `expected ',' or '}'` / `a table inside a table is not supported` |
+| text | `text is not closed on this line` / `multi-line text is not supported` / `invalid escape in text` |
+| control character | `control characters are not allowed` |
+| something after a value | `expected the end of the line` |
+| repeated | `section '[<name>]' appears twice` / `key '<key>' appears twice` |
+| unknown | `unknown section '[<name>]'` / `unknown key '<key>'` |
+| before any section | `key '<key>' is outside a section` |
+| not text | `'<key>' must be text` |
+| too old a cstar | `this package needs cstar <version> or newer; this is cstar <version>` |
+| `name` | `invalid package name '<name>'` |
+| `version`, `cstar` | `invalid version '<version>'; write it as 1.2.0` |
+| dependency is no table | `dependency '<name>' must be { path = "..." } or { git = "...", version = "..." }` |
+| dependency form | `dependency '<name>' needs either 'path' or 'git'` / `dependency '<name>' needs either 'version' or 'rev'` / `'<key>' can't be used with 'path'` |
+| dependency on itself | `a package can't depend on itself` |
+| `path` | `invalid path '<path>'; use '/' between folders` |
+| `git` | `invalid git URL '<url>'` / `a git URL can't contain a user name or password` |
+| `rev` | `invalid commit '<rev>'; write the full id` |
+
+Errors in using a package, at the dependency's place in the `cstar.toml` that names it:
+
+| Trigger | Message |
+|---|---|
+| no package in the folder | `no package '<name>' in '<folder>': there is no cstar.toml` |
+| no name or version there | `the package in '<folder>' has no '<key>' in its cstar.toml` |
+| another name | `the package in '<folder>' is named '<other>', not '<name>'` |
+| one name, two places | `package '<name>' is used from two places: '<place>' and '<place>'` |
+
+At the import that needs the project's file: `cannot use '<path>': it belongs to another user` and
+`cannot read '<path>': <strerror>`.
+
+### 16.4 Importing from packages (normative)
+
+For a dependency `p` in folder `D`:
+
+| Import | File |
+|---|---|
+| `import p` | `D/__init__.cst` |
+| `import p.a.b` | `D/a/b.cst`, then `D/a/b/__init__.cst` |
+
+`from` imports find the same files, and §14.3 to §14.5 apply unchanged: `import p.tcp` binds `tcp`.
+
+**Search order.** This extends §14.2. In each folder the candidates are those of §14.2.
+
+| | File of the project | File of a package |
+|---|---|---|
+| 1 | the folder of the importing file | the folder of the importing file |
+| 2 | the current working directory | the package's folder |
+| 3 | the project's folder | its own name and its own dependencies |
+| 4 | its own name and its dependencies | |
+| 5 | each entry of `$CSTAR_PATH` | |
+
+- **Its own name** means the project's or package's `name`, for its own folder. So the tests and examples
+  of a package import it the way its users do.
+- **A local file wins** over a dependency of the same name.
+- **Only what is named.** A program can't import a package that only its dependency names. It has to name
+  the package itself.
+- A file belongs to the package through which it was first imported. A file found in the current working
+  directory or through `$CSTAR_PATH` belongs to the project.
+- A dependency is opened when an import needs it. One that is never imported may be missing.
+- One package of each name per program. Two different folders or sources for one name are an error.
+- The `cstar.toml` of a dependency is not searched upwards, and its owner is not checked: the project
+  names the folder.
+- A package's `path` dependencies count from that package's own folder. Packages from git can't have any.
+
+### 16.5 Versions (normative)
+
+Version `X.Y.Z` of a package is the commit of the git tag `vX.Y.Z` in its repository. The `version` in the
+`cstar.toml` of that commit must be `X.Y.Z`.
+
+**Compatible.** `version = "1.2.0"` asks for 1.2.0 or later with the same major version. For `0.Y.Z` the
+minor version must be the same as well. Authors who break users of a package raise that number.
+
+**The choice.** cstar takes the *lowest* version that satisfies everyone:
+
+1. Start with the dependencies of the project.
+2. For each version asked for, read the `cstar.toml` of exactly that version and add its dependencies.
+   Go on until nothing new is asked for. A requirement counts even if a higher version is chosen in the end,
+   so the order of reading does not matter.
+3. For each package take the highest version asked for. If two versions asked for are not compatible, that is
+   an error that names both and who asks.
+4. A `rev` is that commit and no other. The `version` in its `cstar.toml` must satisfy everyone else who asks;
+   two different commits are an error.
+
+A newer version in the repository changes nothing until some `cstar.toml` asks for it.
+
+*Example.* The project wants `scan` 1.0.0 and `report` 2.1.0. `scan` 1.0.0 wants `ports` 1.2.0, and `report`
+2.1.0 wants `ports` 1.4.0. The repository of `ports` also has 1.9.0. Chosen: `ports` 1.4.0. If `report` wanted
+`ports` 2.0.0:
+
+```text
+error: no version of 'ports' suits everyone: 'scan' needs 1.2.0, 'report' needs 2.0.0
+```
+
+The same repository can be written in two ways: a `/` or `.git` at the end of a URL makes no difference.
+Otherwise two URLs for one package name are two places (§16.3).
+
+### 16.6 The file `cstar.lock` (normative)
+
+It stands next to the project's `cstar.toml` and records what was chosen, so that everyone who has the project
+compiles the same code. cstar writes it; it is meant to be committed. Only the project's own file counts:
+that of a dependency is ignored.
+
+```text
+# Written by cstar. Commit this file; do not edit it.
+version = 1
+
+[[package]]
+name = "report"
+version = "1.2.0"
+git = "https://github.com/someone/report"
+commit = "3f0c9d3c5f2b8d1e6a7b4c9d0e1f2a3b4c5d6e7f"
+sha256 = "9b74c9897bac770ffc029102a200c5de1f0b8f2d8c7a4d2b0a5e3c6f7d8e9a0b"
+```
+
+- One entry per package from git, also those that only a dependency names, sorted by name. Packages in local
+  folders are not listed; what *they* need from git is. The keys stand in this order, and lines end with `\n`.
+  The same choice always gives the same bytes.
+- `version = 1` is the format. Another number: `cstar.lock was written by a newer cstar`. Anything that cstar would
+  not have written: `cstar.lock is damaged; run 'cstar install'`.
+- **`sha256`** covers the files of the package. For each file, in the order of the bytes of their paths:
+  the path with `/`, one NUL byte, the length in bytes as a decimal number, one NUL byte, the contents. The
+  contents are the bytes in the commit. A checkout or `git archive` may change them (line endings,
+  `export-subst`), so neither is used. File modes do not count.
+
+`run`, `build`, `check`, `start` and `restart` compare the files, when the program imports from a package from git:
+
+| Trigger | Message |
+|---|---|
+| no lock file, or one that does not cover the `cstar.toml` files | `cstar.lock does not match cstar.toml; run 'cstar install'` |
+| not on this computer | `package '<name>' is not installed; run 'cstar install'` |
+| files that differ from `sha256` | `package '<name>' was changed after it was installed; run 'cstar install'` |
+
+### 16.7 Installed packages (normative)
+
+- **Place.** `packages/<name>/<commit>/` in the cache directory (§10), once per user and shared by all
+  projects. It can be deleted at any time and is installed again from `cstar.lock`.
+- **Complete or absent.** A package is written to a temporary folder and renamed when it is complete and its
+  checksum is right.
+- **Files only.** A symbolic link or a submodule in a package is an error:
+  `package '<name>' contains a link: '<path>'`, `package '<name>' contains a submodule: '<path>'`.
+- **Names that work everywhere.** On every system it is an error when a path has a part that Windows can't store
+  (a character of `\ : * ? " < > |` or below U+0020, a `.` or space at the end, a device name such as `con`),
+  or when two paths differ only in the case of ASCII letters: `package '<name>' has a file name that does not
+  work on every system: '<path>'`.
+- **Size.** At most 10 000 files and 64 MiB: `package '<name>' is too large`.
+- **`git`** (on `PATH`) does the downloading, with the user's own configuration and keys. URLs are passed after
+  `--`, and only the protocols of §16.2 are allowed.
+
+### 16.8 Not in 0.7
+
+- **A registry** and signatures of packages.
+- **Renamed, optional or development-only dependencies**, workspaces, and version ranges other than §16.5.
+- **Pre-release versions** (`1.0.0-beta`). Use `rev`.
+- **Build or install scripts.**
 
 ---
 
