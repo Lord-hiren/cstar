@@ -4663,7 +4663,7 @@ folder. Folders that are missing are made. One that is there may hold other file
 
 Output: `made <file>` for each file, then `run it with: cstar run <file>` for a program, or
 `test it with: cstar run <file>` for a package. The paths begin with the folder as it was given, and with nothing for `.`.
-A path with a space is in double quotes in that command.
+In that command a path is in double quotes, unless it has only letters, digits and `_ - . / \ :`.
 
 Wrong arguments are usage errors (exit code 2): `'new' needs the name of a folder`,
 `'--package' needs the name of the package`, `unknown option '<argument>'`, `unexpected argument '<argument>'`, and

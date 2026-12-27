@@ -509,7 +509,7 @@ made() {
   fi
   got="$(cstar new "$@" 2>&1)" || note "new $*: exit $?"
   name="$at${files##* }"
-  case $name in *' '*) name="\"$name\"" ;; esac
+  case $name in *[\ \&]*) name="\"$name\"" ;; esac
   # shellcheck disable=SC2086
   [ "$got" = "$(printf "made $at%s\n" $files; printf %s "$say$name")" ] || note "new $*: '$got'"
   got="$(eval "${got##*with: }" 2>&1)" || note "'${got##*with: }': exit $?"
@@ -521,6 +521,7 @@ pkg_new() {
   below hello says 0 'hello, world' run
   made work/deep/hello/ program work/deep/hello
   made 'my höme/a b/' program 'my höme/a b'
+  made "it's/R&D/" program "it's/R&D"
   made ./x/ program ./x/
   mkdir here && echo mine >here/notes.txt
   below here made '' program .
@@ -621,6 +622,9 @@ pkg_new_errors() {
   deep+="$(printf 'e%.0s' {1..30})"
   n="$(printf 'p%.0s' {1..64})"
   refused 1 "cannot write '$deep/tests/test_$n.cst': File name too long" --package "$n" "$deep"
+  # A full disk: the file that was begun is removed too.
+  full() { trap '' XFSZ; ulimit -f 0; refused 1 "cannot write 'x/y/cstar.toml': File too large" x/y; }
+  below . full
   mkdir ro && chmod 555 ro
   [ -w ro ] || refused 1 "cannot make the folder 'ro/x': Permission denied" ro/x
 }

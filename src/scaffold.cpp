@@ -1,6 +1,7 @@
 // scaffold.cpp — see scaffold.h; the rules and messages are SPEC §16.11.
 #include "scaffold.h"
 
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -57,6 +58,14 @@ std::string filled(std::string text, const std::string& name) {
 bool fail(const std::string& message) {
   std::fprintf(stderr, "error: %s\n", message.c_str());
   return false;
+}
+
+// `path` as one argument of a command that is typed into a shell.
+std::string quoted(const std::string& path) {
+  for (unsigned char c : path)
+    if (c < 0x80 && !std::isalnum(c) && std::strchr("_-./\\:", c) == nullptr)
+      return "\"" + path + "\"";
+  return path;
 }
 
 // Makes all files and the folders for them, or nothing.
@@ -151,10 +160,8 @@ int new_main(const NewRequest& request) {
   }
   if (!Maker().make(files)) return 1;
   for (const NewFile& f : files) std::printf("made %s\n", f.path.c_str());
-  std::string last = files.back().path;
-  if (last.find(' ') != std::string::npos) last = "\"" + last + "\"";
   std::printf("%s it with: cstar run %s\n", name.empty() ? "run" : "test",
-              last.c_str());
+              quoted(files.back().path).c_str());
   return 0;
 }
 
