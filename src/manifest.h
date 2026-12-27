@@ -7,6 +7,7 @@
 // is decided by the import linker (modules.cpp).
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -39,5 +40,21 @@ struct Manifest {
 bool parse_manifest(const std::string& file, const std::string& source,
                     const std::string& cstar_version, Manifest& out,
                     Diagnostics& diags);
+
+// ---- shared with cstar.lock (lockfile.cpp) ----------------------------------
+
+bool is_valid_utf8(const std::string& s);
+
+// The numbers of `s`, separated by dots; empty when it is not `min` to 3
+// numbers up to 999999999 without leading zeros.
+std::vector<long> version_numbers(const std::string& s, std::size_t min);
+
+bool is_package_name(const std::string& s);
+
+// A full commit id: 40 or 64 lower-case hexadecimal digits.
+bool is_commit(const std::string& s);
+
+// "" when `url` is an allowed git URL, else the message.
+std::string check_git_url(const std::string& url);
 
 }  // namespace cstar

@@ -354,8 +354,8 @@ class Reader {
 
 // ---- values -----------------------------------------------------------------
 
-// The numbers of `s`, separated by dots; empty when it is not `min` to 3
-// numbers up to 999999999 without leading zeros.
+}  // namespace
+
 std::vector<long> version_numbers(const std::string& s, std::size_t min) {
   std::vector<long> out;
   std::size_t i = 0;
@@ -374,7 +374,7 @@ std::vector<long> version_numbers(const std::string& s, std::size_t min) {
   return out;
 }
 
-bool is_keyword(const std::string& s) {
+static bool is_keyword(const std::string& s) {
   static const std::set<std::string> kWords = {
       "function", "main",   "return",  "if",       "elif",  "else",
       "for",      "while",  "break",   "continue", "switch", "case",
@@ -400,7 +400,6 @@ bool is_commit(const std::string& s) {
   return true;
 }
 
-// "" when `url` is allowed, else the message.
 std::string check_git_url(const std::string& url) {
   const std::string bad = "invalid git URL '" + shown(url) + "'";
   for (char c : url)
@@ -434,6 +433,12 @@ std::string check_git_url(const std::string& url) {
     return bad;
   return std::string();
 }
+
+bool is_valid_utf8(const std::string& s) {
+  return invalid_utf8(s) == std::string::npos;
+}
+
+namespace {
 
 // ---- meaning ----------------------------------------------------------------
 

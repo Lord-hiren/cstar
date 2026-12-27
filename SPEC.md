@@ -4399,12 +4399,13 @@ Errors in using a package, at the dependency's place in the `cstar.toml` that na
 
 | Trigger | Message |
 |---|---|
+| `path` in a package from git | `a package from git can't have 'path' dependencies` |
 | no package in the folder | `no package '<name>' in '<folder>': there is no cstar.toml` |
 | no name or version there | `the package in '<folder>' has no '<key>' in its cstar.toml` |
 | another name | `the package in '<folder>' is named '<other>', not '<name>'` |
 | one name, two places | `package '<name>' is used from two places: '<place>' and '<place>'` |
 
-At the import that needs the project's file: `cannot use '<path>': it belongs to another user` and
+At the import that needs the project's `cstar.toml`, and at the dependency that needs `cstar.lock`: `cannot use '<path>': it belongs to another user` and
 `cannot read '<path>': <strerror>`.
 
 ### 16.4 Importing from packages (normative)
@@ -4495,6 +4496,8 @@ sha256 = "9b74c9897bac770ffc029102a200c5de1f0b8f2d8c7a4d2b0a5e3c6f7d8e9a0b"
 - One entry per package from git, also those that only a dependency names, sorted by name. Packages in local
   folders are not listed; what *they* need from git is. The keys stand in this order, and lines end with `\n`.
   The same choice always gives the same bytes.
+- **Reading.** cstar accepts exactly what it would write. Only the line ends may differ: `git` on Windows can
+  check the file out with `\r\n`. On Linux the rule about the owner of `cstar.toml` (§16.2) applies as well.
 - `version = 1` is the format. Another number: `cstar.lock was written by a newer cstar`. Anything that cstar would
   not have written: `cstar.lock is damaged; run 'cstar install'`.
 - **`sha256`** covers the files of the package. For each file, in the order of the bytes of their paths:
@@ -4502,10 +4505,20 @@ sha256 = "9b74c9897bac770ffc029102a200c5de1f0b8f2d8c7a4d2b0a5e3c6f7d8e9a0b"
   contents are the bytes in the commit. A checkout or `git archive` may change them (line endings,
   `export-subst`), so neither is used. File modes do not count.
 
-`run`, `build`, `check`, `start` and `restart` compare the files, when the program imports from a package from git:
+**When it is compared.** `run`, `build`, `check`, `start` and `restart` look up a package from git when an import
+needs it. The entry must have the same name and URL, and the commit asked for (`rev`) or a version that suits
+(`version`, §16.5); the package's own `cstar.toml` must have the name and version of the entry. The files are compared
+with `sha256` before every compilation, for each package that the program imports from. **Every file counts,** also one
+that nothing imports: a changed, missing or added file and a link are errors. A cached program (§14.7) is run without
+comparing: it was compiled from compared files, and the files it was made from and the `sha256` are part of its key.
+A shared library (§15.4) in a package is opened when the program runs, and is not compared again then.
+
+The errors are reported at the dependency's place in the `cstar.toml` that names it. When the files of a package differ,
+that is the only error reported, even if the change has also broken an import:
 
 | Trigger | Message |
 |---|---|
+| a newer or damaged file | the messages above |
 | no lock file, or one that does not cover the `cstar.toml` files | `cstar.lock does not match cstar.toml; run 'cstar install'` |
 | not on this computer | `package '<name>' is not installed; run 'cstar install'` |
 | files that differ from `sha256` | `package '<name>' was changed after it was installed; run 'cstar install'` |

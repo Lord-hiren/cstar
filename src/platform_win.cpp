@@ -392,6 +392,25 @@ std::string canonical_path(const std::string& path) {
   return narrow(buf);
 }
 
+FileKind file_kind(const std::string& path, long long* size) {
+  WIN32_FIND_DATAW found;
+  HANDLE h = FindFirstFileW(widen(path).c_str(), &found);
+  if (h == INVALID_HANDLE_VALUE) return FileKind::None;
+  FindClose(h);
+  // Other reparse points (compressed or cloud files) read like normal files.
+  if ((found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+      (found.dwReserved0 == IO_REPARSE_TAG_SYMLINK ||
+       found.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT))
+    return FileKind::Link;
+  if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+    return FileKind::Directory;
+  if (found.dwFileAttributes & FILE_ATTRIBUTE_DEVICE) return FileKind::Other;
+  if (size != nullptr)
+    *size = static_cast<long long>(found.nFileSizeHigh) << 32 |
+            found.nFileSizeLow;
+  return FileKind::File;
+}
+
 bool has_trusted_owner(const std::string&, const std::string&) { return true; }
 
 std::string current_dir() {

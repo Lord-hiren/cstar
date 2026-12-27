@@ -62,6 +62,10 @@ void remove_file(const std::string& path);
 void remove_dir(const std::string& path);  // empty directories only
 // Atomic rename that replaces an existing `to`.
 bool rename_replace(const std::string& from, const std::string& to);
+// What `path` itself is; a link is not followed (Windows: a junction counts as a
+// link). `size` may be null and is set for files.
+enum class FileKind { None, File, Directory, Link, Other };
+FileKind file_kind(const std::string& path, long long* size);
 // Absolute path with links and `.`/`..` resolved; "" when it does not exist.
 std::string canonical_path(const std::string& path);
 // Whether `path` was put there by someone the user relies on when compiling

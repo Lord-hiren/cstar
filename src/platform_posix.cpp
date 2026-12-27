@@ -159,6 +159,16 @@ std::string canonical_path(const std::string& path) {
   return std::string();
 }
 
+FileKind file_kind(const std::string& path, long long* size) {
+  struct stat st;
+  if (::lstat(path.c_str(), &st) != 0) return FileKind::None;
+  if (S_ISLNK(st.st_mode)) return FileKind::Link;
+  if (S_ISDIR(st.st_mode)) return FileKind::Directory;
+  if (!S_ISREG(st.st_mode)) return FileKind::Other;
+  if (size != nullptr) *size = st.st_size;
+  return FileKind::File;
+}
+
 bool has_trusted_owner(const std::string& path, const std::string& source) {
   struct stat link, file, src;
   if (::lstat(path.c_str(), &link) != 0 || ::stat(path.c_str(), &file) != 0 ||
