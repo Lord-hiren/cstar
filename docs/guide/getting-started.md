@@ -100,6 +100,10 @@ executes it:
 build/cstar run hello.cst          # same as: build/cstar hello.cst
 ```
 
+`build/cstar new hello` writes a first program for you: a folder `hello` with
+`index.cst`, which `cstar run` takes when you name no file, and a `cstar.toml` for the
+[packages](packages.md) that you will use.
+
 Build a standalone executable you can copy anywhere on a compatible Linux
 system (it needs no `cstar` install):
 

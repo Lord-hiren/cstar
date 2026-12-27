@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tests/check_docs.py — verify the documentation against the real toolchain.
 
-Two checks, both run by default:
+Three checks, all run by default:
 
   samples  Every ```python code block that is immediately followed by a
            ```text block (optionally with an "Output:" line between them) is
@@ -10,16 +10,25 @@ Two checks, both run by default:
            Put `<!-- no-run -->` on the line before a ```python fence to skip
            a block (used for deliberately-failing "known issue" repros).
 
+  commands The ```console blocks of a page are one terminal session, which starts
+           in an empty /home/you. A line with "$ " is a command for bash, and the
+           lines below it are what it prints. Every command must succeed. Output
+           that the page shows must be exact; it may also show none. A step that
+           the page tells in words, such as an edit, is a line
+           `<!-- run: COMMAND -->`, which readers don't see. `<!-- no-run -->`
+           skips a block here too. There is no network: https://github.com/you/NAME
+           is an empty repository on this machine.
+
   links    Every relative Markdown link `[text](path#anchor)` must point at an
            existing file, and any `#anchor` must match a heading in it.
 
 Usage:
-  python3 tests/check_docs.py                 # all docs, both checks
-  python3 tests/check_docs.py --samples       # only run the code samples
+  python3 tests/check_docs.py                 # all docs, all checks
+  python3 tests/check_docs.py --samples       # only the code samples and commands
   python3 tests/check_docs.py --links         # only check links
   python3 tests/check_docs.py docs/guide/*.md # specific files
 
-Needs build/cstar (run `make` first). Each sample compiles with clang (about
+Needs build/cstar (run `make` first) and git. Each sample compiles with clang (about
 15 s for the whole tree once the runtime object is cached); --links is instant. Exit code 0 = everything passed.
 Not part of `make test`; run it whenever documentation or the language changes.
 """
@@ -40,6 +49,11 @@ SAMPLE = re.compile(
     r"(?:Output[^\n]*\n+)?```text\n((?:(?!```).)*)```",
     re.S,
 )
+COMMANDS = re.compile(
+    r"^(<!-- no-run -->[ \t]*\n)?```console\n(.*?)^```|^<!-- run: (.*?) -->[ \t]*$",
+    re.S | re.M,
+)
+PAGE_SECONDS = 180  # for all commands of one page
 LINK = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^```")
 
@@ -63,7 +77,7 @@ def check_samples(files):
         return 1
     work = tempfile.mkdtemp(prefix="cstar-docs-")
     try:
-        return _run_samples(files, work)
+        return _run_samples(files, work) | _run_commands(files, work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -98,6 +112,64 @@ def _run_samples(files, work):
                 failed += 1
                 print(f"MISMATCH {rel(md)}:{line}\n--- documented\n{want}--- actual\n{got}---")
     print(f"samples: {ok} passed, {failed} failed, {skipped} skipped (no-run)")
+    return 1 if failed else 0
+
+
+def page_commands(text):
+    """(line, command, what the page shows or None) for each command of a page."""
+    for m in COMMANDS.finditer(text):
+        line = text[: m.start()].count("\n") + 1
+        if m.group(3):
+            yield line, m.group(3), None
+        elif not m.group(1):
+            for part in re.finditer(r"^\$ (.*)\n((?:(?!\$ ).*\n)*)", m.group(2), re.M):
+                yield (line + 1 + m.group(2)[: part.start()].count("\n"),
+                       part.group(1), part.group(2) or None)
+
+
+def _run_commands(files, work):
+    ok = failed = 0
+    for md in files:
+        text = open(md, encoding="utf-8").read()
+        steps = list(page_commands(text))
+        if not steps:
+            continue
+        page = tempfile.mkdtemp(dir=work)
+        home = os.path.join(page, "home", "you")
+        os.makedirs(home)
+        # Without the GIT_* variables of a git hook, which name its repository.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(HOME=home, XDG_CACHE_HOME=os.path.join(work, "cache"),
+                   PATH=os.path.dirname(CSTAR) + os.pathsep + env["PATH"],
+                   GIT_CONFIG_GLOBAL=os.path.join(page, "gitconfig"),
+                   GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file")
+        with open(env["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8") as f:
+            f.write("[user]\nname = you\nemail = you@example.com\n"
+                    "[init]\ndefaultBranch = main\n"
+                    f'[url "file://{page}/github/"]\ninsteadOf = https://github.com/\n'
+                    f'[url "file://{home}/"]\ninsteadOf = file:///home/you/\n')
+        for name in set(re.findall(r"https://github\.com/(you/[\w-]+)", text)):
+            subprocess.run(["git", "init", "-q", "--bare", f"{page}/github/{name}"],
+                           env=env, check=True)
+        # One shell for the page; it stops at the first command that fails.
+        script = "".join(f"{command}\nrc=$?; printf '\\036%s\\036' $rc; [ $rc = 0 ] || exit\n"
+                         for _line, command, _want in steps)
+        # `timeout` also ends the programs that the shell has started.
+        p = subprocess.run(["timeout", "-k", "5", str(PAGE_SECONDS), "bash", "-c", script],
+                           cwd=home, env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        parts = p.stdout.split("\036") + [f"none, stopped after {PAGE_SECONDS} s"]
+        for i, (line, command, want) in enumerate(steps):
+            got, rc = parts[2 * i: 2 * i + 2]
+            if rc == "0" and want in (None, got):
+                ok += 1
+                continue
+            failed += 1  # the ones after it may only fail because of this one
+            shown = "" if want is None else f"--- documented\n{want}"
+            print(f"MISMATCH {rel(md)}:{line}: $ {command}\nexit code {rc}\n"
+                  f"{shown}--- actual\n{got}---")
+            break
+    print(f"commands: {ok} passed, {failed} failed")
     return 1 if failed else 0
 
 

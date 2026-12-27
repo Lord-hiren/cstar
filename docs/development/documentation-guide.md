@@ -65,15 +65,29 @@ Code samples in the guides are *tested*. The convention:
   it prints — **standard output first, then standard error**, as one stream;
 * programs are run as `example.cst` in a scratch directory, so diagnostics read
   `example.cst:LINE: …`;
-* put `<!-- no-run -()` on the line before the python fence to skip a sample (used
+* put `<!-- no-run -->` on the line before the python fence to skip a sample (used
   for repros of known bugs, whose "output" is the bug);
 * a python fence *without* an adjacent text fence is illustrative and not run.
+
+Terminal commands are tested too, when they stand in a ` ```console ` fence that
+is not indented:
+
+* the console fences of a page are **one session**, run by `bash` in the order of the
+  page. It starts in an empty folder `/home/you`, and a `cd` stays in effect;
+* a line that begins with `$ ` is a command, and it must succeed. The lines below it
+  are its output and must be exact. Leave them all out if they don't matter;
+* a step that the text tells in words, such as an edit, goes into a comment on lines
+  of its own, which readers don't see: `<!-- run: sed -i 's/0.1.0/0.2.0/' cstar.toml -->`;
+* there is no network. `https://github.com/you/<name>` is an empty repository on
+  this machine, and `file:///home/you/` is the folder of the session;
+* `<!-- no-run -->` on the line before skips a console fence as well. Commands in a
+  ` ```bash ` fence are never run.
 
 Check them with:
 
 ```bash
 make                                   # the checker needs build/cstar
-python3 tests/check_docs.py            # samples + links, all documents
+python3 tests/check_docs.py            # samples, commands and links, all documents
 python3 tests/check_docs.py --links    # instant: only relative links and anchors
 python3 tests/check_docs.py --samples docs/guide/language-tour.md
 ```

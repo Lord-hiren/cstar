@@ -10,6 +10,8 @@ cstar start | stop | restart | delete <name>
 cstar enable | disable <name>
 cstar list
 cstar logs  <name> [-n <lines>] [-f]
+cstar new <folder>                      # make a program
+cstar new --package <name> [<folder>]   # make a package
 cstar install                          # download the packages of cstar.toml
 cstar add <git-url> | <name> [<version> | <commit>]   # add or update a package
 cstar --help | -h
@@ -103,6 +105,25 @@ Lexer and parser errors stop at the *first* error. The semantic pass reports
 Keep programs running in the background, start them again after a crash and
 read their output: see [background programs](processes.md) (SPEC §10.1).
 
+### `new`
+
+Makes the first files of a program, or of a [package](packages.md) with a test, and
+prints the command that tries them:
+
+```console
+$ cstar new hello
+made hello/cstar.toml
+made hello/index.cst
+run it with: cstar run hello/index.cst
+$ cstar run hello/index.cst
+hello, world
+```
+
+The folder can be there already and hold other files, such as a cloned repository
+(`.` is the current folder). `new` never overwrites a file: if one of its files is
+there, it says so, makes nothing and exits with `1`. For packages, see
+[publishing a package](publishing.md).
+
 ### `add`
 
 `cstar add <git-url>` adds a [package](packages.md#packages-from-git) to
@@ -124,8 +145,8 @@ package that it installed, or `everything is installed`. The packages are kept i
 | Code | Meaning |
 |---|---|
 | `0` | success (including an empty program) |
-| `1` | lexer/parser error, semantic error, uncaught runtime exception, unreadable source file, missing `clang`, or a failed `clang` run; for the background commands also an unknown app name, or an app that is already running |
-| `2` | usage error: no input file (and no `./index.cst`), a path not ending in `.cst`, a default `build` output that is an existing directory, an unknown option, `-o` without a path, extra arguments to `check`, an invalid app name |
+| `1` | lexer/parser error, semantic error, uncaught runtime exception, unreadable source file, missing `clang`, or a failed `clang` run; for the background commands also an unknown app name, or an app that is already running; for `new` a file that is there already |
+| `2` | usage error: no input file (and no `./index.cst`), a path not ending in `.cst`, a default `build` output that is an existing directory, an unknown option, `-o` without a path, extra arguments to `check`, an invalid app or package name |
 
 Usage errors print `error: <reason>` followed by the usage text on stderr.
 

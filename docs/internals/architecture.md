@@ -48,6 +48,7 @@ Sizes are approximate lines as of `0.2.1`.
 |---|---|---|
 | `src/main.cpp` | ~480 | CLI driver, temp dir, cache key, runtime-object cache, `clang` invocation, exit codes |
 | `src/manager.{h,cpp}` | ~770 | background programs (SPEC §10.1): the commands `start` to `logs` and the supervising process each app has (added in v0.6) |
+| `src/manifest.{h,cpp}`, `src/lockfile.{h,cpp}`, `src/packages.{h,cpp}`, `src/installer.{h,cpp}`, `src/git.{h,cpp}`, `src/scaffold.{h,cpp}` | ~2,690 | packages (SPEC §16, added in v0.7): reading `cstar.toml`; `cstar.lock` and checksums; finding the project; `cstar install` and `cstar add`; running `git`; `cstar new` |
 | `src/platform.h`, `src/platform_posix.cpp`, `src/platform_win.cpp` | ~2,000 | the driver's only operating-system layer: files, temp and cache directories, path rules, toolchain identity, starting clang, running the program; POSIX and Win32 implementations of one interface (added in v0.4 for the Windows port) |
 | `src/sha256.{h,cpp}` | ~170 | the built-in SHA-256 that keys the run cache (replaced the external `sha256sum` in v0.4) |
 | `src/lexer.{h,cpp}` | ~870 | tokens; indentation stack → `INDENT`/`DEDENT`; the four comment forms; int/float/text/bytes literals; maximal-munch operators |

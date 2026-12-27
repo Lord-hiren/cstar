@@ -80,6 +80,10 @@ the Unreleased section use the names of their time. For the narrative see
   versions that satisfy every package, and records commits and checksums in
   `cstar.lock`. Nothing in a package is run, and cstar does not compile a
   package whose files were changed.
+- **`cstar new hello`** (SPEC §16.11) makes a program that is ready to run, and
+  `cstar new --package ports` a package with a test. No file is ever overwritten.
+  [Publishing a package](docs/guide/publishing.md) leads from there to a version
+  that others get with `cstar add`.
 - **`CSTAR_UNBUFFERED=1`** in a program's environment makes each `print`
   appear at once in a file or pipe, as on a terminal.
 - **Benchmarks against Node.js.** `bash bench/run-server.sh` serves the same

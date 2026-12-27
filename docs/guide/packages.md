@@ -8,15 +8,25 @@ name, wherever their folders are.
 
 ## Make a package and use it
 
+```console
+$ cstar new --package ports
+$ cstar new myscan
+```
+
+This makes a package and a program, each with its first files. Here they are with
+one more file, `tcp.cst`:
+
 ```text
 work/
   ports/              # the package
     cstar.toml
     __init__.cst
     tcp.cst
+    tests/            # its test: change it together with the package
+      test_ports.cst
   myscan/             # your program
     cstar.toml
-    main.cst
+    index.cst
 ```
 
 The package says who it is:
@@ -25,7 +35,7 @@ The package says who it is:
 # ports/cstar.toml
 [package]
 name = "ports"
-version = "1.0.0"
+version = "0.1.0"
 ```
 
 `__init__.cst` is what `import ports` gives you, and every other file is a
@@ -59,16 +69,19 @@ ports = { path = "../ports" }
 
 <!-- no-run -->
 ```python
-# myscan/main.cst
+# myscan/index.cst
 import ports
 from ports.tcp import is_low
 
 print(ports.describe(443), is_low(443))
 ```
 
-`cstar run myscan/main.cst` prints `443/tcp True`, from any folder. An edit in
+`cstar run myscan/index.cst` prints `443/tcp True`, from any folder. An edit in
 the package takes effect at the next `run`. A program made by `build` contains
 the package's code and needs neither folder.
+
+To share the package with others, [publish it](publishing.md): that takes a git
+repository and a tag.
 
 ## `cstar.toml`
 
@@ -142,6 +155,10 @@ You can also write that line yourself and run `cstar install`.
 | `cstar add report 1.1.0` | goes to that version, up or down |
 | `cstar install` | installs what `cstar.toml` and `cstar.lock` name |
 
+**If the newest version is broken,** name the one before it:
+`cstar add <url> 1.1.0`. Projects that have an older version keep it until you run
+`add` there.
+
 To remove a package, delete its line and run `cstar install`. `add` never puts a
 package from another URL in the place of one that you use: delete the line first.
 
@@ -195,7 +212,9 @@ your program, or give it a `cstar.toml` of its own.
 
 All messages are in SPEC [§16.3](../../SPEC.md#163-errors-in-cstartoml-normative),
 [§16.6](../../SPEC.md#166-the-file-cstarlock-normative),
-[§16.9](../../SPEC.md#169-cstar-install-normative) and
-[§16.10](../../SPEC.md#1610-cstar-add-normative).
+[§16.9](../../SPEC.md#169-cstar-install-normative),
+[§16.10](../../SPEC.md#1610-cstar-add-normative) and
+[§16.11](../../SPEC.md#1611-cstar-new-normative).
 
-Next: [modules and imports](modules.md) and the [CLI reference](cli.md).
+Next: [publishing a package](publishing.md), [modules and imports](modules.md) and
+the [CLI reference](cli.md).
