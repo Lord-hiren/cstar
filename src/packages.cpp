@@ -87,20 +87,15 @@ bool read_package(const std::string& dir, const Dependency& dep,
   return parse_manifest(file, text, cstar_version, out, diags);
 }
 
-bool check_package(const Manifest& m, const Dependency& dep,
-                   const std::string& place, Diagnostics& diags) {
-  if (m.name.empty() || m.version.empty()) {
-    diags.error(dep.loc, "the package in '" + place + "' has no '" +
-                             (m.name.empty() ? "name" : "version") +
-                             "' in its cstar.toml");
-    return false;
-  }
-  if (m.name != dep.name) {
-    diags.error(dep.loc, "the package in '" + place + "' is named '" + m.name +
-                             "', not '" + dep.name + "'");
-    return false;
-  }
-  return true;
+std::string check_package(const Manifest& m, const std::string& name,
+                          const std::string& place) {
+  if (m.name.empty() || m.version.empty())
+    return "the package in '" + place + "' has no '" +
+           (m.name.empty() ? "name" : "version") + "' in its cstar.toml";
+  if (m.name != name)
+    return "the package in '" + place + "' is named '" + m.name + "', not '" +
+           name + "'";
+  return std::string();
 }
 
 bool check_no_paths(const Manifest& m, Diagnostics& diags) {

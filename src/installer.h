@@ -1,4 +1,5 @@
-// installer.h — `cstar install` (SPEC §16.9) and the choice of versions (§16.5).
+// installer.h — `cstar install` and `cstar add` (SPEC §16.9, §16.10) and the
+// choice of versions (§16.5).
 #pragma once
 
 #include <functional>
@@ -40,7 +41,21 @@ bool choose_packages(const Manifest& project, const std::string& dir,
 std::string check_files(const std::string& name,
                         const std::vector<GitFile>& files);
 
-// The command; the exit code.
+// `cstar install`; the exit code.
 int install_main(const std::string& cstar_version);
+
+// The arguments of `cstar add`: a URL or a name, and perhaps a version or commit.
+struct AddRequest {
+  std::string git;
+  std::string name;
+  std::string version;
+  std::string rev;
+};
+
+// "" or what is wrong with the arguments.
+std::string parse_add(const std::vector<std::string>& args, AddRequest& out);
+
+// `cstar add` (SPEC §16.10); the exit code.
+int add_main(const std::string& cstar_version, const AddRequest& request);
 
 }  // namespace cstar

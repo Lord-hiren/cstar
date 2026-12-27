@@ -41,10 +41,10 @@ bool read_package(const std::string& dir, const Dependency& dep,
                   const std::string& cstar_version, Manifest& out,
                   Diagnostics& diags);
 
-// Whether the package found in `place` (a folder or a URL) is one that `dep` can
-// name. False after reporting an error.
-bool check_package(const Manifest& m, const Dependency& dep,
-                   const std::string& place, Diagnostics& diags);
+// "" when the package found in `place` (a folder or a URL) can be used as `name`,
+// else the message.
+std::string check_package(const Manifest& m, const std::string& name,
+                          const std::string& place);
 
 // Reports the first `path` dependency of a package from git; true if none.
 bool check_no_paths(const Manifest& m, Diagnostics& diags);

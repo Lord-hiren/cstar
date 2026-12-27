@@ -476,7 +476,11 @@ class Linker {
       owned_packages_.push_back(std::move(package));
     }
     Package* known = it->second;
-    if (!check_package(known->manifest, dep, dir, diags_)) return nullptr;
+    const std::string wrong = check_package(known->manifest, dep.name, dir);
+    if (!wrong.empty()) {
+      diags_.error(dep.loc, wrong);
+      return nullptr;
+    }
     if (!only_place(dep, dir)) return nullptr;
     return known;
   }

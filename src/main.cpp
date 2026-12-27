@@ -57,6 +57,7 @@ void print_usage(std::FILE* out) {
       "       cstar enable | disable <name>\n"
       "       cstar list\n"
       "       cstar logs <name> [-n <lines>] [-f]\n"
+      "       cstar add <git-url> | <name> [<version> | <commit>]\n"
       "       cstar install\n"
       "       cstar --help\n"
       "       cstar --version\n"
@@ -492,6 +493,13 @@ int main(int argc, char** argv) {
   if (args[0] == "install") {  // SPEC §16.9
     if (args.size() > 1) return usage_error("'install' takes no arguments");
     return cstar::install_main(kVersion);
+  }
+  if (args[0] == "add") {  // SPEC §16.10
+    cstar::AddRequest request;
+    const std::string wrong = cstar::parse_add(
+        std::vector<std::string>(args.begin() + 1, args.end()), request);
+    if (!wrong.empty()) return usage_error(wrong);
+    return cstar::add_main(kVersion, request);
   }
 
   // SPEC §10.1: background programs.

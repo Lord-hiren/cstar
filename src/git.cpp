@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "manifest.h"
 #include "platform.h"
 
 namespace cstar {
@@ -48,6 +49,11 @@ Git::Result Git::open(bool sha256) {
 Git::Result Git::fetch_version(const std::string& url,
                                const std::string& version,
                                std::string& commit) {
+  std::string& known = versions_[version + " " + url];
+  if (!known.empty()) {
+    commit = known;
+    return Result::Ok;
+  }
   Result r = open(false);
   if (r != Result::Ok) return r;
   const std::string tag = "refs/tags/v" + version;
@@ -86,7 +92,36 @@ Git::Result Git::fetch_version(const std::string& url,
           kShort, commit);
   while (!commit.empty() && (commit.back() == '\n' || commit.back() == '\r'))
     commit.pop_back();
+  if (r == Result::Ok) known = commit;
   return r;
+}
+
+Git::Result Git::highest_version(const std::string& url, std::string& version) {
+  version.clear();
+  Result r = open(false);
+  if (r != Result::Ok) return r;
+  std::string out;
+  r = git(false, {"ls-remote", "--", url, "refs/tags/v*"}, false, kList, out);
+  if (r != Result::Ok) return r;
+  const std::string start = "refs/tags/v";
+  std::vector<long> highest;
+  for (std::size_t at = 0; at < out.size();) {
+    std::size_t end = out.find('\n', at);
+    if (end == std::string::npos) end = out.size();
+    // "<id>\t<name>"; the pattern also matches the end of longer names.
+    const std::string line = out.substr(at, end - at);
+    const std::size_t name = line.find('\t') + 1;
+    if (line.compare(name, start.size(), start) == 0) {
+      const std::string text = line.substr(name + start.size());
+      const std::vector<long> numbers = version_numbers(text, 3);
+      if (!numbers.empty() && numbers > highest) {
+        highest = numbers;
+        version = text;
+      }
+    }
+    at = end + 1;
+  }
+  return version.empty() ? Result::Missing : Result::Ok;
 }
 
 Git::Result Git::fetch_commit(const std::string& url,

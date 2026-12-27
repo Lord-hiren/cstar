@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,8 @@ class Git {
   // The commit of tag `v<version>`, fetched.
   Result fetch_version(const std::string& url, const std::string& version,
                        std::string& commit);
+  // The highest `X.Y.Z` of the tags `vX.Y.Z`; nothing is fetched.
+  Result highest_version(const std::string& url, std::string& version);
   // Fetches `commit`, a full id.
   Result fetch_commit(const std::string& url, const std::string& commit);
 
@@ -48,6 +51,7 @@ class Git {
 
  private:
   std::string dir_;
+  std::map<std::string, std::string> versions_;  // "<version> <url>" -> commit
   int fetches_ = 0;
   bool ready_[2] = {false, false};  // repositories for SHA-1, SHA-256 ids
 
