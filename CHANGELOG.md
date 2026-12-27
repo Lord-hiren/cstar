@@ -127,6 +127,11 @@ the Unreleased section use the names of their time. For the narrative see
 
 ### Fixed
 
+- **`repr()` and `ascii()` of an `fvec` or `ivec`** gave empty text; they now give
+  its display form, `[1.5, 2.0]` (known issue 11).
+- **The generated C has no unused variables:** clang `-Wall` reported number
+  variables that a program sets and never reads, and flags that no code used
+  (known issue 12). Nothing changes for programs.
 - **No name of a program can clash with a name in the generated C.** Some valid
   programs stopped with a clang error: a global named `roots`, a function named
   `abi`, a captured variable named `alloc` or `pinned`, number variables `n` and

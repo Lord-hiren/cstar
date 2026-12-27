@@ -31,7 +31,7 @@ explanatory comments added:
 static cs_value cs_g_total;                 /* one static per global; zero-init == unset */
 static cs_value cs_g_i;                     /* the for-loop target is a global here */
 static cs_value cs_g_names;
-static int64_t cs_ng_i = 0; static char cs_ngok_i = 0;   /* native-int lane for `i` */
+static int64_t cs_ng_i CS_UNUSED = 0; static char cs_ngok_i CS_UNUSED = 0;   /* native-int lane for `i` */
 
 static cs_value cs_fn_square(cs_value* bound, cs_cell** env) CS_UNUSED;
 static const char* const cs_mpn_cs_fn_square[] = { "n" };
@@ -135,7 +135,7 @@ can be equal to another name of the program (`fib` and `fib_i`; a global named
 | `cs_t<N>` | a compiler temporary (registered in the frame) |
 | `cs_fn_<name>` | a function (`cs_fn_` is also the `c_name` set by the semantic pass) |
 | `cs_meta_…`, `cs_mpn_…` | the function's `cs_funmeta` and its parameter-name array |
-| `cs_ng_<name>`, `cs_ngok_<name>` | native-int global slot + its "assigned" flag |
+| `cs_ng_<name>`, `cs_ngok_<name>` | native-int global slot + its "assigned" flag (no flag when every read is proven to come after an assignment) |
 | `cs_fni_<name>` | the native int-lane twin of `cs_fn_<name>` (int64 params → int64 result) |
 | `cs_fnb_<name>` | the body of `cs_fn_<name>` with C parameters, for direct calls |
 | `cs_iv<N>` | the induction variable of an open-coded `range()` loop |

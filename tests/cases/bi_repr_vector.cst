@@ -1,0 +1,4 @@
+// repr() and ascii() of an fvec or ivec are its display form, alone and inside collections (SPEC §5.11.9; known issue 11)
+for v in [ivec([2, -3]), fvec([1.5, 2, -0.0]), ivec([]), fvec([]), fvec([0.1]) * 3]:
+    print(str(v), repr(v), ascii(v), repr(v) == str(v))
+print(repr([ivec([1])]), repr((fvec([1]),)), repr({"k": ivec([4, 5])}), ascii([fvec([2])]))

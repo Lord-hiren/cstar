@@ -586,6 +586,48 @@ else
   report_pass "$n" "text_build_grow"
 fi
 
+# Extra check: clang -Wall says nothing about the generated C (known issue 12),
+# for number variables that are set and never read, globals and locals, int and
+# float, assigned on every path or not, and for larger programs.
+n=$((n + 1))
+detail=""
+mkdir -p "$work/gw"
+cat >"$work/gw/slots.cst" <<'EOF'
+n = 0
+x = 0.5
+for i in range(3):
+    if i > 5: n += 1
+    if i > 5: x += 1.0
+f(k):
+    a = 0
+    b = 0.5
+    for i in range(k):
+        if i > 5: a += 1
+        if i > 5: b += 1.0
+    for unused in range(k):
+        print("x")
+    if k > 9: late = 1
+    return k
+main:
+    m = 0
+    for j in range(2):
+        m += j
+    print(f(2))
+EOF
+for gw in "$work/gw/slots.cst" tests/cases/fn_generated_names.cst tests/cases/gc_slot_reuse.cst \
+  tests/cases/fn_closure_hoist.cst tools/hpcbench/particles.cst tools/hpcbench/collatz.cst; do
+  rm -f "$work/gw/gen.c"
+  TB_GENC="$work/gw/gen.c" PATH="$work/tb/shim:$PATH" "$cstar" build "$gw" -o "$work/gw/prog" \
+    >"$work/gw/log" 2>&1
+  gw_said="$("$real_clang" -std=gnu11 -Wall -march=native -fsyntax-only -Iruntime "$work/gw/gen.c" 2>&1)" &&
+    [ -z "$gw_said" ] || detail+="  $gw: $(printf '%s\n' "$gw_said" | head -n 4)"$'\n'
+done
+if [ -n "$detail" ]; then
+  report_fail "$n" "generated_c_warnings" "$detail"
+else
+  report_pass "$n" "generated_c_warnings"
+fi
+
 # Extra check (l): a run that cannot cache leaves nothing in $TMPDIR (known
 # issue #8). Without a cache the driver builds into a scratch dir, then
 # unlinks the binary and the dir and execs it from an open descriptor;

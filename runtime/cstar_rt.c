@@ -7939,6 +7939,8 @@ static void cs_repr_buf(cs_buf* b, cs_value v, bool ascii_only, int line) {
       cs_buf_addn(b, v.as.o->as.file.path, strlen(v.as.o->as.file.path), line);
       cs_buf_addn(b, "'>", 2u, line);
       break;
+    case CS_FVEC: /* SPEC §5.11.9: numbers only, so repr == display */
+    case CS_IVEC:
     case CS_PTR: /* SPEC §15.2: repr == display (`<ptr 0x…>`) */
     case CS_BUFFER: /* SPEC §15.5: repr == display (`<buffer of N bytes>`) */
     case CS_PROCESS: /* SPEC §15.6: repr == display (`<process <pid>>`) */

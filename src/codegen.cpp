@@ -1378,6 +1378,22 @@ class Emitter {
                     std::set<std::string>& da_l, const FuncDecl* fn);
   void da_walk_stmts(const std::vector<Stmt>& body, std::set<std::string>& da_g,
                      std::set<std::string>& da_l, const FuncDecl* fn);
+  bool f_noflag(const FuncDecl& f, const std::string& local) const {
+    auto it = noflag_l_.find(&f);
+    return it != noflag_l_.end() && it->second.count(local) != 0;
+  }
+  // The declaration of a native slot, `where` being 'g' or 'l', and of its
+  // flag unless the slot needs none. Both can stay unread (a variable that the
+  // program sets and never reads), which is no reason for a clang warning.
+  static std::string native_decl(const std::string& storage, bool is_float,
+                                 char where, const std::string& name,
+                                 bool noflag) {
+    const std::string p = std::string(is_float ? "cs_nf" : "cs_n") + where;
+    std::string d = storage + (is_float ? "double " : "int64_t ") + p + "_" +
+                    name + " CS_UNUSED = " + (is_float ? "0.0;" : "0;");
+    if (!noflag) d += " " + storage + "char " + p + "ok_" + name + " CS_UNUSED = 0;";
+    return d;
+  }
   bool native_noflag(const std::string& name, VarRes res) const {
     if (res == VarRes::Param)
       return twin_fn_ != nullptr;  // twin lanes: params always assigned
@@ -5817,14 +5833,11 @@ void Emitter::emit_function_native(const FuncDecl& f) {
     sig += std::string(i ? ", int64_t " : "int64_t ") + "cs_nl_" + f.params[i];
   line("static int64_t " + twin_name(f) + "(" + sig + ") {");
 
-  // Local lanes — same pair as the dynamic body (the flag is the
-  // range-for bind target; dead stores vanish, a noflag local never
-  // reads it).
+  // Local lanes — the same as in the dynamic body.
   auto it = nativ_l_.find(&f);
   if (it != nativ_l_.end())
     for (const std::string& nl : it->second)
-      line(ind() + "int64_t cs_nl_" + nl + " = 0; char cs_nlok_" + nl +
-           " = 0;");
+      line(ind() + native_decl("", false, 'l', nl, f_noflag(f, nl)));
 
   emit_framed([&] { emit_body(f.body, /*in_function=*/true); },
               /*frame_end=*/false);
@@ -10305,8 +10318,7 @@ void Emitter::emit_function(const FuncDecl& f) {
     auto it = nativ_l_.find(&f);
     if (it != nativ_l_.end()) {
       for (const std::string& nl : it->second)
-        line(ind() + "int64_t cs_nl_" + nl + " = 0; char cs_nlok_" + nl +
-             " = 0;");
+        line(ind() + native_decl("", false, 'l', nl, f_noflag(f, nl)));
     }
   }
   // Native float64 slots (float twin of the int lane): same pair, double.
@@ -10314,8 +10326,7 @@ void Emitter::emit_function(const FuncDecl& f) {
     auto it = nativfl_.find(&f);
     if (it != nativfl_.end()) {
       for (const std::string& nl : it->second)
-        line(ind() + "double cs_nfl_" + nl + " = 0.0; char cs_nflok_" + nl +
-             " = 0;");
+        line(ind() + native_decl("", true, 'l', nl, f_noflag(f, nl)));
     }
   }
   // Frame membership (2C §1.3(2)): every non-boxed local/param slot plus
@@ -10666,13 +10677,11 @@ void Emitter::emit_main_block(const MainDecl& m) {
   // used-before-assignment flag still reports unassigned reads identically).
   for (const std::string& g : nativ_g_) {
     if (!local_g_.count(g)) continue;
-    line(ind() + "int64_t cs_ng_" + g + " = 0;");
-    if (!noflag_g_.count(g)) line(ind() + "char cs_ngok_" + g + " = 0;");
+    line(ind() + native_decl("", false, 'g', g, noflag_g_.count(g) != 0));
   }
   for (const std::string& g : nativfg_) {
     if (!local_g_.count(g)) continue;
-    line(ind() + "double cs_nfg_" + g + " = 0.0;");
-    if (!noflag_g_.count(g)) line(ind() + "char cs_nfgok_" + g + " = 0;");
+    line(ind() + native_decl("", true, 'g', g, noflag_g_.count(g) != 0));
   }
   std::vector<std::string> main_base;
   for (const std::string& g : prog_.globals) {
@@ -10937,14 +10946,12 @@ std::string Emitter::run() {
   // deterministic). The cs_value slot above stays — it is a GC root.
   for (const std::string& g : nativ_g_) {
     if (local_g_.count(g)) continue;  // automatic local in cs_main_block
-    line("static int64_t cs_ng_" + g + " = 0; static char cs_ngok_" + g +
-         " = 0;");
+    line(native_decl("static ", false, 'g', g, noflag_g_.count(g) != 0));
   }
   // Native float64 globals (float twin of the int lane): same pair, double.
   for (const std::string& g : nativfg_) {
     if (local_g_.count(g)) continue;  // automatic local in cs_main_block
-    line("static double cs_nfg_" + g + " = 0.0; static char cs_nfgok_" + g +
-         " = 0;");
+    line(native_decl("static ", true, 'g', g, noflag_g_.count(g) != 0));
   }
   if (!prog_.globals.empty()) line("");
   // Cross-scope access (docs/reference/cross-scope-access.md §4): pinned slots. A plain
