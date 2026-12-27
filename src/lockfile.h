@@ -5,10 +5,18 @@
 // accepted, so a hand edit or a merge conflict is never half understood.
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace cstar {
+
+// The limits of §16.7 for one package.
+constexpr std::size_t kMaxPackageFiles = 10000;
+constexpr long long kMaxPackageBytes = 64LL * 1024 * 1024;
+
+constexpr const char* kLockDamaged =
+    "cstar.lock is damaged; restore it, or delete it and run 'cstar install'";
 
 struct LockedPackage {
   std::string name;

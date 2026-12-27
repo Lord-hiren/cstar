@@ -46,15 +46,6 @@ bool is_control(char c) {
   return (u < 0x20 && c != '\t') || u == 0x7f;
 }
 
-// Decoded text inside a message: escapes can hold control characters, which
-// must not reach a terminal.
-std::string shown(const std::string& s) {
-  std::string out = s;
-  for (char& c : out)
-    if (is_control(c) || c == '\t') c = '?';
-  return out;
-}
-
 // The offset of the first byte that is not valid UTF-8, or npos.
 std::size_t invalid_utf8(const std::string& s) {
   std::size_t i = 0;
@@ -432,6 +423,13 @@ std::string check_git_url(const std::string& url) {
       url.find('/') < colon || url.find("::") != std::string::npos)
     return bad;
   return std::string();
+}
+
+std::string shown(const std::string& s) {
+  std::string out = s;
+  for (char& c : out)
+    if (is_control(c) || c == '\t') c = '?';
+  return out;
 }
 
 bool is_valid_utf8(const std::string& s) {

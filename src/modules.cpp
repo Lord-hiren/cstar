@@ -19,6 +19,7 @@
 #include "frontend.h"
 #include "lockfile.h"
 #include "manifest.h"
+#include "packages.h"
 #include "platform.h"
 
 namespace cstar {
@@ -27,32 +28,8 @@ namespace {
 // Path helpers. Separators and absolute forms follow the platform ('/', and
 // on Windows also '\' and drive letters); joins always add '/', which
 // Windows accepts as well.
-std::string path_dirname(const std::string& path) {
-  std::size_t slash = std::string::npos;
-  for (std::size_t i = path.size(); i > 0; --i) {
-    if (platform::is_path_separator(path[i - 1])) {
-      slash = i - 1;
-      break;
-    }
-  }
-  if (slash == std::string::npos) return ".";
-  if (slash == 0) return path.substr(0, 1);  // "/" (or "\" on Windows)
-  // A drive root keeps its separator: "C:\x.cst" -> "C:\".
-  if (slash == 2 && path[1] == ':' &&
-      platform::is_absolute_path(path.substr(0, 3))) {
-    return path.substr(0, 3);
-  }
-  return path.substr(0, slash);
-}
-
 bool path_is_absolute(const std::string& path) {
   return platform::is_absolute_path(path);
-}
-
-std::string path_join(const std::string& a, const std::string& b) {
-  if (a.empty()) return b;
-  if (platform::is_path_separator(a.back())) return a + b;
-  return a + "/" + b;
 }
 
 std::string canonical_path(const std::string& path) {
@@ -459,47 +436,22 @@ class Linker {
   // False after reporting an error.
   bool open_project(const SourceLoc& loc) {
     const std::string entry = canonical_path(entry_path_);
-    std::string dir;
-    if (!platform::get_env("CSTAR_PROJECT", dir) || dir.empty())
-      dir = path_dirname(entry);
-    dir = canonical_path(dir);
-    std::string file;
-    while (!dir.empty()) {
-      file = path_join(dir, "cstar.toml");
-      if (platform::is_regular_file(file)) break;
-      const std::string parent = path_dirname(dir);
-      if (parent == dir) return true;
-      dir = parent;
-    }
+    const std::string dir = find_project(project_start(path_dirname(entry)));
     if (dir.empty()) return true;
-    if (!platform::has_trusted_owner(file, entry)) {
-      diags_.error(loc, "cannot use '" + file + "': it belongs to another user");
+    const std::string file = path_join(dir, "cstar.toml");
+    std::string text;
+    const std::string message = read_project_file(file, entry, text);
+    if (!message.empty()) {
+      diags_.error(loc, message);
       return false;
     }
-    if (!read_manifest(file, project_.manifest, loc)) return false;
+    if (!parse_manifest(file, text, cstar_version_, project_.manifest, diags_))
+      return false;
     project_.dir = dir;
     packages_[dir] = &project_;
     if (!project_.manifest.name.empty())
       places_[project_.manifest.name] = dir;
     return true;
-  }
-
-  bool read_manifest(const std::string& file, Manifest& out,
-                     const SourceLoc& loc) {
-    std::string source;
-    if (!read_source(file, source)) {
-      diags_.error(loc, "cannot read '" + file + "': " + std::strerror(errno));
-      return false;
-    }
-    return parse_manifest(file, source, cstar_version_, out, diags_);
-  }
-
-  // The canonical folder of a `path` dependency; "" when there is none.
-  static std::string folder_of(const Package& from, const Dependency& dep) {
-    if (dep.path.empty()) return std::string();
-    return canonical_path(path_is_absolute(dep.path)
-                              ? dep.path
-                              : path_join(from.dir, dep.path));
   }
 
   // Whether `file` is in `dir` or below it (both canonical).
@@ -512,33 +464,19 @@ class Linker {
 
   // The package that `from` names as `dep`; nullptr after reporting an error.
   Package* open_dependency(const Package& from, const Dependency& dep) {
-    auto fail = [&](const std::string& message) -> Package* {
-      diags_.error(dep.loc, message);
-      return nullptr;
-    };
     if (!dep.git.empty()) return open_installed(dep);
-    const std::string dir = folder_of(from, dep);
-    const std::string file = dir.empty() ? dir : path_join(dir, "cstar.toml");
-    if (file.empty() || !platform::is_regular_file(file))
-      return fail("no package '" + dep.name + "' in '" +
-                  (dir.empty() ? dep.path : dir) +
-                  "': there is no cstar.toml");
-    Package*& known = packages_[dir];
-    if (known == nullptr) {
+    const std::string dir = local_folder(from.dir, dep);
+    auto it = packages_.find(dir);
+    if (it == packages_.end()) {
       auto package = std::make_unique<Package>();
       package->dir = dir;
-      if (!read_manifest(file, package->manifest, dep.loc)) return nullptr;
-      known = package.get();
+      if (!read_package(dir, dep, cstar_version_, package->manifest, diags_))
+        return nullptr;
+      it = packages_.emplace(dir, package.get()).first;
       owned_packages_.push_back(std::move(package));
     }
-    const Manifest& m = known->manifest;
-    if (m.name.empty() || m.version.empty())
-      return fail("the package in '" + dir + "' has no '" +
-                  (m.name.empty() ? "name" : "version") +
-                  "' in its cstar.toml");
-    if (m.name != dep.name)
-      return fail("the package in '" + dir + "' is named '" + m.name +
-                  "', not '" + dep.name + "'");
+    Package* known = it->second;
+    if (!check_package(known->manifest, dep, dir, diags_)) return nullptr;
     if (!only_place(dep, dir)) return nullptr;
     return known;
   }
@@ -546,12 +484,8 @@ class Linker {
   // One name, one place: a folder or a git URL. False after reporting another.
   bool only_place(const Dependency& dep, const std::string& place) {
     const std::string& first = places_.emplace(dep.name, place).first->second;
-    if (first == place || (!dep.git.empty() && same_repository(first, place)))
-      return true;
-    diags_.error(dep.loc, "package '" + dep.name +
-                              "' is used from two places: '" + first +
-                              "' and '" + place + "'");
-    return false;
+    return same_place(dep, first, place) ||
+           report_two_places(dep, first, place, diags_);
   }
 
   // The project's cstar.lock, read once. False after reporting an error.
@@ -559,14 +493,10 @@ class Linker {
     if (lock_open_) return true;
     const std::string file = path_join(project_.dir, "cstar.lock");
     if (platform::file_kind(file, nullptr) != platform::FileKind::None) {
-      std::string message;
       std::string text;
-      if (!platform::has_trusted_owner(file, canonical_path(entry_path_)))
-        message = "cannot use '" + file + "': it belongs to another user";
-      else if (!read_source(file, text))
-        message = "cannot read '" + file + "': " + std::strerror(errno);
-      else
-        message = read_lock(text, lock_);
+      std::string message =
+          read_project_file(file, canonical_path(entry_path_), text);
+      if (message.empty()) message = read_lock(text, lock_);
       if (!message.empty()) {
         diags_.error(dep.loc, message);
         return false;
@@ -586,37 +516,25 @@ class Linker {
     const std::string mismatch =
         "cstar.lock does not match cstar.toml; run 'cstar install'";
     if (!only_place(dep, dep.git) || !open_lock(dep)) return nullptr;
-    const LockedPackage* locked = nullptr;
-    for (const LockedPackage& p : lock_)
-      if (p.name == dep.name) locked = &p;
-    if (locked == nullptr || !same_repository(locked->git, dep.git) ||
-        (dep.rev.empty() ? !version_suits(locked->version, dep.version)
-                         : locked->commit != dep.rev))
-      return fail(mismatch);
+    const LockedPackage* locked = find_locked(lock_, dep);
+    if (locked == nullptr) return fail(mismatch);
     Package*& known = installed_[dep.name];
     if (known != nullptr) return known;
 
-    const std::string cache = platform::cache_dir();
-    const std::string place = cache + "/packages/" + dep.name + "/" +
-                              locked->commit;
-    if (cache.empty() ||
-        platform::file_kind(place, nullptr) == platform::FileKind::None)
+    const std::string place = installed_folder(dep.name, locked->commit);
+    if (platform::file_kind(place, nullptr) == platform::FileKind::None)
       return fail("package '" + dep.name +
                   "' is not installed; run 'cstar install'");
     result_.packages.push_back({dep.name, place, locked->sha256, dep.loc});
     auto package = std::make_unique<Package>();
     package->dir = canonical_path(place);
-    if (!read_manifest(path_join(package->dir, "cstar.toml"), package->manifest,
-                       dep.loc))
+    if (!read_package(package->dir, dep, cstar_version_, package->manifest,
+                      diags_))
       return nullptr;
     const Manifest& m = package->manifest;
     if (m.name != dep.name || m.version != locked->version)
       return fail(mismatch);
-    for (const Dependency& d : m.dependencies) {
-      if (d.path.empty()) continue;
-      diags_.error(d.loc, "a package from git can't have 'path' dependencies");
-      return nullptr;
-    }
+    if (!check_no_paths(m, diags_)) return nullptr;
     known = package.get();
     owned_packages_.push_back(std::move(package));
     return known;
@@ -656,7 +574,7 @@ class Linker {
       // A package can lie where local files are looked for: inside the
       // project, or in the current folder. Its files are still the package's.
       for (const Dependency& dep : from->manifest.dependencies) {
-        if (dep.name != first || !is_inside(found, folder_of(*from, dep)))
+        if (dep.name != first || !is_inside(found, local_folder(from->dir, dep)))
           continue;
         owner = open_dependency(*from, dep);
         if (owner == nullptr) {

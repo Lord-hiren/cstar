@@ -21,6 +21,7 @@
 #include "cpu_fingerprint.h"
 #include "diagnostics.h"
 #include "frontend.h"
+#include "installer.h"
 #include "lockfile.h"
 #include "manager.h"
 #include "modules.h"
@@ -56,6 +57,7 @@ void print_usage(std::FILE* out) {
       "       cstar enable | disable <name>\n"
       "       cstar list\n"
       "       cstar logs <name> [-n <lines>] [-f]\n"
+      "       cstar install\n"
       "       cstar --help\n"
       "       cstar --version\n"
       "source files use the .cst extension;\n"
@@ -485,6 +487,11 @@ int main(int argc, char** argv) {
   if (args[0] == "--version" || args[0] == "-v") {
     std::printf("cstar %s\n", kVersion);
     return 0;
+  }
+
+  if (args[0] == "install") {  // SPEC §16.9
+    if (args.size() > 1) return usage_error("'install' takes no arguments");
+    return cstar::install_main(kVersion);
   }
 
   // SPEC §10.1: background programs.

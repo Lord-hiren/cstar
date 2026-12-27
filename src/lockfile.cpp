@@ -17,9 +17,6 @@ namespace {
 constexpr const char* kHeader =
     "# Written by cstar. Commit this file; do not edit it.\n";
 constexpr const char* kFormat = "version = 1\n";
-constexpr const char* kDamaged = "cstar.lock is damaged; run 'cstar install'";
-constexpr std::size_t kMaxFiles = 10000;
-constexpr long long kMaxBytes = 64LL * 1024 * 1024;
 
 std::string quoted(const std::string& s) {
   std::string out = "\"";
@@ -96,7 +93,7 @@ bool collect(const std::string& folder, const std::string& rel,
         break;
       case platform::FileKind::File:
         bytes += f.size;
-        if (bytes > kMaxBytes || files.size() == kMaxFiles) return false;
+        if (bytes > kMaxPackageBytes || files.size() == kMaxPackageFiles) return false;
         files.push_back(std::move(f));
         break;
       default:
@@ -138,7 +135,7 @@ std::string read_lock(const std::string& source,
 
   const std::string top = std::string(kHeader) + kFormat;
   if (text.compare(0, top.size(), top) != 0 || !is_valid_utf8(text))
-    return kDamaged;
+    return kLockDamaged;
   std::size_t pos = top.size();
   std::vector<LockedPackage> packages;
   std::string line;
@@ -150,10 +147,10 @@ std::string read_lock(const std::string& source,
         !read_value(text, pos, "commit", p.commit) ||
         !read_value(text, pos, "sha256", p.sha256) || !is_valid(p) ||
         (!packages.empty() && p.name == packages.back().name))
-      return kDamaged;
+      return kLockDamaged;
     packages.push_back(std::move(p));
   }
-  if (write_lock(packages) != text) return kDamaged;
+  if (write_lock(packages) != text) return kLockDamaged;
   out = std::move(packages);
   return std::string();
 }

@@ -43,6 +43,10 @@ bool parse_manifest(const std::string& file, const std::string& source,
 
 // ---- shared with cstar.lock (lockfile.cpp) ----------------------------------
 
+// Text from a file inside a message: control characters, which must not reach a
+// terminal, become '?'.
+std::string shown(const std::string& s);
+
 bool is_valid_utf8(const std::string& s);
 
 // The numbers of `s`, separated by dots; empty when it is not `min` to 3
