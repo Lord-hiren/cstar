@@ -36,7 +36,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [language-tour.md](guide/language-tour.md) | the whole language in 16 sections, every example executed |
 | [quick-reference.md](guide/quick-reference.md) | every feature on one page: variables, functions, collections, classes, exceptions, imports, all 92 builtins |
 | [modules.md](guide/modules.md) | multi-file programs: `import`/`from`, resolution, selective loading, module initialization, zero runtime cost |
-| [packages.md](guide/packages.md) | `cstar.toml` and `cstar.lock`: using code from other folders by name, what an import finds, errors |
+| [packages.md](guide/packages.md) | `cstar.toml` and `cstar.lock`: using packages from other folders and from git, `cstar add` and `cstar install`, what an import finds, errors |
 | [gotchas.md](guide/gotchas.md) | the surprises: `//`, `->` calls, `in`, comma-join, `and`/`or`, builtins as values, exact exception matching … |
 | [errors-and-diagnostics.md](guide/errors-and-diagnostics.md) | compile-time vs runtime errors, common messages and fixes, exception classes, exit codes |
 | [cli.md](guide/cli.md) | commands, exit codes, the run cache, the compile pipeline, environment |
@@ -53,6 +53,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [spec-map.md](reference/spec-map.md) | the SPEC by question, a section index, and document precedence |
 | [SPEC §14](../SPEC.md#14-modules-and-imports-stage-2d) | normative: `import`/`from`, module resolution, selective loading |
 | [SPEC §15](../SPEC.md#15-native-interop-v05) | normative, specified for 0.5 (not in 0.4.0): C functions, `extern` libraries, `buffer`, other-process memory |
+| [SPEC §16](../SPEC.md#16-packages-v07) | normative, specified for 0.7 (not in 0.4.0): `cstar.toml`, `cstar.lock`, imports from packages, `cstar install`, `cstar add` |
 | [cross-scope-access.md](reference/cross-scope-access.md) | normative: `variable.global` / `.parent` / `.<fn>` |
 | [known-issues.md](reference/known-issues.md) | reproduced bugs and spec deviations, with workarounds |
 

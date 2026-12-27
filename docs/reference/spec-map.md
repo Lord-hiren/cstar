@@ -38,6 +38,7 @@ a topic if the two ever disagree.
 | the command line | SPEC §10 |
 | how the compiler is structured, the generated-C contract, the runtime's duties, the cache | SPEC §11 |
 | native interop: C functions, `extern` libraries, `buffer`, other-process memory, GC rules (specified for 0.5, not in 0.4.0; C functions in development: [guide](../guide/native-interop.md)) | SPEC §15 (grammar §4.5) |
+| packages: `cstar.toml`, `cstar.lock`, versions, imports from packages, `cstar install`, `cstar add` (specified for 0.7, not in 0.4.0; in development: [guide](../guide/packages.md)) | SPEC §16 |
 | what is not supported / roadmap | SPEC §12, §13 |
 | worked examples | SPEC Appendix A |
 
@@ -60,6 +61,7 @@ a topic if the two ever disagree.
 | 13 | Future work and roadmap |
 | 14 | Modules and imports (Stage 2D, since 0.3.0) — 14.1 syntax, 14.2 resolution, 14.3 names/binding, 14.4 execution/initialization, 14.5 selective loading, 14.6 errors, 14.7 run cache |
 | 15 | Native interop (specified for 0.5) — 15.1 safety model, 15.2 C types and conversions, 15.3 C functions, 15.4 extern and libraries, 15.5 `buffer`, 15.6 other-process memory, 15.7 GC rules, 15.8 errors, 15.9 not in 0.5 |
+| 16 | Packages (specified for 0.7) — 16.1 principles, 16.2 `cstar.toml`, 16.3 its errors, 16.4 importing from packages, 16.5 versions, 16.6 `cstar.lock`, 16.7 installed packages, 16.8 not in 0.7, 16.9 `cstar install`, 16.10 `cstar add` |
 | A | Appendix A — examples A.1–A.10 |
 
 ## Precedence between documents

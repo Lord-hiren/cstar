@@ -4278,10 +4278,10 @@ of range`, `buffer indices must be integers, not <t>`.
 > **Status:** specified for `0.7`; **not implemented in `0.4.0`**. The section was appended after
 > §15, so existing section numbers are unchanged.
 >
-> **Implementation status (0.7 development).** Implemented: `cstar.toml` (§16.2, §16.3) and packages
-> in local folders (§16.4). Not yet: versions, `cstar.lock` and installed packages (§16.5 to §16.7).
-> Until then a program that imports a `git` dependency gets
-> `package '<name>' comes from git; this version of cstar can't install packages yet`.
+> **Implementation status (0.7 development).** The whole section is implemented: `cstar.toml` and
+> packages in local folders (§16.2 to §16.4), versions, `cstar.lock` and installed packages (§16.5 to
+> §16.7), `cstar install` (§16.9) and `cstar add` (§16.10). The Windows version has been built but not
+> yet run.
 
 A **package** is a folder of `.cst` files with a file `cstar.toml` that gives it a name and a version.
 A **project** is the folder of the program being compiled, when it has a `cstar.toml` too. A project
