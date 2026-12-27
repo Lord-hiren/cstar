@@ -8,7 +8,11 @@ git_ready() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   if [ -n "$windows" ]; then
     if [ "$CSTAR_MODE" = native ]; then
-      CSTAR_WIN_PATH="$CSTAR_WIN_PATH:$(dirname "$(command -v git)")"
+      # As on a user's PATH: Git's cmd folder. The git.exe that Git Bash finds
+      # itself (mingw64/bin) needs `sh` on PATH for file:// repositories.
+      local git_folder=/cmd
+      [ -x /cmd/git.exe ] || git_folder="$(dirname "$(command -v git)"):/usr/bin"
+      CSTAR_WIN_PATH="$CSTAR_WIN_PATH:$git_folder"
       base="$(cygpath -m "$PWD")"
     elif [ -x "/mnt/c/Program Files/Git/cmd/git.exe" ]; then
       CSTAR_WIN_PATH="$CSTAR_WIN_PATH:/mnt/c/Program Files/Git/cmd"

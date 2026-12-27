@@ -31,7 +31,16 @@ them, each with a regression test:
 | 13 | an uncaught error in an imported file or package was reported with that file's line but the name of the program's own file | cases `imp_rt_*`, harness check `runtime_error_file` |
 | 14 | names of a program that were equal to names in the generated C, such as a global `roots`, the globals `n` and `ok_n`, or the functions `fib` and `fib_i`, stopped clang; `variable.a b_c` and `variable.a_b c` were one variable | case `fn_generated_names` |
 
-There are no open issues. New entries keep counting from 15.
+## Open
+
+| # | What happens | Expected | Workaround |
+|---|---|---|---|
+| 15 | On Linux, two `cstar run` commands that start at the same moment on the same program, when it is not in the run cache yet, can fail: one of them prints `error: cannot execute '….bin': Text file busy` and exits with 1 (17 of 25 pairs on a machine with two CPUs). Not tried on Windows | both run the program | run it again, or run the program once before starting several; `cstar build` and programs already in the cache are not affected |
+
+Repro, with a program that has not run before:
+`cstar run new.cst & cstar run new.cst; wait`
+
+New entries keep counting from 16.
 
 ---
 
