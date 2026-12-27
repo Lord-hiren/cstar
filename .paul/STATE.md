@@ -8,7 +8,7 @@ about: "cstar"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-27 — after Phase 22)
+See: .paul/PROJECT.md (updated 2026-12-27 — after Phase 22, plan 22-02)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
 **Current focus:** v0.7 Package Manager — Phases 20 (manifest and lock file), 21 (add and install) and 22 (new projects and publishing) done 2026-12-27 on Linux; Phase 23 (hosted registry) open, may be deferred. Before, v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done; Phase 18 (HTTP server API) done (http_app + app.static); Phase 19 (benchmarks vs Node.js, speed, pm2-style process manager) done: 19-01 ✓ (baseline vs Node.js in docs/performance/vs-node.md: server 1.54–1.90× ahead, ptrlist 0.62–0.73×, wordfreq 0.19–0.26×); 19-02 ✓ (GC blocks ≤ 512 B from size-class pages: wordfreq 4.74× faster, now 0.90× kernel / 1.07× wall of Node.js; server 1.44–1.98×; ptrlist 0.77× / 0.67×); 19-03 ✓ (128-byte instances through shapes: records 4.04× and ptrlist 1.23× faster; vs Node.js ptrlist 0.75× / 0.75×, records 0.29× / 0.54×); 19-04 ✓ (method site caches + object number lane: records 4.70× faster, now 1.29× / 1.50× of Node.js; particles 5.80×, 0.90× / 1.24×); 19-05 ✓ (cstar start/stop/restart/delete/list/logs); 19-06 ✓ (cstar enable/disable; everything green on Windows). v0.6 is code-complete. Still open: close v0.6; publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-27 — after Phase 22)
 ## Current Position
 
 Milestone: v0.7 Package Manager (started 2026-12-27; v0.4, v0.5 and v0.6 code-complete, their closes wait on publishing 0.4.0)
-Phase: 22 of 23 — follow-up plan for known issue 13, before Phase 23 (hosted registry; may be deferred)
-Plan: 22-02 applied, awaiting UNIFY
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-27 — APPLY 22-02 done: known issue 13 fixed. Gates: make test 583/0, smoke 1786/0, docs 446/0 + 72/0 + 36 commands/0, make windows 0 warnings, A/B 528 cases: only the 12 new cases differ, in the file name (rt_tcp_refused varies under either driver); gen.c identical for all 385 programs without imports; new cases clean under ASan/UBSan; 4 planted bugs caught (a fifth was harmless); Windows not run. Found: known issue 14 (a global named `roots` does not compile). Before: 2026-12-27 — Created .paul/phases/22-new-and-publishing/22-02-PLAN.md (an uncaught error in an imported file names that file). Before: 2026-12-27 — APPLY and UNIFY 22-01 done (.paul/phases/22-new-and-publishing/22-01-SUMMARY.md), Phase 22 closed. Gates: CI=true make test 568/0, smoke 1786/0, docs 445/0 + 72/0 + 36 commands/0, make windows sdk 0 warnings, A/B 514 cases 0 differ, 365 package names, both new checks under ASan/UBSan, 8 planted bugs and 3 mistakes in the guide caught; Windows not run. Found: known issue 13 (an uncaught error in an imported file names the wrong file). Before: 2026-12-27 — 21-02 unified (.paul/phases/21-add-and-install/21-02-SUMMARY.md), Phase 21 closed; the status note of SPEC §16 corrected (904de78); created .paul/phases/22-new-and-publishing/22-01-PLAN.md (cstar new for programs and packages; a publishing guide that is run as a test).
+Phase: 23 of 23 — 4th of 4 in v0.7 (Hosted registry and package security; may be deferred) — Not started
+Plan: none (22-02 complete)
+Status: Phase 22 complete; next is your choice (see Next action)
+Last activity: 2026-12-27 — UNIFY 22-02 done (.paul/phases/22-new-and-publishing/22-02-SUMMARY.md), Phase 22 closed again. APPLY 22-02 done: known issue 13 fixed. Gates: make test 583/0, smoke 1786/0, docs 446/0 + 72/0 + 36 commands/0, make windows 0 warnings, A/B 528 cases: only the 12 new cases differ, in the file name (rt_tcp_refused varies under either driver); gen.c identical for all 385 programs without imports; new cases clean under ASan/UBSan; 4 planted bugs caught (a fifth was harmless); Windows not run. Found: known issue 14 (a global named `roots` does not compile). Before: 2026-12-27 — Created .paul/phases/22-new-and-publishing/22-02-PLAN.md (an uncaught error in an imported file names that file). Before: 2026-12-27 — APPLY and UNIFY 22-01 done (.paul/phases/22-new-and-publishing/22-01-SUMMARY.md), Phase 22 closed. Gates: CI=true make test 568/0, smoke 1786/0, docs 445/0 + 72/0 + 36 commands/0, make windows sdk 0 warnings, A/B 514 cases 0 differ, 365 package names, both new checks under ASan/UBSan, 8 planted bugs and 3 mistakes in the guide caught; Windows not run. Found: known issue 13 (an uncaught error in an imported file names the wrong file). Before: 2026-12-27 — 21-02 unified (.paul/phases/21-add-and-install/21-02-SUMMARY.md), Phase 21 closed; the status note of SPEC §16 corrected (904de78); created .paul/phases/22-new-and-publishing/22-01-PLAN.md (cstar new for programs and packages; a publishing guide that is run as a test).
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -27,7 +27,7 @@ Progress:
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [██████████] 100% (5 of 5 phases; milestone close pending)
 - v0.7 Package Manager: [███████░░░] 75% (3 of 4 phases)
-- Phase 22: [██████████] 100% ✓ (22-01 cstar new, publishing guide; Windows not run)
+- Phase 22: [██████████] 100% ✓ (22-01 cstar new, publishing guide; 22-02 errors name the imported file; Windows not run)
 - Phase 21: [██████████] 100% ✓ (21-01 cstar install, 21-02 cstar add; Windows not run)
 - Phase 20: [██████████] 100% ✓ (20-01 cstar.toml and local packages, 20-02 cstar.lock; Windows not run)
 - Phase 15: [██████████] 100% ✓ (15-01 json_text, 15-02 json_parse)
@@ -41,7 +41,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [22-02 applied, awaiting UNIFY]
+  ✓        ✓        ✓     [22-02 complete, Phase 22 closed]
 ```
 
 ## Accumulated Context
@@ -197,7 +197,7 @@ Full decision log: PROJECT.md → Key Decisions.
 
 ### Git State
 
-Branch: phase-20-package-manifest (from phase-19-speed-and-pm c437da8) — Phases 20, 21 and 22 complete: 20-01 (b71c384 plan, cdbd8ef, 8f898e5, 1980c7c, c9a61b2 state, + the unify commit, which holds the 20-02 plan); 20-02 (0baecdd, f2c46ab, 974ccd1, e8f5756 state, 9dd9736 transition with the 21-01 plan); 21-01 (30ff07a, 31aac26, a27dcd2, c71fe40 state, 8aebcab unify with the 21-02 plan, 2102fc9); 21-02 (4e9d232, 6419681, fbd2647, ffedf23 state, 904de78 SPEC note, da9b780 transition with the 22-01 plan); 22-01 (b4f2480, 97e8c10, 66db570, 1b1f068, + the transition commit); local only
+Branch: phase-20-package-manifest [22-02: 1059504, 1751071 state, + the unify commit] (from phase-19-speed-and-pm c437da8) — Phases 20, 21 and 22 complete: 20-01 (b71c384 plan, cdbd8ef, 8f898e5, 1980c7c, c9a61b2 state, + the unify commit, which holds the 20-02 plan); 20-02 (0baecdd, f2c46ab, 974ccd1, e8f5756 state, 9dd9736 transition with the 21-01 plan); 21-01 (30ff07a, 31aac26, a27dcd2, c71fe40 state, 8aebcab unify with the 21-02 plan, 2102fc9); 21-02 (4e9d232, 6419681, fbd2647, ffedf23 state, 904de78 SPEC note, da9b780 transition with the 22-01 plan); 22-01 (b4f2480, 97e8c10, 66db570, 1b1f068, + the transition commit); local only
 Last commit: the Phase 14 transition commit (14-02: 25fb2fe plan, 340ea3c, a509449, 28b8572, 8d79443, 09e87c4; local only). Before: the 14-01 UNIFY commit (14-01: 4a81687 plan, eeedcdb, c9fc3ce, 20a5bf3, 859c180; local only). Before: the Phase 13 transition commit (13-02: 321264d plan, c378f4a, 5b85bbf, 43de19c; local only). Before: the 13-01 UNIFY commit (13-01: d6a3a25 plan, 88732af, 6095a8b, 1b8286f, 1953a9a; local only). Before: 4fec3c4, the Phase 12 transition commit (12-02: a05ea6e plan, a81665c, 7a29510, 0215bc4, 67f48b2; local only). Before: the 12-01 UNIFY commit (12-01: 69447f4 plan, 460ba65, 2af2156, 3652a3a, 3b27edb; local only). Before: the Phase 11 transition commit (11-01: cda0356 plan, 27dbb85, 3862b8b, 8183150, ce100f1; local only). Before: the Phase 10 transition commit (10-05: e2282a3 plan, cdfde78, 46e3ec0, 2c5a001 = tag v0.4.0, f2f628d; local only). Before: the 10-04 UNIFY commit (10-04: 5424d2d plan, ebb05d5, 26de366, d7d5d5b, fcb0556; local only). Before: the 10-03 UNIFY commit (10-03: 507dd1a plan, 481021d, 8f6f311, a1725fa; local only). Before: the 10-02 UNIFY commit (10-02: ca8e85a plan, 5beb4b4, 9744ad8; local only). Before: the 10-01 UNIFY commit (10-01: 1fef791 plan, 38718e9, 40aae50, 69cf973, 9dc3e7c; local only). Before: the Phase 8 transition commit (08-02: ff3ead0 plan, aef45fe, 51459de, fd4d2f4, 9ccdec4); before it the 08-01 UNIFY commit (08-01: 3bf1786 plan, eeacf48, d874eeb); before it, the 07-02 UNIFY / Phase 7 transition commit (07-02: 75ab122 plan, 58121a9, 4674535, a20dad1, 98302e4; 07-01: 0711aff plan, d76fa5b re-plan, 7fe2904, 5c5822b, 0bd9249, 0e3062c); release commit d31f120
 phase-19-speed-and-pm (from phase-18-http-server 088ca73) — 19-01 complete (63801d2 plan, e95617f, 7212bbb, e7ffc0c, 00db6a1 state, 5756994 doc fix, 86671f6 unify); 19-02 complete (7546b41 plan, e026e2b, 9ee2979, 26eb84c, d060f19, 7dc3ddd, 39f31b3 unify); 19-03 complete (14b799e plan, 2e56a38, b500f59, ad5db6e, 156c8b0 unify); 19-04 complete (8ba64f0 plan, a193194, ce22918, e1498da, c0d65f3, + the unify commit); 19-05 complete (unify d0dbc93); 19-06 complete (80d6fc0, ad534ec, 43fab6f, eb54607, 2710f28, 5923cd8, 6bbfcc4, + the unify commit); GitHub has cd9fe8a
 phase-18-http-server (from phase-17-event-loop) — Phase 18 complete: 18-01 (f78a2d7 plan, 3c644de, eaace2a, 10f009e, eda260a, 92638d6, 421362a state, + the unify commit); 18-02 (cca1cac plan, 26697cf, b651aec, 18528f6, 881e699 state, + the transition commit); local only
@@ -223,9 +223,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-27
-Stopped at: Plan 22-02 applied
-Next action: /paul:unify .paul/phases/22-new-and-publishing/22-02-PLAN.md. After that: Push phase-20-package-manifest (yours) and check the Windows jobs; then decide on Phase 23 (hosted registry): plan it, or defer it and close v0.7. Yours, any time: re-run the failed job of run 50581168193 to publish 0.4.0 (possible for about 30 days after it ran)
-Resume file: .paul/phases/22-new-and-publishing/22-02-PLAN.md
+Stopped at: Phase 22 complete (22-01, 22-02)
+Next action: Push phase-20-package-manifest (yours) and check the Windows jobs; then decide on Phase 23 (hosted registry): plan it, or defer it and close v0.7. Yours, any time: re-run the failed job of run 50581168193 to publish 0.4.0 (possible for about 30 days after it ran)
+Resume file: .paul/phases/22-new-and-publishing/22-02-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*

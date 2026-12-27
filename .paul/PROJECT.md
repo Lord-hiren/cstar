@@ -75,6 +75,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] Packages, first half: `cstar.toml` names packages in local folders and from git, `import` finds them by name, `cstar.lock` pins commit and checksum, and changed files are refused (SPEC §16) — Phase 20 (Linux; Windows not run)
 - [x] Packages, second half: `cstar add <git-url>` finds the newest version, writes it into `cstar.toml` and installs it, and updates packages; `cstar install` downloads with git, takes the lowest versions that satisfy everyone and records them in `cstar.lock`; nothing in a package is run (SPEC §16.9, §16.10) — Phase 21 (Linux; Windows not run)
 - [x] `cstar new hello` makes a program and `cstar new --package ports` a package with a test, both ready to run, and nothing is overwritten (SPEC §16.11); docs/guide/publishing.md leads from there to a version that others get with `cstar add`, and check_docs.py runs its commands — Phase 22 (Linux; Windows not run)
+- [x] An uncaught error in an imported file or package names that file by its full path, with its own line, at no cost while a program runs (SPEC §9.3; known issue 13) — Phase 22 (Linux; Windows not run)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
@@ -182,6 +183,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | Package versions: the lowest that satisfies everyone, one per program, fixed by commit and checksum in `cstar.lock`; compiling never uses the network; installing runs nothing from a package | Everyone who has a project compiles the same code; no install scripts to attack | 2026-12-27 | Active (Phases 20–21) |
 | cstar never writes a file into a project through a link, and a package never takes the name of one that is used from another URL | A cloned project or a package can be hostile; both were real holes, found before the code was pushed | 2026-12-27 | Active (Phase 21) |
 | Publishing a package is git only: one tag for each version, tried with a `file://` URL before the push, and a pushed tag never moves; no `cstar publish` before there is a registry | The trial finds the same mistakes; what such a command does depends on the registry | 2026-12-27 | Active (Phase 22) |
+| One number stands for file and line: the lines of all source files are counted in one row, and the runtime finds the file only when it prints an error; an imported file is named by its full path (your choice) | No change to any runtime call and no cost while a program runs; the same path as in compile errors | 2026-12-27 | Active (Phase 22) |
 | A guide with commands is run as a test (`console` blocks in check_docs.py, a local repository in place of GitHub) | A wrong line in a publishing guide costs every user of a package | 2026-12-27 | Active (Phase 22) |
 
 ## Success Metrics
@@ -215,4 +217,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-27 after Phase 22 (cstar new, publishing guide)*
+*Last updated: 2026-12-27 after Phase 22 (cstar new, publishing guide, errors that name the imported file)*
