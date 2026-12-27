@@ -2041,7 +2041,7 @@ Python 3.12's `http.HTTPStatus` phrase for the code, or `Unknown`.
 |---|---|
 | no route's pattern matches the path | 404 |
 | a pattern matches but no route for that method | 405, with `Allow:` the matching routes' methods (plus `HEAD` where `GET` is present), sorted and joined by `", "` |
-| the handler raises, or returns something not in the table above | 500; the error is written to stderr as an uncaught error would be (`<file>:<line>: runtime error: <text>`, §2.2), and the server keeps running |
+| the handler raises, or returns something not in the table above | 500; the error is written to stderr as an uncaught error would be (`<file>:<line>: runtime error: <text>`, §9.3), and the server keeps running |
 | a malformed request line or header, a target not starting with `/`, a bad or repeated-and-different `Content-Length`, a header line starting with a space | 400, then close |
 | an HTTP version other than 1.0 or 1.1 | 505, then close |
 | request line and headers over 64 KiB, or more than 1 000 header lines | 431, then close |
@@ -3035,9 +3035,18 @@ Printed to stderr, then exit 1, in the exact format:
 <file>:<line>: runtime error: <message>
 ```
 
-`<file>` is the source path as invoked (baked into the program at compile
-time) and `<line>` is the cstar source line of the failing expression.
-There is no column in runtime errors.
+`<line>` is the cstar source line of the failing expression, and `<file>`
+is the file which that line belongs to (both baked into the program at
+compile time):
+
+- the program's own file is named by its source path as invoked;
+- an imported file (§14), also one of a package (§16), is named by its
+  canonical path, as in compile errors (§14.6).
+
+An exception instance keeps the place where it was made: raised, or caught
+and raised again, in another file, it is still reported there. An error in a
+callback belongs to the file that has the callback's code, whichever file
+calls it. There is no column in runtime errors.
 
 **2C:** every runtime error below is *raised* as an exception **instance**
 of the class mapped in §6.10, carrying its message unchanged. Inside a
@@ -3503,6 +3512,9 @@ API (implementation freedom inside that contract). It must provide:
   float rule and the `range(...)` format);
 - the used-before-assignment guard (NameError messages of §9.3);
 - the runtime iteration protocol behind `for` and unpacking (§6.6, §4.4);
+- `cs_source_files(files, n)` — only in a program with imports, before
+  `cs_init`: the path of every source file and what comes before its line 1,
+  because the line numbers given to the runtime count through all files (§9.3);
 - `cs_init(argc, argv, src_path, roots, nroots)` — stores the path + args
   and registers the program-global GC root vector (§7.3), then creates the
   twelve builtin exception-class singletons;
@@ -3858,7 +3870,8 @@ cannot run:
 
 Diagnostics carry the offending file's path and the exact source location
 (§9.1); a diagnostic inside an imported module names that module's canonical
-path, not the entry file that imported it.
+path, not the entry file that imported it. An uncaught runtime error in an
+imported module names that path too (§9.3).
 
 ### 14.7 Run cache (normative)
 
@@ -3871,7 +3884,8 @@ files themselves are never needed to run the compiled executable.
 Every `run` cache key also includes the entry file's path exactly as given
 on the command line (`index.cst` when none is given), because the program
 prints that path in its runtime errors (§9.3): the same text run under
-another path is compiled again. When an `extern` block names a library by a
+another path is compiled again. The paths of imported files, which it can
+print too, are in the key as above. When an `extern` block names a library by a
 relative path (§15.4), the resolved path is fixed into the program at compile
 time, so it is part of the key too.
 

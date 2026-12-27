@@ -920,6 +920,25 @@ const char* cs_arg(int i) {
 
 const char* cs_src_path(void) { return cs_state_path; }
 
+static const cs_source_file* cs_files_tab = NULL;
+static size_t cs_files_n = 0;
+
+void cs_source_files(const cs_source_file* files, size_t n) {
+  cs_files_tab = files;
+  cs_files_n = n;
+}
+
+/* The file that the number `*line` belongs to; `*line` becomes the line in it
+ * (SPEC §9.3). Every message about an uncaught error gets its file here. It
+ * allocates nothing: it is also needed when memory ran out. */
+static const char* cs_line_file(int* line) {
+  size_t i = cs_files_n;
+  while (i > 1u && cs_files_tab[i - 1u].base >= *line) i--;
+  if (i <= 1u) return cs_state_path;
+  *line -= cs_files_tab[i - 1u].base;
+  return cs_files_tab[i - 1u].path;
+}
+
 /* ---- error reporting (§8) -------------------------------------------- */
 
 /* M2-2C §2.6: keeps its 2B signature and exit semantics, but now *throws*
@@ -4194,9 +4213,11 @@ CS_NORETURN void cs_throw(cs_value exc) {
   if (cs_exc_top == NULL) {
     /* Uncaught: exactly the 2B cs_runtime_error output (§2.2/§2.6). */
     const cs_value* m = &exc.as.o->as.exc.msg;
+    int line = exc.as.o->as.exc.line;
+    const char* file = cs_line_file(&line);
     cs_out_flush(); /* pending prints keep their place before the error */
-    fprintf(stderr, "%s:%d: runtime error: %.*s\n", cs_state_path,
-            exc.as.o->as.exc.line, (int)m->as.s.len, m->as.s.p);
+    fprintf(stderr, "%s:%d: runtime error: %.*s\n", file, line,
+            (int)m->as.s.len, m->as.s.p);
     exit(1);
   }
   h = cs_exc_top;
@@ -4245,7 +4266,8 @@ static CS_NORETURN void cs_throw_message(cs_value cls, int line,
   int n;
   if (reentry || cls.tag != CS_CLASS) {
     cs_out_flush(); /* pending prints keep their place before the error */
-    fprintf(stderr, "%s:%d: runtime error: ", cs_state_path, line);
+    const char* file = cs_line_file(&line);
+    fprintf(stderr, "%s:%d: runtime error: ", file, line);
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
     exit(1);
@@ -12934,8 +12956,10 @@ not_found:
 too_large:
 unreadable: {
     bool big = size > CS_HC_FILE_MAX;
+    int at = mt->line;
+    const char* file = cs_line_file(&at);
     cs_out_flush();
-    fprintf(stderr, "%s:%d: runtime error: static file '%.*s' %s\n", cs_state_path, mt->line,
+    fprintf(stderr, "%s:%d: runtime error: static file '%.*s' %s\n", file, at,
             (int)pn, path, big ? "is too large" : "could not be read");
     fflush(stderr);
     cs_hc_auto(500, head, close, keep10, NULL, line);
@@ -13127,8 +13151,10 @@ static void cs_hc_answer(cs_loop_ent* e, const char* p, const cs_hreq* q, bool k
     cs_value exc = h.exc;
     const cs_value* m = &exc.as.o->as.exc.msg;
     bool shut = !keep || e->dead || e->hc->close_after;
+    int at = exc.as.o->as.exc.line;
+    const char* file = cs_line_file(&at);
     cs_out_flush(); /* pending prints keep their place before the error */
-    fprintf(stderr, "%s:%d: runtime error: %.*s\n", cs_state_path, exc.as.o->as.exc.line,
+    fprintf(stderr, "%s:%d: runtime error: %.*s\n", file, at,
             (int)m->as.s.len, m->as.s.p);
     fflush(stderr);
     cs_hc_auto(500, head, shut, !shut && q->v10, NULL, line);

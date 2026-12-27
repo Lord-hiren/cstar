@@ -127,6 +127,12 @@ the Unreleased section use the names of their time. For the narrative see
 
 ### Fixed
 
+- **An uncaught error in an imported file names that file.** It was reported
+  with the line of the imported file or package but the name of the program's
+  own file (`index.cst:5` for line 5 of `m.cst`), and so were errors in the
+  handlers of an HTTP server. The message now has the imported file's full
+  path, as compile errors do, so a program made by `cstar build` contains the
+  full paths of the files it imports (SPEC §9.3; known issue 13).
 - **Captured variables survive a collection at a function's entry.** When a
   function whose variables are captured by a nested function was called just
   as the collector was due, the storage of those variables was freed while

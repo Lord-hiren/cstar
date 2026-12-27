@@ -1,0 +1,7 @@
+// an error in this file's own callback, called by an imported function, names this file as given (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+bad(x):
+    return [x][7]
+print("before")
+m.apply(bad, 1)

@@ -107,7 +107,7 @@ installed_packages() {
   printf 'import tcp\nq():\n    return "q" + tcp.mark()\n' >src/ports/net/query.cst
   printf 'line\r\n\0\377' >src/ports/docs/data.bin
   : >"src/ports/docs/empty file"
-  printf 'n():\n    return 7\n' >src/scan/__init__.cst
+  printf 'n():\n    return 7\n\nfirst(xs):\n    return xs[0]\n' >src/scan/__init__.cst
   printf 'import ports\nimport scan\nfrom ports.net.query import q\nprint(ports.hi("a"), q(), scan.n())\n' >app/src/main.cst
   install
 }
@@ -344,6 +344,10 @@ pkg_lock() {
   mkdir elsewhere
   (cd elsewhere && says 0 "$want" run ../app/src/main.cst; printf %s "$detail" >../d1)
   detail+="$(cat d1)"
+
+  # An error in a package names the package's file and its line (SPEC §9.3).
+  printf 'import scan\nscan.first([])\n' >app/src/fails.cst
+  fails "/$c3/__init__.cst:5: runtime error: list index out of range" run app/src/fails.cst
 
   # What only `ports` names can't be imported.
   printf 'import deep\n' >app/src/undeclared.cst

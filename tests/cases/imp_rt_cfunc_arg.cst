@@ -1,0 +1,4 @@
+// a wrong argument for a C function is reported at the call in the imported file (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+m.c_argument()

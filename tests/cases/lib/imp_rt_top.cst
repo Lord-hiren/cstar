@@ -1,0 +1,9 @@
+// fixture for imp_rt_toplevel: its top-level code fails, on a line that imp_rt_toplevel.cst does not have (SPEC §9.3)
+
+
+
+print("the import runs")
+
+
+
+limit = {"a": 1}["b"]

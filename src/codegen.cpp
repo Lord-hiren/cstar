@@ -881,6 +881,23 @@ class Emitter {
  private:
   const Program& prog_;
   std::string out_;
+
+  // The number that generated code passes to the runtime for a source line.
+  // It is the line itself in the entry file; an imported file's lines count
+  // on from its base, so that the number also says which file it is
+  // (Program::files, SPEC §9.3). Everything emitted must use this and never
+  // `loc.line`, which is for `#line` and for messages of the generator.
+  int at(const SourceLoc& loc) const {
+    if (prog_.files.empty() || loc.file.empty()) return loc.line;
+    if (at_file_ == nullptr || at_file_->path != loc.file) {
+      at_file_ = nullptr;
+      for (const SourceFile& f : prog_.files)
+        if (f.path == loc.file) at_file_ = &f;
+      if (at_file_ == nullptr) fail("no number for lines of '" + loc.file + "'");
+    }
+    return at_file_->base + loc.line;
+  }
+  mutable const SourceFile* at_file_ = nullptr;  // the file of the last call
   long temps_ = 0;      // monotonic for the whole file: names unique per C function
   long ivars_ = 0;      // monotonic for-range induction variable indices
   int indent_ = 0;      // current statement indentation (spaces)
@@ -3719,13 +3736,13 @@ void Emitter::emit_ephemeral_slice(const Stmt& s, const EphemSlice& es,
   const Expr& sl = *s.expr;
   const bool present_start = sl.has_start && sl.rhs;
   const bool present_stop = sl.has_stop && sl.third;
-  const std::string ln = std::to_string(sl.loc.line);
+  const std::string ln = std::to_string(at(sl.loc));
 
   // Source read first (guard included, exactly as emit_expr(Var) would).
   // The guard runs for its NameError side effect; the value is then addressed
   // through its rooted main-frame storage (no per-slice copy or slot).
   line(ind() + "(void)" +
-       guard_text(es.psrc, sl.lhs->name, VarRes::Global, sl.loc.line) + ";");
+       guard_text(es.psrc, sl.lhs->name, VarRes::Global, at(sl.loc)) + ";");
   // The proof forbids source writes after this point, so the view fields are
   // stable for every fused read; snapshot them into raw locals once.
   if (es.own_facts) {
@@ -5189,7 +5206,7 @@ void Emitter::emit_fvec_assign(const Stmt& s, int kind, bool in_function) {
   const char* ctor = fv ? "cs_fvec_val" : "cs_ivec_val";
   const char* nmk = fv ? "fvec" : "ivec";
   const char* ty = fv ? "double" : "int64_t";
-  const std::string ln_s = std::to_string(s.loc.line);
+  const std::string ln_s = std::to_string(at(s.loc));
   const FuncDecl* fn = cur_func_;
 
   struct FLeaf { const Expr* e; std::string res; std::string stem; };
@@ -5295,10 +5312,10 @@ void Emitter::emit_fvec_assign(const Stmt& s, int kind, bool in_function) {
   // Leaf extraction: every operand read exactly once.
   std::string first_op;
   if (!s.op.empty()) {
-    std::string storage = storage_for(s.name, s.res, in_function, s.loc.line);
+    std::string storage = storage_for(s.name, s.res, in_function, at(s.loc));
     std::string vt = decl_temp();
     line(ind() + "cs_value " + vt + " = " +
-         guard_text(storage, s.name, s.res, s.loc.line) + ";");
+         guard_text(storage, s.name, s.res, at(s.loc)) + ";");
     line(ind() + "const " + std::string(ty) + "* TGT_d = " + accf + "(" + vt +
          ");");
     first_op = vt;
@@ -5340,7 +5357,7 @@ void Emitter::emit_fvec_assign(const Stmt& s, int kind, bool in_function) {
   line(ind() + pd + "[cs_vix] = " + root_text(false) + ";");
   indent_ -= 2;
   line(ind() + "}");
-  line(ind() + storage_for(s.name, s.res, in_function, s.loc.line) + " = " +
+  line(ind() + storage_for(s.name, s.res, in_function, at(s.loc)) + " = " +
        ctor + "(" + ro + ");");
   indent_ -= 2;
   line(ind() + "}");
@@ -7188,7 +7205,7 @@ std::string Emitter::native_float_text(const Expr& e) const {
     case ExprKind::FloatLit:
       return float_literal_raw(e.fval);
     case ExprKind::Var:
-      return native_float_read_text(e.name, e.res, e.loc.line);
+      return native_float_read_text(e.name, e.res, at(e.loc));
     case ExprKind::Unary: {  // "-" (float_shape guarantees the operand)
       if (e.op != "-" || !e.lhs) return "";
       std::string a = native_float_text(*e.lhs);
@@ -7201,7 +7218,7 @@ std::string Emitter::native_float_text(const Expr& e) const {
       if (!e.lhs || !e.rhs) return "";
       std::string a = native_float_text(*e.lhs);
       std::string b = native_float_text(*e.rhs);
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       if (!a.empty() && !b.empty()) {
         // "*" goes through cs_nfmul: the dynamic path evaluates the product
         // and a consuming +/- as separate statements (boxed temps), so it
@@ -7270,7 +7287,7 @@ std::string Emitter::native_int_text(const Expr& e) const {
       if (e.ival == INT64_MIN) return "INT64_MIN";
       return std::to_string(e.ival) + "LL";
     case ExprKind::Var:
-      return native_read_text(e.name, e.res, e.loc.line);
+      return native_read_text(e.name, e.res, at(e.loc));
     case ExprKind::Index: {
       // Element read of a proven int-only list at a DA read site. The base
       // is a main-only global (local_g_), so its identifier is cs_g_<name>
@@ -7287,7 +7304,7 @@ std::string Emitter::native_int_text(const Expr& e) const {
           std::string idx = native_int_text(*e.rhs);
           if (idx.empty()) return "";
           const EphemSlice* es = ep->second;
-          std::string ln = std::to_string(e.loc.line);
+          std::string ln = std::to_string(at(e.loc));
           return "cs_slice_iget_raw(" + es->items + ", " +
                  (es->flat ? "0" : es->stride) + ", " + es->span + ".first, " +
                  es->step_lit + ", (size_t)" + es->span + ".count, " + idx +
@@ -7299,7 +7316,7 @@ std::string Emitter::native_int_text(const Expr& e) const {
         if (ff != ephem_index_facts_.end() && e.rhs) {
           std::string idx = native_int_text(*e.rhs);
           if (!idx.empty()) {
-            std::string ln2 = std::to_string(e.loc.line);
+            std::string ln2 = std::to_string(at(e.loc));
             return "cs_il_iget_raw(" + ff->second.items + ", " +
                    (ff->second.flat ? "0" : ff->second.stride) + ", " +
                    ff->second.len + ", " + idx + ", " + ln2 + ")";
@@ -7311,7 +7328,7 @@ std::string Emitter::native_int_text(const Expr& e) const {
       if (!e.rhs) return "";
       std::string idx = native_int_text(*e.rhs);
       if (idx.empty()) return "";
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       if (flat_lists_.count(e.lhs->name))
         return "cs_il_iget_flat(cs_g_" + e.lhs->name + ", " + idx + ", " + ln +
                ")";
@@ -7330,7 +7347,7 @@ std::string Emitter::native_int_text(const Expr& e) const {
       if (a.empty()) return "";
       std::string b = native_int_text(*e.rhs);
       if (b.empty()) return "";
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       if (e.op == "+") return "cs_nwrap_add(" + a + ", " + b + ")";
       if (e.op == "-") return "cs_nwrap_sub(" + a + ", " + b + ")";
       if (e.op == "*") return "cs_nwrap_mul(" + a + ", " + b + ")";
@@ -7377,7 +7394,7 @@ std::string Emitter::native_int_text(const Expr& e) const {
       }
       if (e.args.empty()) return "";
       const std::string& n = e.builtin_name;
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       if (n == "int" && e.args.size() == 1u) {
         // int(<proven float lane>): cs_nf2i reproduces cs_builtin_int's
         // CS_FLOAT branch exactly (truncation, range/NaN ValueError at this
@@ -7449,11 +7466,11 @@ bool Emitter::native_cond_text(const Expr& e, std::string& out) const {
       out = e.bval ? "(true)" : "(false)";
       return true;
     case ExprKind::Var: {
-      std::string nr = native_read_text(e.name, e.res, e.loc.line);
+      std::string nr = native_read_text(e.name, e.res, at(e.loc));
       if (nr.empty()) {
         // Float lane: cs_truthy's CS_FLOAT rule (v.as.d != 0.0 — -0.0 and
         // only -0.0/0.0 falsy, NaN truthy) as a raw C condition.
-        std::string fr = native_float_read_text(e.name, e.res, e.loc.line);
+        std::string fr = native_float_read_text(e.name, e.res, at(e.loc));
         if (fr.empty()) return false;
         out = "(" + fr + " != 0.0)";
         return true;
@@ -7925,7 +7942,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
                std::to_string(items.size()) + "u)";
       } else if (e.kind == ExprKind::SetLit) {
         ctor = "cs_set_of(" + value_array_text(items) + ", " +
-               std::to_string(items.size()) + "u, " + std::to_string(e.loc.line) + ")";
+               std::to_string(items.size()) + "u, " + std::to_string(at(e.loc)) + ")";
       } else {
         ctor = "cs_tuple_of(" + value_array_text(items) + ", " +
                std::to_string(items.size()) + "u)";
@@ -7953,7 +7970,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       } else {
         ctor = "cs_map_of(" + value_array_text(ks) + ", " + value_array_text(vs) +
                ", " + std::to_string(ks.size()) + "u, " +
-               std::to_string(e.loc.line) + ")";
+               std::to_string(at(e.loc)) + ")";
       }
       line(ind() + t + " = " + ctor + ";");
       return t;
@@ -7974,7 +7991,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
           std::string t = decl_temp();
           line(ind() + t + " = cs_slice_get(" + es->psrc + ", " + es->span +
                ".first, " + es->step_lit + ", (size_t)" + es->span + ".count, " +
-               idx + ", " + std::to_string(e.loc.line) + ");");
+               idx + ", " + std::to_string(at(e.loc)) + ");");
           return t;
         }
       }
@@ -7982,7 +7999,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       std::string idx = scalar_int_operand(*e.rhs, in_function);
       std::string t = decl_temp();
       line(ind() + t + " = cs_index_get_f(" + obj + ", " + idx + ", " +
-           std::to_string(e.loc.line) + ");");
+           std::to_string(at(e.loc)) + ");");
       return t;
     }
 
@@ -7998,7 +8015,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
                                                   : "cs_unset()";
       std::string t = decl_temp();
       line(ind() + t + " = cs_slice(" + obj + ", " + start + ", " +
-           stop + ", " + step + ", " + std::to_string(e.loc.line) + ");");
+           stop + ", " + step + ", " + std::to_string(at(e.loc)) + ");");
       return t;
     }
 
@@ -8035,7 +8052,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       // file-side equivalent of the print fast path. The receiver emits
       // first, exactly like the unfused argument order below.
       if (fuse) {
-        return emit_text_chain(*e.elems[0], in_function, obj, e.loc.line);
+        return emit_text_chain(*e.elems[0], in_function, obj, at(e.loc));
       }
       std::vector<std::string> args;
       args.reserve(e.elems.size());
@@ -8043,7 +8060,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
         if (!el) fail("method argument missing (line " + std::to_string(e.loc.line) + ")");
         args.push_back(emit_expr(*el, in_function));  // emitted in source order
       }
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       // M2-2C §3.2: named arguments pass through to the callee's binder —
       // bound methods accept them, builtin container methods reject them at
       // runtime with the §13 wording. Split mirrors emit_dynamic_call.
@@ -8083,7 +8100,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       }
       // Positional-only (the 2B §13 form — byte-identical to before).
       std::string t = decl_temp();
-      std::string call = "cs_call_method_lit(" + std::to_string(e.loc.line) + ", \"" +
+      std::string call = "cs_call_method_lit(" + std::to_string(at(e.loc)) + ", \"" +
                          c_escape(e.method) + "\", " + obj + ", ";
       call += args.empty() ? "NULL, 0u"
                            : value_array_text(args) + ", " + std::to_string(args.size()) + "u";
@@ -8098,7 +8115,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       std::string obj = emit_expr(*e.lhs, in_function);
       std::string t = decl_temp();
       line(ind() + t + " = cs_getattr_lit(" + obj + ", \"" + c_escape(e.attr) + "\", " +
-           std::to_string(e.loc.line) + ");");
+           std::to_string(at(e.loc)) + ");");
       return t;
     }
 
@@ -8111,7 +8128,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       }
       std::string t = decl_temp();
       line(ind() + t + " = cs_join(" + value_array_text(items) + ", " +
-           std::to_string(items.size()) + "u, " + std::to_string(e.loc.line) + ");");
+           std::to_string(items.size()) + "u, " + std::to_string(at(e.loc)) + ");");
       return t;
     }
 
@@ -8120,17 +8137,17 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       // materialized to a cs_value for the dynamic world. Corner: when TWO
       // unset native reads share one expression, which name is reported
       // follows C operand order — same NameError, same message shape.
-      std::string nr = native_read_text(e.name, e.res, e.loc.line);
+      std::string nr = native_read_text(e.name, e.res, at(e.loc));
       if (!nr.empty()) return "cs_int(" + nr + ")";
       // Native float slot: same discipline — the double boxes to CS_FLOAT
       // here (cs_float is a bit-copy; no rounding, no signaling), and the
       // dynamic cs_value slot is never the source of truth.
-      std::string fr = native_float_read_text(e.name, e.res, e.loc.line);
+      std::string fr = native_float_read_text(e.name, e.res, at(e.loc));
       if (!fr.empty()) return "cs_float(" + fr + ")";
-      std::string storage = storage_for(e.name, e.res, in_function, e.loc.line);
+      std::string storage = storage_for(e.name, e.res, in_function, at(e.loc));
       std::string t = decl_temp();
       line(ind() + t + " = " +
-           guard_text(storage, e.name, e.res, e.loc.line) + ";");
+           guard_text(storage, e.name, e.res, at(e.loc)) + ";");
       return t;
     }
 
@@ -8141,7 +8158,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       std::string storage = qual_value_text(e);
       std::string t = decl_temp();
       line(ind() + t + " = cs_guard(" + storage + ", \"" + c_escape(e.name) +
-           "\", " + scope_name(e.res) + ", " + std::to_string(e.loc.line) + ");");
+           "\", " + scope_name(e.res) + ", " + std::to_string(at(e.loc)) + ");");
       return t;
     }
 
@@ -8149,7 +8166,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       if (!e.lhs) fail("unary operator without operand (line " +
                        std::to_string(e.loc.line) + ")");
       std::string a = emit_expr(*e.lhs, in_function);
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       std::string t = decl_temp();
       if (e.op == "-") {
         line(ind() + t + " = cs_neg_f(" + a + ", " + ln + ");");
@@ -8171,12 +8188,12 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
         // buffer / one heap text (emit_text_chain).
         std::vector<const Expr*> chk;
         if (text_chain_parts(e, chk) && chk.size() >= 2u)
-          return emit_text_chain(e, in_function, "", e.loc.line);
+          return emit_text_chain(e, in_function, "", at(e.loc));
       }
       std::string l = emit_expr(*e.lhs, in_function);
       std::string r = emit_expr(*e.rhs, in_function);
       std::string t = decl_temp();
-      line(ind() + t + " = " + binary_text(e.op, l, r, e.loc.line) + ";");
+      line(ind() + t + " = " + binary_text(e.op, l, r, at(e.loc)) + ";");
       return t;
     }
 
@@ -8187,7 +8204,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
         fail("logical operator without operand (line " + std::to_string(e.loc.line) + ")");
       std::string l = emit_expr(*e.lhs, in_function);   // always evaluated
       std::string r = inline_child(*e.rhs, in_function); // lazy: stays inside ?:
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       std::string t = decl_temp();
       if (e.op == "and") {
         line(ind() + t + " = (cs_truthy(" + l + ", " + ln +
@@ -8208,7 +8225,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       std::string c = emit_expr(*e.lhs, in_function);   // condition: always evaluated
       std::string th = inline_child(*e.rhs, in_function);   // lazy arm
       std::string el = inline_child(*e.third, in_function); // lazy arm
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       std::string t = decl_temp();
       line(ind() + t + " = (cs_truthy(" + c + ", " + ln + ") ? " + th +
            " : " + el + ");");
@@ -8273,7 +8290,7 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
         args.push_back(emit_expr(*a, in_function));  // emitted in source order
       }
       if (e.is_builtin_print) {
-        std::string ln = std::to_string(e.loc.line);
+        std::string ln = std::to_string(at(e.loc));
         if (args.empty()) {
           line(ind() + "cs_print(NULL, 0, " + ln + ");");
         } else {
@@ -8289,13 +8306,13 @@ std::string Emitter::emit_expr(const Expr& e, bool in_function) {
       }
       if (e.is_builtin_range) {  // M2-2A §6: range() outside a for header
         std::string t = decl_temp();
-        line(ind() + t + " = " + range3_text(args, e.loc.line) + ";");
+        line(ind() + t + " = " + range3_text(args, at(e.loc)) + ";");
         return t;
       }
       if (e.is_builtin) {  // M2-2B §8: len/str/int/float/bool/type/encode/decode/set
         std::string t = decl_temp();
         line(ind() + t + " = " +
-                  builtin_call_text(e, args, e.loc.line) + ";");
+                  builtin_call_text(e, args, at(e.loc)) + ";");
         return t;
       }
       // M2-2B §13: the callee expression is authoritative when set (it may
@@ -8367,7 +8384,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       for (const auto& el : e.elems) items.push_back(inline_child(*el, in_function));
       if (items.empty()) return "cs_set_new()";
       return "cs_set_of(" + value_array_text(items) + ", " +
-             std::to_string(items.size()) + "u, " + std::to_string(e.loc.line) + ")";
+             std::to_string(items.size()) + "u, " + std::to_string(at(e.loc)) + ")";
     }
 
     case ExprKind::MapLit: {
@@ -8389,7 +8406,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       if (ks.empty()) return "cs_map_new()";
       return "cs_map_of(" + value_array_text(ks) + ", " + value_array_text(vs) +
              ", " + std::to_string(ks.size()) + "u, " +
-             std::to_string(e.loc.line) + ")";
+             std::to_string(at(e.loc)) + ")";
     }
 
     case ExprKind::Index: {
@@ -8400,7 +8417,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       std::string obj = inline_child(*e.lhs, in_function);
       std::string idx = inline_child(*e.rhs, in_function);
       return "cs_index_get_f(" + obj + ", " + idx + ", " +
-             std::to_string(e.loc.line) + ")";
+             std::to_string(at(e.loc)) + ")";
     }
 
     case ExprKind::Slice: {
@@ -8429,7 +8446,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
         step = "cs_unset()";
       }
       return "cs_slice(" + inline_child(*e.lhs, in_function) + ", " + start + ", " +
-             stop + ", " + step + ", " + std::to_string(e.loc.line) + ")";
+             stop + ", " + step + ", " + std::to_string(at(e.loc)) + ")";
     }
 
     case ExprKind::MethodCall: {
@@ -8464,7 +8481,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       std::vector<std::string> args;
       args.reserve(e.elems.size());
       for (const auto& el : e.elems) args.push_back(inline_child(*el, in_function));
-      std::string call = "cs_call_method_lit(" + std::to_string(e.loc.line) + ", \"" +
+      std::string call = "cs_call_method_lit(" + std::to_string(at(e.loc)) + ", \"" +
                          c_escape(e.method) + "\", " + obj + ", ";
       call += args.empty() ? "NULL, 0u"
                            : value_array_text(args) + ", " + std::to_string(args.size()) + "u";
@@ -8477,7 +8494,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
         fail("attribute read without object (line " + std::to_string(e.loc.line) + ")");
       std::string obj = inline_child(*e.lhs, in_function);
       return "cs_getattr_lit(" + obj + ", \"" + c_escape(e.attr) + "\", " +
-             std::to_string(e.loc.line) + ")";
+             std::to_string(at(e.loc)) + ")";
     }
 
     case ExprKind::Join: {
@@ -8489,22 +8506,22 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       items.reserve(e.elems.size());
       for (const auto& el : e.elems) items.push_back(inline_child(*el, in_function));
       return "cs_join(" + value_array_text(items) + ", " +
-             std::to_string(items.size()) + "u, " + std::to_string(e.loc.line) + ")";
+             std::to_string(items.size()) + "u, " + std::to_string(at(e.loc)) + ")";
     }
 
     case ExprKind::Var: {
-      std::string nr = native_read_text(e.name, e.res, e.loc.line);  // 2C perf
+      std::string nr = native_read_text(e.name, e.res, at(e.loc));  // 2C perf
       if (!nr.empty()) return "cs_int(" + nr + ")";
-      std::string fr = native_float_read_text(e.name, e.res, e.loc.line);
+      std::string fr = native_float_read_text(e.name, e.res, at(e.loc));
       if (!fr.empty()) return "cs_float(" + fr + ")";
-      std::string storage = storage_for(e.name, e.res, in_function, e.loc.line);
-      return guard_text(storage, e.name, e.res, e.loc.line);
+      std::string storage = storage_for(e.name, e.res, in_function, at(e.loc));
+      return guard_text(storage, e.name, e.res, at(e.loc));
     }
 
     case ExprKind::VarQual: {  // docs/reference/cross-scope-access.md §5
       std::string storage = qual_value_text(e);
       return "cs_guard(" + storage + ", \"" + c_escape(e.name) + "\", " +
-             scope_name(e.res) + ", " + std::to_string(e.loc.line) + ")";
+             scope_name(e.res) + ", " + std::to_string(at(e.loc)) + ")";
     }
 
     case ExprKind::Unary: {
@@ -8512,7 +8529,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
                        std::to_string(e.loc.line) + ")");
       std::string a = try_inline(*e.lhs, in_function);  // single child: order forced
       if (a.empty()) return "";
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       if (e.op == "-") return "cs_neg_f(" + a + ", " + ln + ")";
       if (e.op == "~") return "cs_bnot(" + a + ", " + ln + ")";
       if (e.op == "not") return "cs_bool(!cs_truthy(" + a + ", " + ln + "))";
@@ -8526,7 +8543,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       if (has_effect(*e.lhs) && has_effect(*e.rhs)) return "";
       std::string l = inline_child(*e.lhs, in_function);
       std::string r = inline_child(*e.rhs, in_function);
-      return binary_text(e.op, l, r, e.loc.line);
+      return binary_text(e.op, l, r, at(e.loc));
     }
 
     case ExprKind::Logical: {
@@ -8537,7 +8554,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       std::string l = try_inline(*e.lhs, in_function);
       if (l.empty()) return "";
       std::string r = inline_child(*e.rhs, in_function);
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       if (e.op == "and")
         return "(cs_truthy(" + l + ", " + ln + ") ? cs_bool(cs_truthy(" + r + ", " +
                ln + ")) : cs_bool(false))";
@@ -8554,7 +8571,7 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       if (c.empty()) return "";
       std::string th = inline_child(*e.rhs, in_function);
       std::string el = inline_child(*e.third, in_function);
-      std::string ln = std::to_string(e.loc.line);
+      std::string ln = std::to_string(at(e.loc));
       return "(cs_truthy(" + c + ", " + ln + ") ? " + th + " : " + el + ")";
     }
 
@@ -8575,13 +8592,13 @@ std::string Emitter::try_inline(const Expr& e, bool in_function) {
       std::vector<std::string> args;
       args.reserve(e.args.size());
       for (const auto& a : e.args) args.push_back(inline_child(*a, in_function));
-      if (e.is_builtin_print) return print_inline_text(args, e.loc.line);
-      if (e.is_builtin_range) return range3_text(args, e.loc.line);
+      if (e.is_builtin_print) return print_inline_text(args, at(e.loc));
+      if (e.is_builtin_range) return range3_text(args, at(e.loc));
       if (e.is_builtin) {
         // Stubs never consume their arguments — the inline path would drop
         // one effectful argument's evaluation. A-normal fallback keeps it.
         if (py_builtin_stub(e.builtin_name)) return "";
-        return builtin_call_text(e, args, e.loc.line);
+        return builtin_call_text(e, args, at(e.loc));
       }
       // M2-2B §13: every user call lowers through the bound vector (static)
       // or cs_call (dynamic) — both emit statements, never a bare C
@@ -8738,7 +8755,7 @@ struct Emitter::ObjectLane {
     if (!frame_slot(o->name, o->res) || native(o->name, o->res) ||
         assigned.count(o->name))
       return false;
-    const std::string slot = em.storage_for(o->name, o->res, true, o->loc.line);
+    const std::string slot = em.storage_for(o->name, o->res, true, em.at(o->loc));
     for (r = 0; r < recvs.size(); ++r)
       if (recvs[r].slot == slot) return true;
     if (recvs.size() == kReceivers) return false;
@@ -8848,7 +8865,7 @@ struct Emitter::ObjectLane {
         out.can_be_int = false;
         return true;
       case ExprKind::Var:
-        return read_var(e->name, e->res, e->is_cell, e->loc.line, sc, out);
+        return read_var(e->name, e->res, e->is_cell, em.at(e->loc), sc, out);
       case ExprKind::Attr: {
         size_t r;
         return receiver(e->lhs.get(), sc, r) && read_attr(r, e->attr, out);
@@ -8870,7 +8887,7 @@ struct Emitter::ObjectLane {
             return false;
           must_int.insert(l.ints.begin(), l.ints.end());
           out.text = "cs_num_int(cs_nmod(" + l.text + ".u.i, " +
-                     cint64(e->rhs->ival) + ", " + std::to_string(e->loc.line) +
+                     cint64(e->rhs->ival) + ", " + std::to_string(em.at(e->loc)) +
                      "))";
           out = let(out);
           return true;
@@ -8966,7 +8983,7 @@ struct Emitter::ObjectLane {
     if (sc ? s.name == sc->m->params[0]
            : (!frame_slot(s.name, s.res) || native(s.name, s.res)))
       return false;
-    if ((fn && !read_var(s.name, s.res, s.is_cell, s.loc.line, sc, cur)) ||
+    if ((fn && !read_var(s.name, s.res, s.is_cell, em.at(s.loc), sc, cur)) ||
         !expr(s.expr.get(), sc, v))
       return false;
     if (fn) v = arith(fn, cur, v);
@@ -8974,7 +8991,7 @@ struct Emitter::ObjectLane {
       sc->vals[s.name] = v;
       return true;
     }
-    const std::string slot = em.storage_for(s.name, s.res, true, s.loc.line);
+    const std::string slot = em.storage_for(s.name, s.res, true, em.at(s.loc));
     code.push_back("cs_num_store(&" + slot + ", " + v.text + ");");
     num_slots.insert(slot);
     vars[slot] = v;
@@ -9229,25 +9246,25 @@ void Emitter::emit_try(const Stmt& s, bool in_function) {
       } else if (i == 0) {
         std::string cond = emit_expr(*arm.cond, in_function);
         line(ind() + "if (cs_exc_matches(" + e + ", " + cond + ", " +
-             std::to_string(arm.loc.line) + ")) {");
+             std::to_string(at(arm.loc)) + ")) {");
       } else {
         std::string inl = try_inline(*arm.cond, in_function);
         if (!inl.empty()) {
           line(ind() + "} else if (cs_exc_matches(" + e + ", " + inl + ", " +
-               std::to_string(arm.loc.line) + ")) {");
+               std::to_string(at(arm.loc)) + ")) {");
         } else {
           line(ind() + "} else {");
           indent_ += 2;
           open_else++;
           std::string cond = emit_expr(*arm.cond, in_function);
           line(ind() + "if (cs_exc_matches(" + e + ", " + cond + ", " +
-               std::to_string(arm.loc.line) + ")) {");
+               std::to_string(at(arm.loc)) + ")) {");
         }
       }
       indent_ += 2;
       if (!arm.name.empty()) {
         std::string st =
-            storage_for(arm.name, arm.res, in_function, arm.loc.line);
+            storage_for(arm.name, arm.res, in_function, at(arm.loc));
         line(ind() + st + " = " + e + ";");
       }
       // Arm bodies run after this catch handler was popped by cs_throw:
@@ -9308,7 +9325,7 @@ void Emitter::emit_else_tail(size_t after, const Stmt& s, bool in_function) {
     const Expr& cond = *s.conds[j];
     std::string c = try_inline(cond, in_function);
     if (!c.empty()) {
-      line(ind() + "} else if (cs_truthy(" + c + ", " + std::to_string(cond.loc.line) +
+      line(ind() + "} else if (cs_truthy(" + c + ", " + std::to_string(at(cond.loc)) +
            ")) {");
       indent_ += 2;
       emit_body(s.bodies[j], in_function);
@@ -9344,7 +9361,7 @@ void Emitter::emit_if_from(size_t idx, const Stmt& s, bool in_function) {
   } else {
     std::string c = try_inline(cond, in_function);
     if (c.empty()) c = emit_expr(cond, in_function);  // statements before the if
-    line(ind() + "if (cs_truthy(" + c + ", " + std::to_string(cond.loc.line) + ")) {");
+    line(ind() + "if (cs_truthy(" + c + ", " + std::to_string(at(cond.loc)) + ")) {");
   }
   indent_ += 2;
   emit_body(s.bodies[idx], in_function);
@@ -9358,7 +9375,7 @@ void Emitter::emit_switch_tail(size_t after, const Stmt& s, const std::string& s
     const CaseArm& arm = s.cases[after + 1];
     if (!arm.is_wildcard) {
       line(ind() + "} else if (cs_truthy(cs_eq_f(" + scrut + ", " + case_label_text(arm) +
-           "), " + std::to_string(arm.loc.line) + ")) {");
+           "), " + std::to_string(at(arm.loc)) + ")) {");
       indent_ += 2;
       emit_body(arm.body, in_function);
       indent_ -= 2;
@@ -9392,7 +9409,7 @@ void Emitter::emit_switch_from(size_t idx, const Stmt& s, const std::string& scr
   // automatically (§5: no fall-through, no break). cs_eq_f is total (no line);
   // cs_truthy converts its bool value to a C condition (arm's line).
   line(ind() + "if (cs_truthy(cs_eq_f(" + scrut + ", " + case_label_text(arm) + "), " +
-       std::to_string(arm.loc.line) + ")) {");
+       std::to_string(at(arm.loc)) + ")) {");
   indent_ += 2;
   emit_body(arm.body, in_function);
   indent_ -= 2;
@@ -9536,7 +9553,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
         {
           std::string nslot, nflag;
           if (native_slot_text(s.name, s.res, nslot, nflag)) {
-            std::string ln = std::to_string(s.loc.line);
+            std::string ln = std::to_string(at(s.loc));
             // Post-2C perf: a definitely-assigned slot's flag is never read,
             // so skip the `flag = 1;` store (dead write off the hot path).
             std::string fstore =
@@ -9548,7 +9565,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
                      "' assigned a non-int expression (line " + ln + ")");
               line(ind() + nslot + " = " + v + ";" + fstore);
             } else {
-              std::string cur = native_read_text(s.name, s.res, s.loc.line);
+              std::string cur = native_read_text(s.name, s.res, at(s.loc));
               std::string v = native_int_text(*s.expr);
               if (cur.empty() || v.empty())
                 fail("internal: native compound slot '" + s.name + "' (line " +
@@ -9581,7 +9598,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
         {
           std::string nslot, nflag;
           if (native_float_slot_text(s.name, s.res, nslot, nflag)) {
-            std::string ln = std::to_string(s.loc.line);
+            std::string ln = std::to_string(at(s.loc));
             std::string fstore =
                 native_noflag(s.name, s.res) ? std::string() : " " + nflag + " = 1;";
             if (s.op.empty()) {
@@ -9591,7 +9608,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
                      "' assigned a non-float expression (line " + ln + ")");
               line(ind() + nslot + " = " + v + ";" + fstore);
             } else {
-              std::string cur = native_float_read_text(s.name, s.res, s.loc.line);
+              std::string cur = native_float_read_text(s.name, s.res, at(s.loc));
               std::string v = native_float_text(*s.expr);
               if (cur.empty() || v.empty())
                 fail("internal: native float compound slot '" + s.name +
@@ -9641,7 +9658,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
             }
           }
         }
-        std::string target = storage_for(s.name, s.res, in_function, s.loc.line);
+        std::string target = storage_for(s.name, s.res, in_function, at(s.loc));
         // Text-cat in-place growth (analyze_text_cats): a proven
         // `s = s + expr` / `s += expr` appends into the buffer the slot
         // uniquely owns — cs_text_cat2(..., may_grow=1), O(total) copy
@@ -9657,7 +9674,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
             std::string r = emit_expr(*be.rhs, in_function);
             std::string t = decl_temp();
             line(ind() + t + " = cs_text_cat2(" + l + ", " + r + ", " +
-                 std::to_string(be.loc.line) + ", 1);");
+                 std::to_string(at(be.loc)) + ", 1);");
             line(ind() + target + " = " + t + ";");
           } else {
             // M1 plain assignment.
@@ -9671,10 +9688,10 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
           if (!fn)
             fail("unknown compound assignment operator '" + s.op + "' (line " +
                  std::to_string(s.loc.line) + ")");
-          std::string ln = std::to_string(s.loc.line);
+          std::string ln = std::to_string(at(s.loc));
           std::string cur = decl_temp();
           line(ind() + cur + " = " +
-               guard_text(target, s.name, s.res, s.loc.line) + ";");
+               guard_text(target, s.name, s.res, at(s.loc)) + ";");
           std::string v = emit_expr(*s.expr, in_function);
           std::string t = decl_temp();
           if (catgrow)  // only `+=` candidates are ever registered in catok_
@@ -9690,7 +9707,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
         // the read and the write of a compound form.
         std::string obj = emit_expr(*s.target.object, in_function);
         std::string idx = scalar_int_operand(*s.target.index, in_function);
-        std::string ln = std::to_string(s.loc.line);
+        std::string ln = std::to_string(at(s.loc));
         if (s.op.empty()) {
           std::string v = emit_expr(*s.expr, in_function);
           line(ind() + "cs_index_set(" + obj + ", " + idx + ", " + v + ", " + ln + ");");
@@ -9718,7 +9735,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
           fail("attribute assignment without object (line " +
                std::to_string(s.loc.line) + ")");
         std::string obj = emit_expr(*s.target.object, in_function);
-        std::string ln = std::to_string(s.loc.line);
+        std::string ln = std::to_string(at(s.loc));
         std::string key = "\"" + c_escape(s.target.attr) + "\"";
         if (s.op.empty()) {
           std::string v = emit_expr(*s.expr, in_function);
@@ -9747,7 +9764,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
           if (!fn)
             fail("unknown compound assignment operator '" + s.op + "' (line " +
                  std::to_string(s.loc.line) + ")");
-          std::string ln = std::to_string(s.loc.line);
+          std::string ln = std::to_string(at(s.loc));
           std::string cur = decl_temp();
           line(ind() + cur + " = cs_guard(" + target + ", \"" +
                c_escape(s.target.name) + "\", " + scope_name(s.target.res) +
@@ -9832,7 +9849,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
 
     case StmtKind::While: {
       if (!s.expr) fail("while without condition (line " + std::to_string(s.loc.line) + ")");
-      int ln = s.expr->loc.line;
+      int ln = at(s.expr->loc);
       // Post-2C: a provably int/bool condition compiles to a native C
       // while header. The back-edge safe point is kept unless the body
       // cannot allocate (§7.3: collection timing is unobservable, and with
@@ -9886,7 +9903,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
       if (s.res == VarRes::Unresolved)
         fail("unresolved loop variable '" + s.name + "' (line " +
              std::to_string(s.loc.line) + ")");
-      std::string target = storage_for(s.name, s.res, in_function, s.loc.line);
+      std::string target = storage_for(s.name, s.res, in_function, at(s.loc));
       const Expr& it = *s.expr;
       if (it.kind == ExprKind::Call && it.is_builtin_range) {
         // C1: literal bounds fold to a CANONICAL header. const_range_bounds
@@ -9938,7 +9955,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
           if (!a) fail("range() argument missing (line " + std::to_string(it.loc.line) + ")");
           args.push_back(emit_expr(*a, in_function));  // source order
         }
-        int ln = it.loc.line;
+        int ln = at(it.loc);
         std::string rng = decl_temp();
         line(ind() + rng + " = " + range3_text(args, ln) + ";");
         std::string rs = fresh_temp();
@@ -10018,7 +10035,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
       } else {
         // Iterator protocol (string now; list/map/set via 2B).
         std::string itex = emit_expr(it, in_function);
-        int ln = it.loc.line;
+        int ln = at(it.loc);
         std::string iter = fresh_temp();
         std::string cur = decl_temp();
         line(ind() + "cs_iter " + iter + " = cs_iter_open(" + itex + ", " +
@@ -10112,7 +10129,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
       if (!s.expr)
         fail("raise without expression (line " + std::to_string(s.loc.line) + ")");
       std::string v = emit_expr(*s.expr, in_function);
-      line(ind() + "cs_raise(" + v + ", " + std::to_string(s.loc.line) + ");");
+      line(ind() + "cs_raise(" + v + ", " + std::to_string(at(s.loc)) + ");");
       fell_through = false;  // cs_raise never returns (throw or exit)
       break;
     }
@@ -10121,7 +10138,7 @@ void Emitter::emit_stmt(const Stmt& s, bool in_function) {
       if (in_function)
         fail("class declaration inside a function (line " +
              std::to_string(s.loc.line) + ")");
-      const std::string ln = std::to_string(s.loc.line);
+      const std::string ln = std::to_string(at(s.loc));
       const std::string slot = "cs_g_" + s.name;  // a plain module global
       // Imported classes carry an internal name (__csmN_Class); user-visible
       // type names and method displays use the original spelling.
@@ -10479,12 +10496,12 @@ void Emitter::emit_function(const FuncDecl& f) {
 // env = NULL (top-level, env-less callee).
 std::string Emitter::emit_static_call(const FuncDecl& f, const Expr& e,
                                       const std::vector<std::string>& a) {
-  std::vector<std::string> slots = bound_slots_text(f, e, a, e.loc.line);
+  std::vector<std::string> slots = bound_slots_text(f, e, a, at(e.loc));
   std::string t = decl_temp();
   // SPEC §15.3: a C function reports its errors at the cstar call line.
   // Arguments are evaluated above, so nothing runs between this store and
   // the wrapper's entry, which reads it first.
-  if (f.cfunc) line(ind() + "cs_native_line = " + std::to_string(e.loc.line) + ";");
+  if (f.cfunc) line(ind() + "cs_native_line = " + std::to_string(at(e.loc)) + ";");
   if (slots.empty()) {
     line(ind() + t + " = " + f.c_name + "(NULL, NULL);");
     return t;
@@ -10590,7 +10607,7 @@ std::string Emitter::emit_dynamic_call(const Expr& e, bool in_function) {
     }
   }
   size_t nnamed = args.size() - npos;
-  std::string ln = std::to_string(e.loc.line);
+  std::string ln = std::to_string(at(e.loc));
   std::string t = decl_temp();
   if (args.empty()) {
     line(ind() + t + " = cs_call(" + fv +
@@ -10683,7 +10700,7 @@ void Emitter::emit_destructure(const AssignTarget& pat, const std::string& src,
       if (pat.res == VarRes::Unresolved)
         fail("unresolved assignment target '" + pat.name + "' (line " +
              std::to_string(pat.loc.line) + ")");
-      std::string storage = storage_for(pat.name, pat.res, in_function, pat.loc.line);
+      std::string storage = storage_for(pat.name, pat.res, in_function, at(pat.loc));
       line(ind() + storage + " = " + src + ";");
       break;
     }
@@ -10696,8 +10713,8 @@ void Emitter::emit_destructure(const AssignTarget& pat, const std::string& src,
       if (pat.res == VarRes::Unresolved)
         fail("unresolved assignment target '" + pat.name + "' (line " +
              std::to_string(pat.loc.line) + ")");
-      std::string storage = storage_for(pat.name, pat.res, in_function, pat.loc.line);
-      std::string ln = std::to_string(pat.loc.line);
+      std::string storage = storage_for(pat.name, pat.res, in_function, at(pat.loc));
+      std::string ln = std::to_string(at(pat.loc));
       std::string n = fresh_temp();
       line(ind() + "size_t " + n + " = cs_unpack_len(" + src + ", " + ln + ");");
       line(ind() + storage + " = cs_unpack_rest(" + src + ", 0u, " + n + ", " +
@@ -10718,7 +10735,7 @@ void Emitter::emit_destructure(const AssignTarget& pat, const std::string& src,
       std::string obj = emit_expr(*pat.object, in_function);
       std::string idx = emit_expr(*pat.index, in_function);
       line(ind() + "cs_index_set(" + obj + ", " + idx + ", " + src + ", " +
-           std::to_string(pat.loc.line) + ");");
+           std::to_string(at(pat.loc)) + ");");
       break;
     }
 
@@ -10728,12 +10745,12 @@ void Emitter::emit_destructure(const AssignTarget& pat, const std::string& src,
              std::to_string(pat.loc.line) + ")");
       std::string obj = emit_expr(*pat.object, in_function);
       line(ind() + "cs_setattr_lit(" + obj + ", \"" + c_escape(pat.attr) + "\", " +
-           src + ", " + std::to_string(pat.loc.line) + ");");
+           src + ", " + std::to_string(at(pat.loc)) + ");");
       break;
     }
 
     case AssignTarget::Kind::Tuple: {
-      std::string ln = std::to_string(pat.loc.line);
+      std::string ln = std::to_string(at(pat.loc));
       size_t L = pat.elems.size();
       if (L == 0) fail("empty destructuring pattern (line " + ln + ")");
       long rest_pos = -1;
@@ -10776,7 +10793,7 @@ void Emitter::emit_destructure(const AssignTarget& pat, const std::string& src,
             fail("unresolved assignment target '" + leaf.name + "' (line " +
                  ln + ")");
           std::string storage = storage_for(leaf.name, leaf.res, in_function,
-                                            leaf.loc.line);
+                                            at(leaf.loc));
           line(ind() + storage + " = " + elem + ";");
           continue;
         }
@@ -11016,11 +11033,23 @@ std::string Emitter::run() {
     line("");
   }
 
+  // Which file a line number belongs to (SPEC §9.3); see at().
+  if (!prog_.files.empty()) {
+    line("static const cs_source_file cs_srcfiles[] = {");
+    for (const SourceFile& f : prog_.files)
+      line("  {\"" + c_escape(f.path) + "\", " + std::to_string(f.base) + "},");
+    line("};");
+    line("");
+  }
+
   // Entry point + top-level flow in source order.
   line("int main(int argc, char** argv) {");
   indent_ = 2;
   loop_depth_ = 0;
   try_stack_.clear();
+  if (!prog_.files.empty())
+    line(ind() + "cs_source_files(cs_srcfiles, " +
+         std::to_string(prog_.files.size()) + "u);");
   if (n_roots == 0) {
     line(ind() + "cs_init(argc, argv, \"" + c_escape(prog_.file_path) +
          "\", NULL, 0u);");

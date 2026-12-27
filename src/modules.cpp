@@ -419,7 +419,10 @@ class Linker {
   }
 
   bool run(Program& entry) {
+    files_.push_back(SourceFile{entry_path_, 0});
+    next_base_ = entry.line_count;
     if (!expand_entry(entry)) return false;
+    entry.files = std::move(files_);
     flatten(entry);
     if (!strict_) prune(entry);
     for (const UsedPackage& p : result_.packages) {
@@ -687,6 +690,9 @@ class Linker {
     if (!ok) return nullptr;
     raw->expanded = true;
 
+    // Its lines are counted after those of the files before it (Program::files).
+    files_.push_back(SourceFile{path, next_base_});
+    next_base_ += raw->prog.line_count;
     result_.dependency_paths.push_back(path);
     result_.dependency_blob.append(path);
     result_.dependency_blob.push_back('\0');
@@ -1268,6 +1274,8 @@ class Linker {
   std::unordered_map<std::string, std::unique_ptr<Module>> modules_;
   std::unordered_map<const ImportDecl*, ImportBinding> bindings_;
   int next_id_ = 1;
+  std::vector<SourceFile> files_;  // for Program::files
+  int next_base_ = 0;
 };
 
 }  // namespace

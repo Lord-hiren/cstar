@@ -1,0 +1,5 @@
+// an error in a loop of an imported function (a native-number lane) names the imported file (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+print(m.in_loop([1, 2]))
+m.in_loop([1, "a"])

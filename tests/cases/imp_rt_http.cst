@@ -1,0 +1,13 @@
+// the HTTP server reports a failing handler in the file where the error started, and a wrong return value at the route() call (SPEC §9.3, §5.11.14)
+import lib.httpc as h
+import lib.imp_rt_mod as m
+
+own(req):
+    return [1][2]
+app = http_app()
+m.routes(app)
+app.route("GET", "/own", own)
+app.listen("127.0.0.1", 0)
+for path in ["/lib", "/libwrong", "/own"]:
+    print(path, h.get(app.port, path).split("\n")[0])
+app.close()

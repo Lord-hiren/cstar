@@ -83,6 +83,11 @@ next to a `lib/` module folder), `build` stops with a usage error (exit `2`)
 and asks for `-o`. `-o` may be given once and needs an argument. `build` never *serves* from the program cache, but it does use the
 shared compiled-runtime object (below).
 
+A program with imports contains the full path of each imported file, because an
+uncaught error in that file is reported with it (`/home/me/scan/ports.cst:12: runtime
+error: …`). Keep this in mind when you give the program to others: a path can include
+your user name. The program's own file is named as you typed it.
+
 The result depends only on the system C library, libm and libcurl.
 
 ### `check`

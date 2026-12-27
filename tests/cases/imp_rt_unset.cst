@@ -1,0 +1,4 @@
+// an unassigned local of an imported function is reported in the imported file (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+m.local_first()

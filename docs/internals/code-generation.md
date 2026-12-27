@@ -315,7 +315,10 @@ These are the invariants that make the output safe; they are why changes to
 
 1. Every function forward declaration precedes any definition (forward calls and
    mutual recursion).
-2. Every runtime-failing operation receives the source line.
+2. Every runtime-failing operation receives the source line, as the number that
+   `at(loc)` gives and never as `loc.line`: in a program with imports the lines of
+   all files are counted in one row, so the number also says which file it is
+   (the uncaught printer in [runtime](runtime.md)). `loc.line` is only for `#line` and for the generator's own messages.
 3. Reads of globals/locals are guarded unless definite assignment proves
    otherwise.
 4. Generated temporaries are cleared at statement boundaries; every live value is

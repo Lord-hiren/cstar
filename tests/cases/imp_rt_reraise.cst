@@ -1,0 +1,8 @@
+// caught and raised again, an exception keeps its file and line; so it does when the imported file raises it again (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+try:
+    m.caught()
+except IndexError as e:
+    print("caught:", e)
+    raise e

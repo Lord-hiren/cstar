@@ -408,8 +408,20 @@ inline std::string display_ident(const std::string& name) {
   return name;
 }
 
+// One source file of a linked program. Generated code and the runtime have a
+// single number for "file and line": the lines of all files are counted in one
+// row, and `base` is what comes before line 1 of this file (SPEC §9.3).
+struct SourceFile {
+  std::string path;
+  int base = 0;
+};
+
 struct Program {
   std::string file_path;
+  // The entry file (base 0), then every imported file. Filled by link_imports;
+  // empty for a program without imports.
+  std::vector<SourceFile> files;
+  int line_count = 0;  // of its source text; set by parse_source
   std::vector<TopLevel> items;
 
   std::vector<FuncDecl*> functions;  // ALL functions, declaration order (incl. nested)

@@ -1,0 +1,5 @@
+// an exception made in an imported file and raised here names the file and line where it was made (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+e = m.make("made there")
+raise e

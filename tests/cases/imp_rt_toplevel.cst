@@ -1,0 +1,3 @@
+// an uncaught error in the top-level code of an imported file names that file (SPEC §9.3)
+import lib.imp_rt_top
+print("not reached")

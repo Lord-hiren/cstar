@@ -1,0 +1,1 @@
+imp_rt_mod.cst:28: runtime error: c_fail() argument 'n' must be int, got text

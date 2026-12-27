@@ -221,7 +221,8 @@ Any compile error → exit code 1.
 
 Format (stderr, then exit 1): `<file>:<line>: runtime error: <message>`
 where `<file>` is the path as invoked and `<line>` is the cstar source line
-of the failing expression.
+of the failing expression. (M1 programs are one file. For a line of an
+imported file, `<file>` is that file: SPEC §9.3.)
 
 | Condition | Message |
 |---|---|

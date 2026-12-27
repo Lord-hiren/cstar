@@ -405,6 +405,65 @@ else
   report_pass "$n" "check_imports_strict"
 fi
 
+# Extra check: a runtime error in an imported file is one exact line with the
+# path that a compile error in that file has (SPEC §9.3, §14.6), also from a
+# built program and with the program given by another path. Then the HTTP
+# server's fourth message: a static folder that an imported file registers,
+# with a file over the 1 GiB limit (a sparse one).
+n=$((n + 1))
+detail=""
+mkdir -p "$work/irt/lib" "$work/irt/www"
+printf 'x = 1\nfail(xs):\n    return xs[9]\nserve(app):\n    app.static("/s", "%s")\n' "$work/irt/www" >"$work/irt/lib/m.cst"
+printf 'import lib.m as m\nm.fail([])\n' >"$work/irt/main.cst"
+printf 'bad(:\n' >"$work/irt/lib/broken.cst"
+printf 'import lib.broken\n' >"$work/irt/broken.cst"
+irt_lib="$("$cstar" check "$work/irt/broken.cst" 2>&1 | sed -n '1s/broken\.cst:.*//p')"
+case "$irt_lib" in
+  /*/irt/lib/) ;;
+  *) detail+="  no full path in the compile error: '$irt_lib'"$'\n' ;;
+esac
+irt_want="${irt_lib}m.cst:3: runtime error: list index out of range"
+irt_says() { # irt_says WANT COMMAND...
+  local want=$1 got rc
+  shift
+  got="$("$@" 2>&1 </dev/null)"
+  rc=$?
+  [ "$rc" -eq 1 ] && [ "$got" = "$want" ] ||
+    detail+="  $*: exit $rc, '$got'; expected exit 1, '$want'"$'\n'
+}
+irt_says "$irt_want" "$cstar" run "$work/irt/main.cst"
+irt_says "$irt_want" "$cstar" run "$work/irt/../irt/main.cst"
+if "$cstar" build "$work/irt/main.cst" -o "$work/irt/main" >"$work/irt/log" 2>&1; then
+  irt_says "$irt_want" "$work/irt/main"
+else
+  detail+="  build failed: $(cat "$work/irt/log")"$'\n'
+fi
+truncate -s 1073741825 "$work/irt/www/big.bin"
+cat >"$work/irt/static.cst" <<'EOF'
+import lib.m as m
+app = http_app()
+m.serve(app)
+app.listen("127.0.0.1", 0)
+c = tcp_connect("127.0.0.1", app.port, 5)
+got(data):
+    if data == b"":
+        c.close()
+        stop_loop()
+c.on_data(got)
+c.write("GET /s/big.bin HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n")
+run_loop()
+app.close()
+raise ValueError("end")
+EOF
+irt_says "${irt_lib}m.cst:5: runtime error: static file '/s/big.bin' is too large
+$work/irt/static.cst:14: runtime error: end" "$cstar" run "$work/irt/static.cst"
+rm -f "$work/irt/www/big.bin"
+if [ -n "$detail" ]; then
+  report_fail "$n" "runtime_error_file" "$detail"
+else
+  report_pass "$n" "runtime_error_file"
+fi
+
 # Extra check (h): there is no `pentest` command any more (removed in cstar
 # 0.4): make has no rule for build/pentest and `make all` would not create it
 # (asked with -n, so a stale copy from an older build doesn't matter), and

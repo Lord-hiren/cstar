@@ -1,0 +1,4 @@
+// an uncaught error in a file that an imported file imports names that file (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+m.below(0)

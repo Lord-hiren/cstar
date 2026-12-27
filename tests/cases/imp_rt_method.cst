@@ -1,0 +1,5 @@
+// an uncaught error in a method of an imported class names the imported file (SPEC §9.3)
+from lib.imp_rt_mod import Box
+
+print("before")
+Box().get()

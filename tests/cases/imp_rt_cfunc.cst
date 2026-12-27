@@ -1,0 +1,4 @@
+// an uncaught cstar_raise is reported at the call, in the imported file that calls the C function (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+m.c_raise()

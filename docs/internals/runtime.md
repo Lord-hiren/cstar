@@ -348,6 +348,14 @@ build, with one root removed, loses all 2000, so the check can see a missing roo
   `<file>:<line>: runtime error: <message>` on stderr, then `exit(1)`. The class
   name is intentionally not printed — this keeps the uncaught format
   byte-identical to the pre-exception milestones.
+* A **line number says which file it is.** The lines of all source files are
+  counted in one row: the program's own file first, then each imported file in
+  load order. So every `int line` argument, and the line kept in an exception, an
+  HTTP route or a static folder, is enough to name the file, at no cost while the
+  program runs. Generated code hands the table of files over with
+  `cs_source_files` (only when there are imports), and `cs_line_file` turns a
+  number back into file and line. Everything that prints an error place must use
+  it. The number itself must never reach the user.
 * Twelve builtin classes are created as singletons in `cs_init`. Matching
   (`cs_exc_matches`) is **exact identity** of the exception's class pointer — no
   inheritance exists.

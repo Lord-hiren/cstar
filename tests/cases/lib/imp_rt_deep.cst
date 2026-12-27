@@ -1,0 +1,3 @@
+// fixture for the imp_rt_ cases: imported by another imported file (SPEC §9.3)
+divide(x):
+    return 10 / x

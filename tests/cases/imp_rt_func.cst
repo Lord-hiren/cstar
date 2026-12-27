@@ -1,0 +1,6 @@
+// an uncaught error in an imported function names the imported file; its line also exists in this file (SPEC §9.3)
+import lib.imp_rt_mod as m
+
+print("before")
+m.pick([1])
+print("not reached")

@@ -4,6 +4,7 @@
 // declarations, attribute reads/assignment and `is`/`is not`).
 #include "parser.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -1917,6 +1918,10 @@ bool parse_source(const std::string& file_path, const std::string& source,
                   Program& out, Diagnostics& diags) {
   out = Program{};
   out.file_path = file_path;
+  // One more than its line breaks for the last line, and one for the end of
+  // the file, which is a place too.
+  out.line_count =
+      static_cast<int>(std::count(source.begin(), source.end(), '\n')) + 2;
   if (const char* encoding = foreign_encoding(source)) {
     diags.set_source(file_path, std::string());
     diags.error(std::string("source file is ") + encoding + "; save it as UTF-8");

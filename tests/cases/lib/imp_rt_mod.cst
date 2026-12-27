@@ -1,0 +1,61 @@
+// fixture for the imp_rt_ cases: errors that start in an imported file (SPEC §9.3)
+import imp_rt_deep as deep
+
+pick(xs):
+    return xs[9]
+
+class Box:
+    get(self):
+        return self.missing
+
+make(text):
+    return ValueError(text)
+
+apply(f, x):
+    return f(x)
+
+cfunc c_fail(n: i32) -> i32:
+    if (n > 0) cstar_raise("ValueError", "from C");
+    return n;
+
+extern "nosuch_cstar_lib":
+    ext_nothing(x: i32) -> i32
+
+c_raise():
+    return c_fail(1)
+
+c_argument():
+    return c_fail("one")
+
+ext_load():
+    return ext_nothing(1)
+
+below(x):
+    return deep.divide(x)
+
+local_first():
+    if False:
+        v = 1
+    return v
+
+caught():
+    try:
+        return [][0]
+    except IndexError as e:
+        raise e
+
+in_loop(xs):
+    total = 0
+    for x in xs:
+        total += x
+    return total
+
+routes(app):
+    app.route("GET", "/lib", handler)
+    app.route("GET", "/libwrong", wrong)
+
+handler(req):
+    return {}["k"]
+
+wrong(req):
+    return 3.5

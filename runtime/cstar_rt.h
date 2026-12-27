@@ -249,6 +249,17 @@ const char* cs_arg(int i);
 /* The source path passed to cs_init (never NULL). */
 const char* cs_src_path(void);
 
+/* The source files of a program with imports (SPEC §9.3). The `line` that
+ * generated code passes to the runtime counts the lines of all files in one
+ * row: file i has the numbers above base, up to the base of file i + 1. File
+ * 0 is the program's own file, with base 0, so its numbers are its lines.
+ * Called before cs_init, and only by a program with imports. */
+typedef struct cs_source_file {
+  const char* path;
+  int base;
+} cs_source_file;
+void cs_source_files(const cs_source_file* files, size_t n);
+
 /* ---- M2-2C §1: garbage collection ------------------------------------ *
  * Non-moving mark&sweep over a registry of every heap allocation (object,
  * text/bytes buffer, closure cell). Collections run ONLY at the safe
