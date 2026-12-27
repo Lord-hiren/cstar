@@ -1,6 +1,8 @@
 // diagnostics.h — compile-time error reporting (shared contract).
 #pragma once
 
+#include <ostream>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -31,6 +33,12 @@ class Diagnostics {
   // Unlocated error.
   void error(const std::string& message);
 
+  // Between hold() and release() errors are kept instead of printed, so that the
+  // caller can replace them with the reason behind them. release(false) drops
+  // them.
+  void hold() { holding_ = true; }
+  void release(bool print);
+
   bool has_error() const { return count_ > 0; }
   int error_count() const { return count_; }
   const std::string& file_path() const { return file_; }
@@ -40,6 +48,10 @@ class Diagnostics {
   std::vector<std::string> lines_;
   std::unordered_map<std::string, std::vector<std::string>> sources_;
   int count_ = 0;
+  bool holding_ = false;
+  std::ostringstream held_;
+
+  std::ostream& out();
 };
 
 }  // namespace cstar

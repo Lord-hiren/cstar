@@ -23,29 +23,42 @@ void Diagnostics::set_source(const std::string& file_path,
   lines_ = stored;
 }
 
+std::ostream& Diagnostics::out() {
+  if (holding_) return held_;
+  return std::cerr;
+}
+
+void Diagnostics::release(bool print) {
+  holding_ = false;
+  if (print) std::cerr << held_.str();
+  held_.str(std::string());
+}
+
 void Diagnostics::error(SourceLoc loc, const std::string& message) {
   ++count_;
+  std::ostream& os = out();
   std::string file = loc.file.empty() ? file_ : loc.file;
   std::string prefix = file.empty() ? std::string() : file + ":";
-  std::cerr << prefix << loc.line << ":" << loc.col << ": error: " << message
+  os << prefix << loc.line << ":" << loc.col << ": error: " << message
             << "\n";
   const std::vector<std::string>* lines = &lines_;
   auto it = sources_.find(file);
   if (it != sources_.end()) lines = &it->second;
   if (loc.line >= 1 && loc.line <= static_cast<int>(lines->size())) {
     const std::string& src_line = (*lines)[loc.line - 1];
-    std::cerr << "  " << src_line << "\n  ";
-    for (int i = 1; i < loc.col; ++i) std::cerr << ' ';
-    std::cerr << "^\n";
+    os << "  " << src_line << "\n  ";
+    for (int i = 1; i < loc.col; ++i) os << ' ';
+    os << "^\n";
   }
 }
 
 void Diagnostics::error(const std::string& message) {
   ++count_;
+  std::ostream& os = out();
   if (file_.empty()) {
-    std::cerr << "error: " << message << "\n";
+    os << "error: " << message << "\n";
   } else {
-    std::cerr << file_ << ": error: " << message << "\n";
+    os << file_ << ": error: " << message << "\n";
   }
 }
 

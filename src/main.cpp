@@ -21,6 +21,7 @@
 #include "cpu_fingerprint.h"
 #include "diagnostics.h"
 #include "frontend.h"
+#include "lockfile.h"
 #include "manager.h"
 #include "modules.h"
 #include "platform.h"
@@ -398,7 +399,22 @@ struct Loaded {
   std::string libs_blob;    // resolved extern library paths (run-cache key)
 };
 
-// False after a message on stderr.
+// SPEC §16.6: the first package whose files are not those of cstar.lock, or
+// nullptr. Reads all their files, so it is called only before compiling.
+const cstar::UsedPackage* changed_package(const cstar::LinkResult& linked) {
+  for (const cstar::UsedPackage& p : linked.packages)
+    if (cstar::package_checksum(p.dir) != p.sha256) return &p;
+  return nullptr;
+}
+
+void report_changed(const cstar::UsedPackage& p, cstar::Diagnostics& diags) {
+  diags.error(p.loc, "package '" + p.name +
+                         "' was changed after it was installed; run 'cstar "
+                         "install'");
+}
+
+// False after a message on stderr. The files of packages are not compared yet
+// (packages_unchanged does it), unless something failed.
 bool load_program(const std::string& source_path, bool check, Loaded& p) {
   if (!read_file(source_path, p.source)) {
     std::fprintf(stderr, "error: cannot read source file '%s': %s\n",
@@ -413,27 +429,41 @@ bool load_program(const std::string& source_path, bool check, Loaded& p) {
   // Stage 2D: expand imports. In check mode every imported declaration is
   // kept for full validation; run/build prune imported declarations that are
   // unreachable, before semantic analysis or code generation.
-  if (!cstar::link_imports(p.program, source_path, check, kVersion, p.linked,
-                           p.diags))
-    return false;
+  // Errors wait until it is known that they do not come from a changed package.
+  p.diags.hold();
+  bool ok = cstar::link_imports(p.program, source_path, check, kVersion,
+                                p.linked, p.diags);
   p.diags.set_source(source_path, p.source);  // current file for diagnostics
 
   // SPEC §15.3: local headers, resolved in every mode (`check` reports a
   // missing one); their contents key the run cache.
-  if (!cstar::resolve_local_headers(p.program, source_path, p.header_blob,
-                                    p.diags))
+  ok = ok && cstar::resolve_local_headers(p.program, source_path, p.header_blob,
+                                          p.diags);
+  if (!ok) {
+    const cstar::UsedPackage* changed = changed_package(p.linked);
+    p.diags.release(changed == nullptr);
+    if (changed != nullptr) report_changed(*changed, p.diags);
     return false;
+  }
+  p.diags.release(true);
   // SPEC §15.4: extern library file names for this OS, fixed at compile
   // time; resolved relative paths key the run cache.
   cstar::resolve_extern_libraries(p.program, source_path, p.libs_blob);
   return true;
 }
 
+// The check before every compilation; false after a message on stderr.
+bool packages_unchanged(Loaded& p) {
+  const cstar::UsedPackage* changed = changed_package(p.linked);
+  if (changed != nullptr) report_changed(*changed, p.diags);
+  return changed == nullptr;
+}
+
 // `source_path` compiled to the executable `out`, as `build` does it; also
 // what `cstar start` runs (manager.cpp). 0, or 1 after a message.
 int build_program(const std::string& source_path, const std::string& out) {
   Loaded p;
-  if (!load_program(source_path, false, p)) return 1;
+  if (!load_program(source_path, false, p) || !packages_unchanged(p)) return 1;
   if (!cstar::semantic_check(p.program, p.diags)) return 1;
   std::string path = out;
   return compile_program(p.program, path) != 0 ? 1 : 0;
@@ -573,6 +603,7 @@ int main(int argc, char** argv) {
     }
   }
 
+  if (!packages_unchanged(loaded)) return 1;
   if (!cstar::semantic_check(loaded.program, loaded.diags)) return 1;
 
   if (mode == Mode::Check) return 0;  // silent success

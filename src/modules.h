@@ -30,11 +30,23 @@
 
 namespace cstar {
 
+// A package from git that the program imports from (SPEC §16.6).
+struct UsedPackage {
+  std::string name;
+  std::string dir;     // its folder in the cache
+  std::string sha256;  // what its files must have, from cstar.lock
+  SourceLoc loc;       // the dependency that names it
+};
+
 struct LinkResult {
+  // In the order of their first import; filled also when linking fails. The
+  // caller compares their files before it compiles.
+  std::vector<UsedPackage> packages;
   // Canonical paths of every loaded module (entry excluded), in load order.
   std::vector<std::string> dependency_paths;
   // Cache-key material: path + '\0' + source for each dependency, in load
-  // order. Empty when the program has no imports.
+  // order, then the checksum of each used package. Empty when the program has
+  // no imports.
   std::string dependency_blob;
 };
 

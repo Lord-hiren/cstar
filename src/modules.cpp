@@ -17,6 +17,7 @@
 
 #include "builtins.h"  // shadowable builtins (SPEC §3.5)
 #include "frontend.h"
+#include "lockfile.h"
 #include "manifest.h"
 #include "platform.h"
 
@@ -444,6 +445,10 @@ class Linker {
     if (!expand_entry(entry)) return false;
     flatten(entry);
     if (!strict_) prune(entry);
+    for (const UsedPackage& p : result_.packages) {
+      result_.dependency_blob.append("package:" + p.name + ":" + p.sha256);
+      result_.dependency_blob.push_back('\0');
+    }
     return true;
   }
 
@@ -511,10 +516,7 @@ class Linker {
       diags_.error(dep.loc, message);
       return nullptr;
     };
-    if (dep.path.empty())
-      return fail("package '" + dep.name +
-                  "' comes from git; this version of cstar can't install "
-                  "packages yet");
+    if (!dep.git.empty()) return open_installed(dep);
     const std::string dir = folder_of(from, dep);
     const std::string file = dir.empty() ? dir : path_join(dir, "cstar.toml");
     if (file.empty() || !platform::is_regular_file(file))
@@ -537,10 +539,86 @@ class Linker {
     if (m.name != dep.name)
       return fail("the package in '" + dir + "' is named '" + m.name +
                   "', not '" + dep.name + "'");
-    const std::string& place = places_.emplace(m.name, dir).first->second;
-    if (place != dir)
-      return fail("package '" + dep.name + "' is used from two places: '" +
-                  place + "' and '" + dir + "'");
+    if (!only_place(dep, dir)) return nullptr;
+    return known;
+  }
+
+  // One name, one place: a folder or a git URL. False after reporting another.
+  bool only_place(const Dependency& dep, const std::string& place) {
+    const std::string& first = places_.emplace(dep.name, place).first->second;
+    if (first == place || (!dep.git.empty() && same_repository(first, place)))
+      return true;
+    diags_.error(dep.loc, "package '" + dep.name +
+                              "' is used from two places: '" + first +
+                              "' and '" + place + "'");
+    return false;
+  }
+
+  // The project's cstar.lock, read once. False after reporting an error.
+  bool open_lock(const Dependency& dep) {
+    if (lock_open_) return true;
+    const std::string file = path_join(project_.dir, "cstar.lock");
+    if (platform::file_kind(file, nullptr) != platform::FileKind::None) {
+      std::string message;
+      std::string text;
+      if (!platform::has_trusted_owner(file, canonical_path(entry_path_)))
+        message = "cannot use '" + file + "': it belongs to another user";
+      else if (!read_source(file, text))
+        message = "cannot read '" + file + "': " + std::strerror(errno);
+      else
+        message = read_lock(text, lock_);
+      if (!message.empty()) {
+        diags_.error(dep.loc, message);
+        return false;
+      }
+    }
+    lock_open_ = true;
+    return true;
+  }
+
+  // A package from git: the commit that cstar.lock names, in the cache (SPEC
+  // §16.6, §16.7). Its files are compared later, by the caller of link_imports.
+  Package* open_installed(const Dependency& dep) {
+    auto fail = [&](const std::string& message) -> Package* {
+      diags_.error(dep.loc, message);
+      return nullptr;
+    };
+    const std::string mismatch =
+        "cstar.lock does not match cstar.toml; run 'cstar install'";
+    if (!only_place(dep, dep.git) || !open_lock(dep)) return nullptr;
+    const LockedPackage* locked = nullptr;
+    for (const LockedPackage& p : lock_)
+      if (p.name == dep.name) locked = &p;
+    if (locked == nullptr || !same_repository(locked->git, dep.git) ||
+        (dep.rev.empty() ? !version_suits(locked->version, dep.version)
+                         : locked->commit != dep.rev))
+      return fail(mismatch);
+    Package*& known = installed_[dep.name];
+    if (known != nullptr) return known;
+
+    const std::string cache = platform::cache_dir();
+    const std::string place = cache + "/packages/" + dep.name + "/" +
+                              locked->commit;
+    if (cache.empty() ||
+        platform::file_kind(place, nullptr) == platform::FileKind::None)
+      return fail("package '" + dep.name +
+                  "' is not installed; run 'cstar install'");
+    result_.packages.push_back({dep.name, place, locked->sha256, dep.loc});
+    auto package = std::make_unique<Package>();
+    package->dir = canonical_path(place);
+    if (!read_manifest(path_join(package->dir, "cstar.toml"), package->manifest,
+                       dep.loc))
+      return nullptr;
+    const Manifest& m = package->manifest;
+    if (m.name != dep.name || m.version != locked->version)
+      return fail(mismatch);
+    for (const Dependency& d : m.dependencies) {
+      if (d.path.empty()) continue;
+      diags_.error(d.loc, "a package from git can't have 'path' dependencies");
+      return nullptr;
+    }
+    known = package.get();
+    owned_packages_.push_back(std::move(package));
     return known;
   }
 
@@ -1259,7 +1337,10 @@ class Linker {
   bool project_open_ = false;
   std::unordered_map<std::string, Package*> packages_;     // by folder
   std::vector<std::unique_ptr<Package>> owned_packages_;
-  std::unordered_map<std::string, std::string> places_;    // name -> folder
+  std::unordered_map<std::string, std::string> places_;  // name -> folder, URL
+  std::unordered_map<std::string, Package*> installed_;  // from git, by name
+  std::vector<LockedPackage> lock_;
+  bool lock_open_ = false;
   LinkResult& result_;
   Diagnostics& diags_;
   std::unordered_map<std::string, std::unique_ptr<Module>> modules_;

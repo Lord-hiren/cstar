@@ -3862,7 +3862,7 @@ path, not the entry file that imported it.
 When a program has imports, the `run` cache key material includes, in load
 order, the canonical path and full contents of every loaded module (§11.6).
 Editing an imported file therefore re-keys the cached program (files of
-packages included, §16); the module
+packages included, §16), and so does another `sha256` of a used package (§16.6); the module
 files themselves are never needed to run the compiled executable.
 
 Every `run` cache key also includes the entry file's path exactly as given
