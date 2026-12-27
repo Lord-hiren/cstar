@@ -15,21 +15,21 @@ status = "in_progress"
 phases = 4
 
 [phase]
-number = 20
-name = "Manifest and lock file"
+number = 21
+name = "Add and install"
 status = "in_progress"
-plans_completed = 1
+plans_completed = 0
 
 [loop]
-position = "APPLY"
-plan = "20-02"
-plan_path = "phases/20-package-manifest/20-02-PLAN.md"
+position = "PLAN"
+plan = "21-01"
+plan_path = "phases/21-add-and-install/21-01-PLAN.md"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 48
+total_plans = 49
 total_phases = 40
-phases_completed = 19
-last_activity = "2026-12-27T06:18:56Z"
+phases_completed = 20
+last_activity = "2026-12-27T06:20:57Z"

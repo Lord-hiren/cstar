@@ -72,6 +72,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] HTTP server: `app = http_app()`, `app.route(method, pattern, fn)` with `<name>`/`<path:name>` parameters, Flask-style return values (text, map/list → JSON, bytes, None → 204, `(body, status[, headers])`), `app.listen`, HTTP/1.1 keep-alive and pipelining with automatic 404/405/400/413/431/500/501; `app.static(prefix, folder)` serves files with Content-Type, index.html, 301, Last-Modified/304 and no escape from the folder; 92 builtins (SPEC §5.11.14) — Phase 18 (Linux verified; Windows green in CI run 52063039468)
 - [x] Speed against Node.js, measured (docs/performance/vs-node.md): the HTTP server serves 1.44–1.98× its requests; size-class GC pages, 128-byte instances, method site caches and an object number lane bring records to 1.29× / 1.50× (kernel / wall), wordfreq to 0.91× / 1.05×, particles to 0.90× / 1.24×; ptrlist stays behind at 0.85× / 0.78× — Phase 19
 - [x] Process manager: `cstar start/stop/restart/delete/list/logs` keeps programs running without a terminal, restarts them after a crash and keeps their logs; `cstar enable/disable` starts them with the computer (systemd user unit, Windows Run key at logon) (SPEC §10.1) — Phase 19 (Linux and Windows green in CI run 52063039468)
+- [x] Packages, first half: `cstar.toml` names packages in local folders and from git, `import` finds them by name, `cstar.lock` pins commit and checksum, and changed files are refused (SPEC §16) — Phase 20 (Linux; Windows not run; installing is Phase 21)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
@@ -83,7 +84,7 @@ and Linux, with servers, packages and low-level memory access built in.
 ### Planned (Next)
 
 - [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); Phase 19 done 2026-12-27 (speed vs Node.js, the process manager with start at boot). Code-complete, Linux and Windows green; the milestone close is next
-- [ ] v0.7 Package Manager
+- [ ] v0.7 Package Manager (phases 20–23, started 2026-12-27): Phase 20 done 2026-12-27 (manifest and lock file)
 - [ ] v0.8 Tensors & Auto-GPU
 - [ ] v0.9 AI Training
 - [ ] v0.10 User-defined Rules
@@ -208,4 +209,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-27 after Phase 19 (speed vs Node.js, the process manager; v0.6 code-complete)*
+*Last updated: 2026-12-27 after Phase 20 (cstar.toml, imports from packages, cstar.lock)*

@@ -34,8 +34,8 @@ unlocks the next:
 ## Current Milestone
 
 **v0.7 Package Manager** (v0.7.0)
-Status: 🚧 In progress — Phase 20 (20-01 ✅ 2026-12-27: cstar.toml and local packages; 20-02 planned)
-Phases: 0 of 4 complete (details under Planned Milestones → v0.7)
+Status: 🚧 In progress — Phase 20 ✅ (2026-12-27: cstar.toml, local packages, cstar.lock; Windows not run); Phase 21: 21-01 planned
+Phases: 1 of 4 complete (details under Planned Milestones → v0.7)
 
 ### Previous milestone: v0.6
 
@@ -252,8 +252,8 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 20 | 🚧 In progress — Manifest (`cstar.toml`) and lock file: 20-01 (✅ 2026-12-27, Linux) SPEC §16 for the whole design, the manifest reader, imports from local package folders; 20-02 (planned 2026-12-27) `cstar.lock` and imports of installed packages | Done in 20-01 planning |
-| 21 | `cstar add` / `install` from git: version resolution, cache | Unlikely |
+| 20 | ✅ 2026-12-27 — Manifest (`cstar.toml`) and lock file: 20-01 (✅ 2026-12-27, Linux) SPEC §16 for the whole design, the manifest reader, imports from local package folders; 20-02 (✅ 2026-12-27, Linux) `cstar.lock` and imports of installed packages | Done in 20-01 planning |
+| 21 | 🚧 Planning — `cstar add` / `install` from git: 21-01 (planned 2026-12-27) `cstar install`: version choice, download, `cstar.lock`; 21-02 `cstar add` | Done in 21-01 planning |
 | 22 | `cstar new` project scaffolding and a publishing guide | Unlikely |
 | 23 | Hosted registry and package security (checksums, signing) | Likely (may be deferred) |
 
@@ -303,4 +303,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-27 (20-01 done, 20-02 planned)*
+*Last updated: 2026-12-27 (Phase 20 done, 21-01 planned)*
