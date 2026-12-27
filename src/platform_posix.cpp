@@ -113,6 +113,16 @@ bool write_new_file(const std::string& path, const void* data,
                       data, len);
 }
 
+bool create_file(const std::string& path, const void* data, std::size_t len) {
+  const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
+  if (fd < 0) return false;
+  if (write_opened(fd, data, len)) return true;
+  const int e = errno;
+  ::unlink(path.c_str());
+  errno = e;
+  return false;
+}
+
 bool copy_permissions(const std::string& from, const std::string& to) {
   struct stat st;
   if (::access(from.c_str(), W_OK) != 0 || ::stat(from.c_str(), &st) != 0)
@@ -147,6 +157,10 @@ bool ensure_dir(const std::string& path) {
     i = j + 1;
   }
   return true;
+}
+
+bool make_dir(const std::string& path) {
+  return ::mkdir(path.c_str(), 0777) == 0;
 }
 
 bool is_regular_file(const std::string& path) {

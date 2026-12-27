@@ -247,7 +247,8 @@ bool read_file(const std::string& path, std::string& out) {
 
 static bool write_created(const std::string& path, DWORD how, DWORD flags,
                           const void* data, std::size_t len) {
-  HANDLE h = CreateFileW(widen_path(path).c_str(), GENERIC_WRITE,
+  const std::wstring w = widen_path(path);
+  HANDLE h = CreateFileW(w.c_str(), GENERIC_WRITE,
                          FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, how,
                          FILE_ATTRIBUTE_NORMAL | flags, nullptr);
   if (h == INVALID_HANDLE_VALUE) {
@@ -262,6 +263,7 @@ static bool write_created(const std::string& path, DWORD how, DWORD flags,
     if (!WriteFile(h, p, chunk, &n, nullptr) || n == 0) {
       int e = errno_from_win32(GetLastError());
       CloseHandle(h);
+      if (how == CREATE_NEW) DeleteFileW(w.c_str());  // no part of it stays
       errno = e;
       return false;
     }
@@ -282,7 +284,11 @@ bool write_file(const std::string& path, const void* data, std::size_t len) {
 bool write_new_file(const std::string& path, const void* data,
                     std::size_t len) {
   if (file_kind(path, nullptr) != FileKind::None) remove_file(path);
-  // Fails when the name is still there; because of the flag, also for a link.
+  return create_file(path, data, len);
+}
+
+bool create_file(const std::string& path, const void* data, std::size_t len) {
+  // Fails when the name is there; because of the flag, also for a link.
   return write_created(path, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, data,
                        len);
 }
@@ -341,6 +347,12 @@ bool ensure_dir(const std::string& path) {
     i = j + 1;
   }
   return true;
+}
+
+bool make_dir(const std::string& path) {
+  if (CreateDirectoryW(widen_path(path).c_str(), nullptr)) return true;
+  set_errno_from_last_error();
+  return false;
 }
 
 bool is_regular_file(const std::string& path) {

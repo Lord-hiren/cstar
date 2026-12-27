@@ -28,7 +28,7 @@ SRC = src/main.cpp src/lexer.cpp src/parser.cpp src/semantic.cpp \
       src/diagnostics.cpp src/codegen.cpp src/modules.cpp \
       src/platform_posix.cpp src/sha256.cpp src/cpu_fingerprint.cpp \
       src/manager.cpp src/manifest.cpp src/lockfile.cpp \
-      src/packages.cpp src/git.cpp src/installer.cpp
+      src/packages.cpp src/git.cpp src/installer.cpp src/scaffold.cpp
 OBJ = $(patsubst src/%.cpp,build/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 

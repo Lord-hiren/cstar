@@ -3132,6 +3132,7 @@ cstar check [<file.cst>]                # parse + semantic only; silent on succe
 cstar start | stop | restart | delete | list | logs   # background programs, §10.1
 cstar install                           # download the packages of cstar.toml, §16.9
 cstar add <git-url> [<version>]         # add or update a package, §16.10
+cstar new [--package <name>] <folder>   # make a program or a package, §16.11
 cstar --help | -h
 cstar --version | -v                    # prints: cstar 0.4.0
 ```
@@ -4280,8 +4281,8 @@ of range`, `buffer indices must be integers, not <t>`.
 >
 > **Implementation status (0.7 development).** The whole section is implemented: `cstar.toml` and
 > packages in local folders (§16.2 to §16.4), versions, `cstar.lock` and installed packages (§16.5 to
-> §16.7), `cstar install` (§16.9) and `cstar add` (§16.10). The Windows version has been built but not
-> yet run.
+> §16.7), `cstar install` (§16.9), `cstar add` (§16.10) and `cstar new` (§16.11). The Windows version
+> has been built but not yet run.
 
 A **package** is a folder of `.cst` files with a file `cstar.toml` that gives it a name and a version.
 A **project** is the folder of the program being compiled, when it has a `cstar.toml` too. A project
@@ -4349,7 +4350,7 @@ the section or any of its keys. All values are text.
 
 | Key | Value |
 |---|---|
-| `name` | 1 to 64 of `a`–`z`, `0`–`9` and `_`, starting with a letter; not a keyword or a reserved builtin name (§3.5) |
+| `name` | 1 to 64 of `a`–`z`, `0`–`9` and `_`, starting with a letter; not a keyword or a reserved builtin name (§3.5), and on every system not a name that Windows keeps for devices: `con`, `prn`, `aux`, `nul`, `com0` to `com9` and `lpt0` to `lpt9` |
 | `version` | `MAJOR.MINOR.PATCH`: three numbers up to 999999999, without leading zeros |
 | `cstar` | `MAJOR.MINOR` or `MAJOR.MINOR.PATCH`: the oldest cstar that works. Checked before everything else in the file, so that an old cstar names the real reason |
 | `description`, `license` | any text |
@@ -4639,6 +4640,41 @@ a place in a file, and:
 | `cstar.toml` was changed while `add` worked | `'<file>' was changed in the meantime; run the command again` |
 | `cstar.toml` would be larger than 1 MiB | `cannot add the package to '<file>'` |
 | `cstar.toml` or `cstar.lock` can't be written | `cannot write '<file>': <reason>` |
+
+### 16.11 `cstar new` (normative)
+
+```text
+cstar new <folder>
+cstar new --package <name> [<folder>]
+```
+
+Makes a new program, or a new package. The folder of a package is `<name>` when none is given, and `.` is the current
+folder. Folders that are missing are made. One that is there may hold other files, such as a cloned repository.
+
+| | Files |
+|---|---|
+| a program | `cstar.toml` with an empty `[dependencies]`; `index.cst` (§10), which prints `hello, world` |
+| a package | `cstar.toml` with `name`, `version = "0.1.0"` and an empty `[dependencies]`; `__init__.cst` with one function; `tests/test_<name>.cst`, which imports the package by its name (§16.4) and calls the function. It prints `ok`, or ends with an uncaught error when the result is wrong |
+
+- **Nothing is overwritten.** When anything has the name of one of these files, also a link, nothing is written. `tests`
+  can't be a link either: a package can't have one (§16.7).
+- **All or nothing.** After an error the files and folders that it made are removed.
+- It starts no other program and does not use the network.
+
+Output: `made <file>` for each file, then `run it with: cstar run <file>` for a program, or
+`test it with: cstar run <file>` for a package. The paths begin with the folder as it was given, and with nothing for `.`.
+A path with a space is in double quotes in that command.
+
+Wrong arguments are usage errors (exit code 2): `'new' needs the name of a folder`,
+`'--package' needs the name of the package`, `unknown option '<argument>'`, `unexpected argument '<argument>'`, and
+`invalid package name '<name>'; use up to 64 small letters, digits and '_', starting with a letter, and no reserved word`.
+The other errors (exit code 1):
+
+| Trigger | Message |
+|---|---|
+| something has the name of a file | `'<file>' exists already` |
+| `<folder>`, `tests` in it, or a part of the path is no folder | `'<folder>' is not a folder` |
+| a folder or file can't be made | `cannot make the folder '<folder>': <reason>` / `cannot write '<file>': <reason>` |
 
 ---
 

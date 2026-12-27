@@ -53,6 +53,9 @@ bool write_file(const std::string& path, const void* data, std::size_t len);
 // The same for a file that is always made anew: a file or link that has the name
 // already is removed. A link is never followed, so what it names stays.
 bool write_new_file(const std::string& path, const void* data, std::size_t len);
+// Makes the file `path`. False with errno EEXIST when anything has that name, also
+// a link; no part of a file is left after an error.
+bool create_file(const std::string& path, const void* data, std::size_t len);
 // Gives `to` the permissions of `from`, and its owner where the system allows
 // that. False with errno set when this user may not write to `from`. Windows:
 // always true; rename_replace refuses such a file, and folders give permissions.
@@ -60,6 +63,8 @@ bool copy_permissions(const std::string& from, const std::string& to);
 // mkdir -p (owner-only permissions for created components). True when the
 // path exists as a directory afterwards.
 bool ensure_dir(const std::string& path);
+// Makes one folder with the usual permissions; fails when the name is there.
+bool make_dir(const std::string& path);
 bool is_regular_file(const std::string& path);
 bool is_directory(const std::string& path);
 bool is_readable(const std::string& path);

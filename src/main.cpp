@@ -26,6 +26,7 @@
 #include "manager.h"
 #include "modules.h"
 #include "platform.h"
+#include "scaffold.h"
 #include "runtime_embed.h"
 #include "sha256.h"
 
@@ -57,6 +58,8 @@ void print_usage(std::FILE* out) {
       "       cstar enable | disable <name>\n"
       "       cstar list\n"
       "       cstar logs <name> [-n <lines>] [-f]\n"
+      "       cstar new <folder>\n"
+      "       cstar new --package <name> [<folder>]\n"
       "       cstar add <git-url> | <name> [<version> | <commit>]\n"
       "       cstar install\n"
       "       cstar --help\n"
@@ -500,6 +503,14 @@ int main(int argc, char** argv) {
         std::vector<std::string>(args.begin() + 1, args.end()), request);
     if (!wrong.empty()) return usage_error(wrong);
     return cstar::add_main(kVersion, request);
+  }
+
+  if (args[0] == "new") {  // SPEC §16.11
+    cstar::NewRequest request;
+    const std::string wrong = cstar::parse_new(
+        std::vector<std::string>(args.begin() + 1, args.end()), request);
+    if (!wrong.empty()) return usage_error(wrong);
+    return cstar::new_main(request);
   }
 
   // SPEC §10.1: background programs.

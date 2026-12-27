@@ -384,13 +384,27 @@ static bool is_keyword(const std::string& s) {
   return kWords.count(s) != 0;
 }
 
+bool is_device_name(const std::string& name) {
+  std::string base = name.substr(0, name.find('.'));
+  while (!base.empty() && base.back() == ' ') base.pop_back();
+  static const std::set<std::string> kDevices = {"con",    "prn",     "aux",
+                                                 "nul",    "conin$",  "conout$",
+                                                 "clock$"};
+  if (kDevices.count(base) != 0) return true;
+  if (base.compare(0, 3, "com") != 0 && base.compare(0, 3, "lpt") != 0)
+    return false;
+  const std::string n = base.substr(3);
+  return (n.size() == 1 && n[0] >= '0' && n[0] <= '9') || n == "\u00b9" ||
+         n == "\u00b2" || n == "\u00b3";
+}
+
 bool is_package_name(const std::string& s) {
   if (s.empty() || s.size() > 64 || s[0] < 'a' || s[0] > 'z') return false;
   for (char c : s) {
     if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
       return false;
   }
-  return !is_keyword(s) && !is_reserved_builtin(s);
+  return !is_keyword(s) && !is_reserved_builtin(s) && !is_device_name(s);
 }
 
 bool is_commit(const std::string& s) {

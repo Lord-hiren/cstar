@@ -62,6 +62,10 @@ bool is_valid_utf8(const std::string& s);
 // numbers up to 999999999 without leading zeros.
 std::vector<long> version_numbers(const std::string& s, std::size_t min);
 
+// Whether Windows takes a file or folder with this name (in small letters) for a
+// device. "con.txt" and "con .txt" are the console, just like "con".
+bool is_device_name(const std::string& name);
+
 bool is_package_name(const std::string& s);
 
 // A full commit id: 40 or 64 lower-case hexadecimal digits.

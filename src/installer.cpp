@@ -166,21 +166,7 @@ bool is_portable(const std::string& part) {
     if (static_cast<unsigned char>(c) < 0x20 || std::strchr("\\:*?\"<>|", c))
       return false;
   const std::string small = lower(part);
-  if (small == ".git") return false;
-  // Windows takes "con", "con.txt" and "con .txt" for the device.
-  std::string base = small.substr(0, small.find('.'));
-  while (!base.empty() && base.back() == ' ') base.pop_back();
-  static const std::set<std::string> kDevices = {"con",    "prn",     "aux",
-                                                 "nul",    "conin$",  "conout$",
-                                                 "clock$"};
-  if (kDevices.count(base) != 0) return false;
-  if (base.compare(0, 3, "com") == 0 || base.compare(0, 3, "lpt") == 0) {
-    const std::string n = base.substr(3);
-    if ((n.size() == 1 && n[0] >= '0' && n[0] <= '9') || n == "\u00b9" ||
-        n == "\u00b2" || n == "\u00b3")
-      return false;
-  }
-  return true;
+  return small != ".git" && !is_device_name(small);
 }
 
 }  // namespace
