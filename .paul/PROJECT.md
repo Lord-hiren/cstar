@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 under way: JSON (Phase 15), TCP sockets (Phase 16) and the event loop (Phase 17) and the HTTP server API (Phase 18) done; next speed vs Node.js/Flask (Phase 19) |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 code-complete (Phases 15–19): JSON, TCP sockets, the event loop, the HTTP server API, speed work against Node.js and a process manager (Linux and Windows CI green) |
 | Last Updated | 2026-12-21 |
 
 ## Requirements
@@ -67,9 +67,11 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] `extern "lib", …:` blocks call shared-library functions through typed C pointers (no libffi): lazy load at the first call, retried after a failure; OS suffixes filter names and paths; relative paths resolved from the `.cst` folder and part of the run-cache key; Windows searches the program's folder and System32 only; the opaque `ptr` type — Phase 13 (Linux verified; the Windows harness checks are written, their CI run pending your push)
 - [x] Raw memory and other processes: `buffer(n)`/`buffer_from(x)` with typed little/big-endian access, passed to C with no copy; `proc_open(pid)` reads and writes another process's memory all or nothing (Linux ptrace access rules, Windows OpenProcess), handles closed by the collector; 83 builtins — SPEC §15 complete — Phase 14 (Linux verified; Windows checks written, CI run pending your push)
 - [x] JSON in and out: `json_text(value[, indent])` writes JSON byte for byte as Python's `json.dumps`, and `json_parse(source)` reads JSON text or UTF-8 bytes as Python's `json.loads`, with its error messages and positions; both shadowable; 85 builtins (SPEC §5.11.11) — Phase 15 (Linux verified, 0 differences against Python over 780 000 generated cases; Windows green in CI run 52063039468)
-- [x] TCP sockets: `tcp_connect(host, port[, timeout])` → `socket` (send/recv/shutdown/set_timeout/close) and `tcp_listen(host, port[, backlog])` → `listener` (accept), blocking with optional timeouts, IPv4/IPv6 and DNS, the same OSError texts on Linux and Windows; 87 builtins (SPEC §5.11.12) — Phase 16 (Linux verified; Windows ran in CI 484/485, the send-timeout fix awaits its run)
+- [x] TCP sockets: `tcp_connect(host, port[, timeout])` → `socket` (send/recv/shutdown/set_timeout/close) and `tcp_listen(host, port[, backlog])` → `listener` (accept), blocking with optional timeouts, IPv4/IPv6 and DNS, the same OSError texts on Linux and Windows; 87 builtins (SPEC §5.11.12) — Phase 16 (Linux verified; Windows ran in CI 484/485, then green with the send-timeout fix in CI run 52063039468)
 - [x] Event loop: Node-style callbacks — `l.on_accept`, `s.on_data`/`on_error`, a never-waiting `s.write` with `end()`/`pending`, `after`/`every` timers, `run_loop`/`stop_loop`; epoll on Linux, WSAPoll on Windows, nothing shipped; a failing wait raises instead of spinning; 91 builtins (SPEC §5.11.13) — Phase 17 (Linux verified incl. 50 concurrent Python clients; Windows green in CI run 52063039468)
 - [x] HTTP server: `app = http_app()`, `app.route(method, pattern, fn)` with `<name>`/`<path:name>` parameters, Flask-style return values (text, map/list → JSON, bytes, None → 204, `(body, status[, headers])`), `app.listen`, HTTP/1.1 keep-alive and pipelining with automatic 404/405/400/413/431/500/501; `app.static(prefix, folder)` serves files with Content-Type, index.html, 301, Last-Modified/304 and no escape from the folder; 92 builtins (SPEC §5.11.14) — Phase 18 (Linux verified; Windows green in CI run 52063039468)
+- [x] Speed against Node.js, measured (docs/performance/vs-node.md): the HTTP server serves 1.44–1.98× its requests; size-class GC pages, 128-byte instances, method site caches and an object number lane bring records to 1.29× / 1.50× (kernel / wall), wordfreq to 0.91× / 1.05×, particles to 0.90× / 1.24×; ptrlist stays behind at 0.85× / 0.78× — Phase 19
+- [x] Process manager: `cstar start/stop/restart/delete/list/logs` keeps programs running without a terminal, restarts them after a crash and keeps their logs; `cstar enable/disable` starts them with the computer (systemd user unit, Windows Run key at logon) (SPEC §10.1) — Phase 19 (Linux and Windows green in CI run 52063039468)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
@@ -80,7 +82,7 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ### Planned (Next)
 
-- [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); Phase 19 in progress (19-01 to 19-06 done: speed vs Node.js, the process manager with start at boot; Linux and Windows green)
+- [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); Phase 19 done 2026-12-27 (speed vs Node.js, the process manager with start at boot). Code-complete, Linux and Windows green; the milestone close is next
 - [ ] v0.7 Package Manager
 - [ ] v0.8 Tensors & Auto-GPU
 - [ ] v0.9 AI Training
@@ -121,6 +123,9 @@ and Linux, with servers, packages and low-level memory access built in.
 | Decision | Rationale | Date | Status |
 |----------|-----------|------|--------|
 | Rename the project to cstar | Project vision: the fastest and easiest language | 2026-11-04 | Active |
+| Process manager = one supervising cstar process per app, no central daemon; an app runs only while its supervisor holds a file lock; the environment is never stored | A crash affects one app; pids and status files can go stale, a lock cannot | 2026-12-24 | Active |
+| Start at boot is opt-in per app; one login entry starts every enabled app with its saved program, without compiling | No root or administrator rights; a source edit never takes effect by surprise | 2026-12-25 | Active |
+| Instance attribute names live in program-wide shapes that are never freed (limit 4096); `cs_value` stays 32 bytes | Sites compare shape pointers; instances shrink from 256 to 128 bytes | 2026-12-23 | Active |
 | HTTP server = an app object with Flask-style returns; static files as one method `app.static(prefix, folder)` (no Range/ETag, files read whole) | A few lines per API like Flask/Node; one method keeps the builtin count at 92 | 2026-12-21 | Active (Phase 18; Windows green) |
 | Winsock send calls capped at 64 KiB; Windows' ~2 s refused connect documented, not worked around | Winsock accepts a whole non-blocking send under SO_SNDBUF, so timeouts never fired; Python behaves the same on refusal | 2026-12-21 | Active (Windows green) |
 | Milestone order: rename → SDK → interop → server → packages → GPU → training → rules | Each milestone unlocks the next; the rename is cheapest now | 2026-11-04 | Active |
@@ -181,7 +186,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
 | Install → first program | One installer, no separate compiler | Windows: the setup, then `cstar run hello.cst` in a new terminal (first program 1.6 s), nothing else installed; Linux: `apt install ./cstar_0.4.0_amd64.deb` brings clang along. 0.4.0 unsigned (SmartScreen warns) until SignPath | Met (0.4.0 built; publish pending) |
-| Server throughput vs Node.js | ≥ Node.js (proposed) | No server yet | Not started |
+| Server throughput vs Node.js | ≥ Node.js (proposed) | 1.44–1.98× (Phase 19, docs/performance/vs-node.md) | Met |
 
 ## Tech Stack / Tools
 
@@ -203,4 +208,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-27 after 19-06 (process manager, start at boot; Windows green)*
+*Last updated: 2026-12-27 after Phase 19 (speed vs Node.js, the process manager; v0.6 code-complete)*

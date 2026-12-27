@@ -59,4 +59,4 @@ completed: 2026-12-27
 
 - Programs cannot react to `stop` (no signal handling in the language).
 - On Windows apps start at logon, not before (by design).
-- Phase 19 has no fixed plan count: your choice is to close it or to add a speed plan (ptrlist 0.75× of Node.js).
+- ptrlist stays at 0.85× (kernel) / 0.78× (wall) of Node.js: left to a later speed plan; Phase 19 closed with this plan.

@@ -11,13 +11,13 @@ source = "https://chrisai.cv/skool"
 [milestone]
 name = "v0.6 Built-in Server & JSON"
 version = "0.6.0"
-status = "in_progress"
+status = "code_complete"
 phases = 5
 
 [phase]
 number = 19
 name = "Benchmarks, speed and a process manager"
-status = "in_progress"
+status = "complete"
 plans_completed = 6
 
 [loop]
@@ -29,5 +29,5 @@ groom = true
 [stats]
 total_plans = 47
 total_phases = 40
-phases_completed = 18
-last_activity = "2026-12-27T05:43:33Z"
+phases_completed = 19
+last_activity = "2026-12-27T05:44:30Z"
