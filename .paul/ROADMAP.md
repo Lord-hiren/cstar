@@ -34,8 +34,8 @@ unlocks the next:
 ## Current Milestone
 
 **v0.7 Package Manager** (v0.7.0)
-Status: 🚧 In progress — Phase 20 ✅ (2026-12-27: cstar.toml, local packages, cstar.lock; Windows not run); Phase 21: 21-01 ✅ 2026-12-27 (cstar install), 21-02 planned
-Phases: 1 of 4 complete (details under Planned Milestones → v0.7)
+Status: 🚧 In progress — Phase 20 ✅ (2026-12-27: cstar.toml, local packages, cstar.lock; Windows not run); Phase 21 ✅ (2026-12-27: cstar install, cstar add; Windows not run); Phase 22: 22-01 planned
+Phases: 2 of 4 complete (details under Planned Milestones → v0.7)
 
 ### Previous milestone: v0.6
 
@@ -253,8 +253,8 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 | Phase | Focus | Research |
 |-------|-------|----------|
 | 20 | ✅ 2026-12-27 — Manifest (`cstar.toml`) and lock file: 20-01 (✅ 2026-12-27, Linux) SPEC §16 for the whole design, the manifest reader, imports from local package folders; 20-02 (✅ 2026-12-27, Linux) `cstar.lock` and imports of installed packages | Done in 20-01 planning |
-| 21 | 🚧 In progress — `cstar add` / `install` from git: 21-01 (✅ 2026-12-27, Linux) `cstar install`: version choice, download, `cstar.lock`; 21-02 (planned 2026-12-27) `cstar add` | Done in 21-01 planning |
-| 22 | `cstar new` project scaffolding and a publishing guide | Unlikely |
+| 21 | ✅ 2026-12-27 — `cstar add` / `install` from git: 21-01 (✅ 2026-12-27, Linux) `cstar install`: version choice, download, `cstar.lock`; 21-02 (✅ 2026-12-27, Linux) `cstar add`: newest version, edit of `cstar.toml`, update | Done in 21-01 planning |
+| 22 | 🚧 Planning — 22-01 (planned 2026-12-27) `cstar new` for programs and packages, and a publishing guide that is run as a test | Done in 22-01 planning |
 | 23 | Hosted registry and package security (checksums, signing) | Likely (may be deferred) |
 
 ### v0.8 Tensors & Auto-GPU
@@ -303,4 +303,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-27 (21-01 done, 21-02 planned)*
+*Last updated: 2026-12-27 (Phase 21 done, 22-01 planned)*

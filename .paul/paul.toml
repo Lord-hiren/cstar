@@ -15,21 +15,21 @@ status = "in_progress"
 phases = 4
 
 [phase]
-number = 21
-name = "Add and install"
+number = 22
+name = "New projects and publishing"
 status = "in_progress"
-plans_completed = 1
+plans_completed = 0
 
 [loop]
-position = "APPLY"
-plan = "21-02"
-plan_path = "phases/21-add-and-install/21-02-PLAN.md"
+position = "PLAN"
+plan = "22-01"
+plan_path = "phases/22-new-and-publishing/22-01-PLAN.md"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 50
+total_plans = 51
 total_phases = 40
-phases_completed = 20
-last_activity = "2026-12-27T08:12:12Z"
+phases_completed = 21
+last_activity = "2026-12-27T08:24:08Z"
