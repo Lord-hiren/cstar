@@ -60,6 +60,7 @@ bool is_executable(const std::string& path);
 // Best-effort removals: failures are ignored by design.
 void remove_file(const std::string& path);
 void remove_dir(const std::string& path);  // empty directories only
+void remove_tree(const std::string& path);  // links are removed, not followed
 // Atomic rename that replaces an existing `to`.
 bool rename_replace(const std::string& from, const std::string& to);
 // What `path` itself is; a link is not followed (Windows: a junction counts as a
@@ -109,6 +110,13 @@ struct CommandResult {
 // stderr goes through a pipe that the driver copies to its own stderr with
 // every "\r\n" turned into "\n", so clang's diagnostics read as on Linux.
 CommandResult run_command(const std::vector<std::string>& argv);
+// Like run_command, but stdout goes to `out`, stdin comes from the file `input`
+// ("" = this process's own, so the command can ask the user), and stderr is
+// dropped with `quiet`. A command that writes more than `limit` bytes is ended;
+// `out` is then longer than `limit`.
+CommandResult capture_command(const std::vector<std::string>& argv,
+                              const std::string& input, bool quiet,
+                              std::size_t limit, std::string& out);
 
 // Arguments that end the clang command linking a program: the libraries
 // the runtime needs and the platform's link options. POSIX: -lm -lcurl.
@@ -145,6 +153,7 @@ std::string state_dir();
 std::vector<std::string> list_dir(const std::string& path);
 bool change_dir(const std::string& path);
 void set_env(const char* name, const std::string& value);
+void unset_env(const char* name);
 
 // An exclusive lock on `path` (created if needed), held until unlock_file or
 // the end of the process, however it ends. Started programs do not inherit

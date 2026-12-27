@@ -344,6 +344,77 @@ CommandResult run_command(const std::vector<std::string>& args) {
   return r;
 }
 
+CommandResult capture_command(const std::vector<std::string>& args,
+                              const std::string& input, bool quiet,
+                              std::size_t limit, std::string& out) {
+  CommandResult r;
+  out.clear();
+  std::vector<char*> argv;
+  for (const std::string& s : args) argv.push_back(const_cast<char*>(s.c_str()));
+  argv.push_back(nullptr);
+
+  int output[2], error[2];
+  if (::pipe2(output, O_CLOEXEC) != 0) {
+    r.err = errno;
+    return r;
+  }
+  if (::pipe2(error, O_CLOEXEC) != 0) {
+    r.err = errno;
+    ::close(output[0]);
+    ::close(output[1]);
+    return r;
+  }
+  const pid_t pid = ::fork();
+  if (pid == 0) {
+    bool ok = ::dup2(output[1], 1) >= 0;
+    if (ok && !input.empty()) {
+      const int fd = ::open(input.c_str(), O_RDONLY | O_CLOEXEC);
+      ok = fd >= 0 && ::dup2(fd, 0) >= 0;
+    }
+    if (ok && quiet) {
+      const int fd = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
+      ok = fd >= 0 && ::dup2(fd, 2) >= 0;
+    }
+    if (ok) ::execvp(argv[0], argv.data());
+    const int e = errno;
+    const ssize_t n = ::write(error[1], &e, sizeof e);
+    (void)n;
+    ::_exit(127);
+  }
+  r.err = errno;
+  ::close(output[1]);
+  ::close(error[1]);
+  if (pid > 0) {
+    r.err = 0;
+    int e = 0;
+    ssize_t n;
+    do n = ::read(error[0], &e, sizeof e);
+    while (n < 0 && errno == EINTR);
+    r.started = n == 0;
+    if (!r.started) r.err = e;
+    std::vector<char> buf(1 << 16);
+    for (;;) {
+      n = ::read(output[0], buf.data(), buf.size());
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) break;
+      out.append(buf.data(), static_cast<std::size_t>(n));
+      if (out.size() > limit) {
+        ::kill(pid, SIGKILL);
+        break;
+      }
+    }
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+    r.exited = r.started && WIFEXITED(status);
+    if (WIFEXITED(status)) r.code = WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) r.signal = WTERMSIG(status);
+  }
+  ::close(output[0]);
+  ::close(error[0]);
+  return r;
+}
+
 const std::vector<std::string>& program_link_args() {
   static const std::vector<std::string> args = {"-lm", "-lcurl"};
   return args;
@@ -425,11 +496,22 @@ std::vector<std::string> list_dir(const std::string& path) {
   return names;
 }
 
+void remove_tree(const std::string& path) {
+  if (file_kind(path, nullptr) != FileKind::Directory) {
+    remove_file(path);
+    return;
+  }
+  for (const std::string& name : list_dir(path)) remove_tree(path + "/" + name);
+  remove_dir(path);
+}
+
 bool change_dir(const std::string& path) { return ::chdir(path.c_str()) == 0; }
 
 void set_env(const char* name, const std::string& value) {
   ::setenv(name, value.c_str(), 1);
 }
+
+void unset_env(const char* name) { ::unsetenv(name); }
 
 std::intptr_t lock_file(const std::string& path, bool wait) {
   int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);

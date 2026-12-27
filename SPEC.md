@@ -3130,6 +3130,7 @@ cstar run [<file.cst> [args...]]        # compile (cached) + exec, pass [args] t
 cstar build [<file.cst>] [-o out]       # native executable, default: ./<base>
 cstar check [<file.cst>]                # parse + semantic only; silent on success
 cstar start | stop | restart | delete | list | logs   # background programs, §10.1
+cstar install                           # download the packages of cstar.toml, §16.9
 cstar --help | -h
 cstar --version | -v                    # prints: cstar 0.4.0
 ```
@@ -4462,6 +4463,8 @@ minor version must be the same as well. Authors who break users of a package rai
 4. A `rev` is that commit and no other. The `version` in its `cstar.toml` must satisfy everyone else who asks;
    two different commits are an error.
 
+5. Only packages that are reached from the project through the chosen versions are installed and listed.
+
 A newer version in the repository changes nothing until some `cstar.toml` asks for it.
 
 *Example.* The project wants `scan` 1.0.0 and `report` 2.1.0. `scan` 1.0.0 wants `ports` 1.2.0, and `report`
@@ -4499,7 +4502,7 @@ sha256 = "9b74c9897bac770ffc029102a200c5de1f0b8f2d8c7a4d2b0a5e3c6f7d8e9a0b"
 - **Reading.** cstar accepts exactly what it would write. Only the line ends may differ: `git` on Windows can
   check the file out with `\r\n`. On Linux the rule about the owner of `cstar.toml` (§16.2) applies as well.
 - `version = 1` is the format. Another number: `cstar.lock was written by a newer cstar`. Anything that cstar would
-  not have written: `cstar.lock is damaged; run 'cstar install'`.
+  not have written: `cstar.lock is damaged; restore it, or delete it and run 'cstar install'`.
 - **`sha256`** covers the files of the package. For each file, in the order of the bytes of their paths:
   the path with `/`, one NUL byte, the length in bytes as a decimal number, one NUL byte, the contents. The
   contents are the bytes in the commit. A checkout or `git archive` may change them (line endings,
@@ -4532,7 +4535,8 @@ that is the only error reported, even if the change has also broken an import:
 - **Files only.** A symbolic link or a submodule in a package is an error:
   `package '<name>' contains a link: '<path>'`, `package '<name>' contains a submodule: '<path>'`.
 - **Names that work everywhere.** On every system it is an error when a path has a part that Windows can't store
-  (a character of `\ : * ? " < > |` or below U+0020, a `.` or space at the end, a device name such as `con`),
+  (a character of `\ : * ? " < > |` or below U+0020, a `.` or space at the end, a device name such as `con`, bytes that
+  are not UTF-8), is empty or is `.git`,
   or when two paths differ only in the case of ASCII letters: `package '<name>' has a file name that does not
   work on every system: '<path>'`.
 - **Size.** At most 10 000 files and 64 MiB: `package '<name>' is too large`.
@@ -4545,6 +4549,52 @@ that is the only error reported, even if the change has also broken an import:
 - **Renamed, optional or development-only dependencies**, workspaces, and version ranges other than §16.5.
 - **Pre-release versions** (`1.0.0-beta`). Use `rev`.
 - **Build or install scripts.**
+
+### 16.9 `cstar install` (normative)
+
+```text
+cstar install
+```
+
+Makes the packages from git of a project ready to import and writes `cstar.lock`. The project is that of the nearest
+`cstar.toml` in the current folder or above it, with the rules of §16.2. All packages that the project names are looked
+at, also those that no program imports yet, and so are the packages in local folders.
+
+1. **`cstar.lock` suits.** When it has a suitable entry (§16.6) for everything that the project and its packages name,
+   exactly its commits are installed. If they are all there with the right checksum, `git` is not started. Entries
+   that nothing needs are removed.
+2. **Otherwise the versions are chosen** (§16.5). A version that `cstar.lock` lists already keeps its commit, also when
+   the tag was moved since. To choose everything anew, delete `cstar.lock`.
+
+A package that is not there, or was changed, is written anew: to a temporary folder in the cache, which then gets the
+package's name. The files are checked first (§16.7) and written from the bytes of the commit. Nothing from the package
+is run, and there is no checkout, so its hooks, filters and attributes have no effect. A file of git LFS is its pointer
+text. `cstar.lock` is replaced last. After an error it is as before. One `install` works at a time for each user;
+another one waits.
+
+`git` runs with the user's configuration, keys and password prompts, but without the variables that point it at another
+repository (`GIT_DIR` and others, set in git hooks). Its own messages are shown.
+
+Output: `installed <name> <version>` for each package that was written, or `everything is installed`. Exit code 1 after
+an error, 2 for an argument.
+
+| Trigger | Message |
+|---|---|
+| no project | `no cstar.toml in this folder or above it` |
+| no `git` | `'git' was not found on PATH; cstar downloads packages with it` |
+| `git` failed | `cannot download package '<name>' from '<url>'` |
+| no such version | `package '<name>' has no version <version>: there is no tag 'v<version>' in '<url>'` |
+| no such commit | `package '<name>' has no commit '<rev>' in '<url>'` |
+| other version in the commit | `the tag 'v<version>' of package '<name>' has version '<other>' in its cstar.toml` |
+| two commits | `package '<name>' is needed as two commits: <who> needs <rev>, <who> needs <rev>` |
+| nothing suits | `no version of '<name>' suits everyone: <who> needs <version>, <who> needs <version>` |
+| another checksum | `package '<name>' does not have the files that cstar.lock names; if you trust it, delete cstar.lock and run 'cstar install' again` |
+| not written | `cannot write package '<name>': <reason>` |
+
+`<who>` is the name of the package that asks, in quotes, or `this project`. A `rev` is shown there as
+`commit <rev>`, with the version of that commit when only versions disagree with it. The messages of §16.3 about using a
+package apply as well, with the URL as its folder. An error in the `cstar.toml` of a package from git has the place
+`<name>@<version or commit>/cstar.toml`.
 
 ---
 

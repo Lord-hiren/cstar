@@ -42,6 +42,23 @@ std::wstring widen(const std::string& s) {
   return w;
 }
 
+// A path for the file functions. Windows limits one to 260 characters unless it
+// is absolute and starts with "\\?\" (then nothing in it is interpreted, so it is
+// made absolute first). Short paths stay as they are.
+std::wstring widen_path(const std::string& path) {
+  const std::wstring w = widen(path);
+  if (w.size() < 200 || w.compare(0, 4, L"\\\\?\\") == 0) return w;
+  const DWORD n = GetFullPathNameW(w.c_str(), 0, nullptr, nullptr);
+  if (n == 0) return w;
+  std::wstring full(n, L'\0');
+  const DWORD got = GetFullPathNameW(w.c_str(), n, &full[0], nullptr);
+  if (got == 0 || got >= n) return w;
+  full.resize(got);
+  if (full.compare(0, 2, L"\\\\") == 0)
+    return L"\\\\?\\UNC\\" + full.substr(2);
+  return L"\\\\?\\" + full;
+}
+
 std::string narrow(const wchar_t* w, std::size_t len) {
   if (len == 0) return std::string();
   int n = WideCharToMultiByte(CP_UTF8, 0, w, static_cast<int>(len), nullptr, 0,
@@ -107,12 +124,12 @@ bool is_drive_letter(char c) {
 }
 
 DWORD attributes(const std::string& path) {
-  return GetFileAttributesW(widen(path).c_str());
+  return GetFileAttributesW(widen_path(path).c_str());
 }
 
 // Opens `path` for `access` (any sharing; directories too) to test it.
 bool can_open(const std::string& path, DWORD access) {
-  HANDLE h = CreateFileW(widen(path).c_str(), access,
+  HANDLE h = CreateFileW(widen_path(path).c_str(), access,
                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
                          nullptr);
@@ -190,7 +207,7 @@ bool get_env(const char* name, std::string& value) {
 // ---- files and directories --------------------------------------------------
 
 bool read_file(const std::string& path, std::string& out) {
-  std::wstring w = widen(path);
+  std::wstring w = widen_path(path);
   DWORD attrs = GetFileAttributesW(w.c_str());
   if (attrs == INVALID_FILE_ATTRIBUTES) {
     set_errno_from_last_error();
@@ -229,7 +246,7 @@ bool read_file(const std::string& path, std::string& out) {
 }
 
 bool write_file(const std::string& path, const void* data, std::size_t len) {
-  HANDLE h = CreateFileW(widen(path).c_str(), GENERIC_WRITE,
+  HANDLE h = CreateFileW(widen_path(path).c_str(), GENERIC_WRITE,
                          FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (h == INVALID_HANDLE_VALUE) {
@@ -292,7 +309,7 @@ bool ensure_dir(const std::string& path) {
       bool bare_drive = acc.size() == 2 && acc[1] == ':';
       if (!acc.empty() && !is_sep(acc.back()) && !bare_drive) acc += '\\';
       acc.append(path, i, j - i);
-      std::wstring w = widen(acc);
+      std::wstring w = widen_path(acc);
       if (!CreateDirectoryW(w.c_str(), nullptr)) {
         DWORD e = GetLastError();
         DWORD a = GetFileAttributesW(w.c_str());
@@ -335,7 +352,11 @@ bool is_executable(const std::string& path) {
 // A program that has just ended, or a file that a virus scanner is reading,
 // can't be deleted for a moment.
 void remove_file(const std::string& path) {
-  const std::wstring w = widen(path);
+  const std::wstring w = widen_path(path);
+  // git makes its files read-only, and those can't be deleted.
+  const DWORD a = GetFileAttributesW(w.c_str());
+  if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_READONLY))
+    SetFileAttributesW(w.c_str(), a & ~static_cast<DWORD>(FILE_ATTRIBUTE_READONLY));
   for (int i = 0; i < 40 && !DeleteFileW(w.c_str()); ++i) {
     const DWORD e = GetLastError();
     if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION) return;
@@ -344,13 +365,13 @@ void remove_file(const std::string& path) {
 }
 
 void remove_dir(const std::string& path) {
-  RemoveDirectoryW(widen(path).c_str());
+  RemoveDirectoryW(widen_path(path).c_str());
 }
 
 // Same-volume rename that replaces `to`; fails (errno set) while `to` is in
 // use, e.g. a cached program that is running.
 bool rename_replace(const std::string& from, const std::string& to) {
-  if (!MoveFileExW(widen(from).c_str(), widen(to).c_str(),
+  if (!MoveFileExW(widen_path(from).c_str(), widen_path(to).c_str(),
                    MOVEFILE_REPLACE_EXISTING)) {
     set_errno_from_last_error();
     return false;
@@ -365,7 +386,7 @@ std::string canonical_path(const std::string& path) {
     errno = ENOENT;
     return std::string();
   }
-  HANDLE h = CreateFileW(widen(path).c_str(), 0,
+  HANDLE h = CreateFileW(widen_path(path).c_str(), 0,
                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
                          nullptr);
@@ -394,7 +415,7 @@ std::string canonical_path(const std::string& path) {
 
 FileKind file_kind(const std::string& path, long long* size) {
   WIN32_FIND_DATAW found;
-  HANDLE h = FindFirstFileW(widen(path).c_str(), &found);
+  HANDLE h = FindFirstFileW(widen_path(path).c_str(), &found);
   if (h == INVALID_HANDLE_VALUE) return FileKind::None;
   FindClose(h);
   // Other reparse points (compressed or cloud files) read like normal files.
@@ -837,6 +858,87 @@ CommandResult run_command(const std::vector<std::string>& args) {
   return r;
 }
 
+CommandResult capture_command(const std::vector<std::string>& args,
+                              const std::string& input, bool quiet,
+                              std::size_t limit, std::string& out) {
+  CommandResult r;
+  out.clear();
+  std::string app;
+  if (args.empty() || !find_program(args[0], app)) {
+    r.err = ENOENT;
+    return r;
+  }
+  SECURITY_ATTRIBUTES sa;
+  std::memset(&sa, 0, sizeof sa);
+  sa.nLength = sizeof sa;
+  sa.bInheritHandle = TRUE;
+  // [0] stdin, [1] stdout, [2] stderr of the command.
+  HANDLE std_handles[3] = {nullptr, nullptr, nullptr};
+  HANDLE read_end = nullptr;
+  auto open_file = [&](const std::wstring& path, DWORD access) -> HANDLE {
+    HANDLE h = CreateFileW(path.c_str(), access,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                           OPEN_EXISTING, 0, nullptr);
+    return h == INVALID_HANDLE_VALUE ? nullptr : h;
+  };
+  auto inherit = [](DWORD id) -> HANDLE {
+    HANDLE h = GetStdHandle(id), copy = nullptr;
+    if (h == nullptr || h == INVALID_HANDLE_VALUE ||
+        !DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &copy, 0,
+                         TRUE, DUPLICATE_SAME_ACCESS))
+      return nullptr;
+    return copy;
+  };
+  std_handles[0] = input.empty() ? inherit(STD_INPUT_HANDLE)
+                                 : open_file(widen_path(input), GENERIC_READ);
+  std_handles[2] =
+      quiet ? open_file(L"NUL", GENERIC_WRITE) : inherit(STD_ERROR_HANDLE);
+  BOOL ok = (input.empty() || std_handles[0] != nullptr) &&
+            CreatePipe(&read_end, &std_handles[1], &sa, 0);
+  PROCESS_INFORMATION pi;
+  std::memset(&pi, 0, sizeof pi);
+  if (ok) {
+    SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si;
+    std::memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = std_handles[0];
+    si.hStdOutput = std_handles[1];
+    si.hStdError = std_handles[2];
+    std::fflush(nullptr);
+    std::wstring cmd = command_line(args);
+    ok = CreateProcessW(widen(app).c_str(), &cmd[0], nullptr, nullptr, TRUE, 0,
+                        nullptr, nullptr, &si, &pi);
+  }
+  if (!ok) r.err = errno_from_win32(GetLastError());
+  for (HANDLE h : std_handles)
+    if (h != nullptr) CloseHandle(h);
+  if (ok) {
+    CloseHandle(pi.hThread);
+    std::vector<char> buf(1 << 16);
+    DWORD n = 0;
+    while (ReadFile(read_end, buf.data(), static_cast<DWORD>(buf.size()), &n,
+                    nullptr) &&
+           n > 0) {
+      out.append(buf.data(), n);
+      if (out.size() > limit) {
+        TerminateProcess(pi.hProcess, 1);
+        break;
+      }
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    r.started = true;
+    r.exited = true;
+    r.code = static_cast<int>(code);
+  }
+  if (read_end != nullptr) CloseHandle(read_end);
+  return r;
+}
+
 // The program runs as a child (Windows cannot replace a process image);
 // its exit code becomes the driver's. With `delete_after` the binary and its
 // scratch directory are removed once it has exited, whether or not it
@@ -889,7 +991,7 @@ std::string state_dir() {
 std::vector<std::string> list_dir(const std::string& path) {
   std::vector<std::string> names;
   WIN32_FIND_DATAW found;
-  HANDLE h = FindFirstFileW(widen(path + "\\*").c_str(), &found);
+  HANDLE h = FindFirstFileW(widen_path(path + "\\*").c_str(), &found);
   if (h == INVALID_HANDLE_VALUE) return names;
   do {
     const std::string name = narrow(std::wstring(found.cFileName));
@@ -897,6 +999,16 @@ std::vector<std::string> list_dir(const std::string& path) {
   } while (FindNextFileW(h, &found));
   FindClose(h);
   return names;
+}
+
+void remove_tree(const std::string& path) {
+  if (file_kind(path, nullptr) != FileKind::Directory) {
+    remove_file(path);
+    remove_dir(path);  // a junction or a link to a folder
+    return;
+  }
+  for (const std::string& name : list_dir(path)) remove_tree(path + "/" + name);
+  remove_dir(path);
 }
 
 bool change_dir(const std::string& path) {
@@ -907,6 +1019,10 @@ bool change_dir(const std::string& path) {
 
 void set_env(const char* name, const std::string& value) {
   SetEnvironmentVariableW(widen(name).c_str(), widen(value).c_str());
+}
+
+void unset_env(const char* name) {
+  SetEnvironmentVariableW(widen(name).c_str(), nullptr);
 }
 
 namespace {
