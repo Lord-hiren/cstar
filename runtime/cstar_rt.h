@@ -655,7 +655,7 @@ cs_cell** cs_env_new(size_t n);
  * omitted parameter with a default arrives as CS_MISSING and is evaluated
  * by the callee's entry code, in parameter order (a default may reference
  * globals and earlier bound params). */
-typedef cs_value (*cs_fn_abi)(cs_value* bound, cs_cell** env);
+typedef cs_value (*cs_abi_fn)(cs_value* bound, cs_cell** env);
 
 /* Per-function metadata carried by every function value (§13). Generated
  * code emits one static const instance per function declaration. Layout:
@@ -678,7 +678,7 @@ typedef struct cs_funmeta {
   uint64_t has_default;
   bool has_vararg;
   bool has_kwarg;
-  cs_fn_abi fn;
+  cs_abi_fn fn;
 } cs_funmeta;
 
 /* Builds a function value ({meta, env}, tagged function) — §13.

@@ -487,6 +487,17 @@ size_t n_slots(const FuncDecl& f) {
 }
 
 // Per-function metadata instance name (unique: derived from the unique c_name).
+// Every kind of generated name has a prefix of its own, and what comes from the
+// program follows it. A suffix, or a name of the generator's own after a
+// prefix that the program's names have too, can be equal to another name of
+// the program: `fib` and `fib_i`, `n` and `ok_n`, a global named `roots`.
+std::string c_name_as(const char* prefix, const FuncDecl& f) {
+  return prefix + f.c_name.substr(f.c_name.rfind("cs_fn_", 0) == 0 ? 6 : 0);
+}
+// The int64 twin of a function, and its body with C parameters.
+std::string twin_name(const FuncDecl& f) { return c_name_as("cs_fni_", f); }
+std::string direct_name(const FuncDecl& f) { return c_name_as("cs_fnb_", f); }
+
 std::string meta_name(const FuncDecl& f) { return "cs_meta_" + f.c_name; }
 
 // Binds a static call's already-emitted argument texts into the callee's
@@ -1351,7 +1362,7 @@ class Emitter {
   void il_register(const std::string& slot) { slot_names_.push_back(slot); }
 
   // ---- post-2C perf: used-flag elision for definitely-assigned slots -------
-  // A native slot's used-before-assignment flag (`cs_ng_ok_X`) costs a load+branch
+  // A native slot's used-before-assignment flag (`cs_ngok_X`) costs a load+branch
   // on every read and a store on every write, and — worse — those memory ops
   // pin loop counters to the stack so LLVM can't keep them in registers. For a
   // slot whose EVERY read is provably preceded by an unconditional assignment,
@@ -1660,7 +1671,7 @@ class Emitter {
           fail("internal: nested function '" + name +
                "' has no owning local (line " + std::to_string(line) + ")");
         return cur_func_->local_is_cell[idx]
-                   ? "cs_cell_" + name + "->v"
+                   ? "cs_cv_" + name + "->v"
                    : "cs_l_" + name;
       }
       case VarRes::Local:
@@ -1680,7 +1691,7 @@ class Emitter {
                 *cur_func_, name,
                 pi < cur_func_->param_is_cell.size() &&
                     cur_func_->param_is_cell[pi]);
-          return slot_is_cell(*cur_func_, pi) ? "cs_cell_" + name + "->v"
+          return slot_is_cell(*cur_func_, pi) ? "cs_cv_" + name + "->v"
                                               : "cs_l_" + name;
         }
         size_t li;
@@ -1691,7 +1702,7 @@ class Emitter {
                 *cur_func_, name,
                 li < cur_func_->local_is_cell.size() &&
                     cur_func_->local_is_cell[li]);
-          return cur_func_->local_is_cell[li] ? "cs_cell_" + name + "->v"
+          return cur_func_->local_is_cell[li] ? "cs_cv_" + name + "->v"
                                               : "cs_l_" + name;
         }
         long ci = capture_index(name);
@@ -5376,7 +5387,7 @@ void Emitter::emit_fvec_assign(const Stmt& s, int kind, bool in_function) {
 //
 // A TWIN is a second C entry point emitted beside the (unchanged)
 // dynamic one:
-//     static int64_t cs_fn_fib_i(int64_t n);   // int64 in, int64 out
+//     static int64_t cs_fni_fib(int64_t n);   // int64 in, int64 out
 // Its body is the same statement tree emitted with the native lane
 // active for every binding — params and locals are int64_t, operators
 // are raw C through the existing native_int_text lane, and returns stay
@@ -5804,7 +5815,7 @@ void Emitter::emit_function_native(const FuncDecl& f) {
   std::string sig;
   for (size_t i = 0; i < f.params.size(); ++i)
     sig += std::string(i ? ", int64_t " : "int64_t ") + "cs_nl_" + f.params[i];
-  line("static int64_t " + f.c_name + "_i(" + sig + ") {");
+  line("static int64_t " + twin_name(f) + "(" + sig + ") {");
 
   // Local lanes — same pair as the dynamic body (the flag is the
   // range-for bind target; dead stores vanish, a noflag local never
@@ -5812,7 +5823,7 @@ void Emitter::emit_function_native(const FuncDecl& f) {
   auto it = nativ_l_.find(&f);
   if (it != nativ_l_.end())
     for (const std::string& nl : it->second)
-      line(ind() + "int64_t cs_nl_" + nl + " = 0; char cs_nl_ok_" + nl +
+      line(ind() + "int64_t cs_nl_" + nl + " = 0; char cs_nlok_" + nl +
            " = 0;");
 
   emit_framed([&] { emit_body(f.body, /*in_function=*/true); },
@@ -7111,14 +7122,14 @@ std::string Emitter::native_read_text(const std::string& name, VarRes res,
     // Post-2C perf: a definitely-assigned slot never raises NameError on read,
     // so skip the used-flag load+branch and read the raw int64.
     if (noflag_g_.count(name)) return "cs_ng_" + name;
-    return "cs_nread_g(cs_ng_" + name + ", cs_ng_ok_" + name + ", " + ln +
+    return "cs_nread_g(cs_ng_" + name + ", cs_ngok_" + name + ", " + ln +
            ", \"" + c_escape(name) + "\")";
   }
   if (res == VarRes::Local && native_is_local(name)) {
     auto it = noflag_l_.find(cur_func_);
     if (it != noflag_l_.end() && it->second.count(name))
       return "cs_nl_" + name;  // definitely-assigned: raw read, no flag check
-    return "cs_nread_l(cs_nl_" + name + ", cs_nl_ok_" + name + ", " + ln +
+    return "cs_nread_l(cs_nl_" + name + ", cs_nlok_" + name + ", " + ln +
            ", \"" + c_escape(name) + "\")";
   }
   return "";
@@ -7131,18 +7142,18 @@ bool Emitter::native_slot_text(const std::string& name, VarRes res,
   // — which has no storage in the twin — is never referenced).
   if (res == VarRes::Param && twin_fn_) {
     slot = "cs_nl_" + name;
-    flag = "cs_nl_ok_" + name;
+    flag = "cs_nlok_" + name;
     return true;
   }
   if (res == VarRes::Global) {
     if (!nativ_g_.count(name)) return false;
     slot = "cs_ng_" + name;
-    flag = "cs_ng_ok_" + name;
+    flag = "cs_ngok_" + name;
     return true;
   }
   if (res == VarRes::Local && native_is_local(name)) {
     slot = "cs_nl_" + name;
-    flag = "cs_nl_ok_" + name;
+    flag = "cs_nlok_" + name;
     return true;
   }
   return false;
@@ -7163,14 +7174,14 @@ std::string Emitter::native_float_read_text(const std::string& name, VarRes res,
   if (res == VarRes::Global) {
     if (!nativfg_.count(name)) return "";
     if (noflag_g_.count(name)) return "cs_nfg_" + name;
-    return "cs_nfrd_g(cs_nfg_" + name + ", cs_nfg_ok_" + name + ", " + ln +
+    return "cs_nfrd_g(cs_nfg_" + name + ", cs_nfgok_" + name + ", " + ln +
            ", \"" + c_escape(name) + "\")";
   }
   if (res == VarRes::Local && native_float_is_local(name)) {
     auto it = noflag_l_.find(cur_func_);
     if (it != noflag_l_.end() && it->second.count(name))
       return "cs_nfl_" + name;  // definitely-assigned: raw read, no flag check
-    return "cs_nfrd_l(cs_nfl_" + name + ", cs_nfl_ok_" + name + ", " + ln +
+    return "cs_nfrd_l(cs_nfl_" + name + ", cs_nflok_" + name + ", " + ln +
            ", \"" + c_escape(name) + "\")";
   }
   return "";
@@ -7181,12 +7192,12 @@ bool Emitter::native_float_slot_text(const std::string& name, VarRes res,
   if (res == VarRes::Global) {
     if (!nativfg_.count(name)) return false;
     slot = "cs_nfg_" + name;
-    flag = "cs_nfg_ok_" + name;
+    flag = "cs_nfgok_" + name;
     return true;
   }
   if (res == VarRes::Local && native_float_is_local(name)) {
     slot = "cs_nfl_" + name;
-    flag = "cs_nfl_ok_" + name;
+    flag = "cs_nflok_" + name;
     return true;
   }
   return false;
@@ -7390,7 +7401,7 @@ std::string Emitter::native_int_text(const Expr& e) const {
           if (i) joined += ", ";
           joined += t;
         }
-        return cf->c_name + "_i(" + joined + ")";  // c_name carries cs_fn_
+        return twin_name(*cf) + "(" + joined + ")";
       }
       if (e.args.empty()) return "";
       const std::string& n = e.builtin_name;
@@ -10222,7 +10233,7 @@ void Emitter::emit_function(const FuncDecl& f) {
     if (f.params.size()) sig += ", ";
     sig += "const int64_t* cs_nlb_" + f.vararg + ", int64_t cs_nln_" +
            f.vararg;
-    line("static cs_value " + f.c_name + "_b(" + sig + ") {");
+    line("static cs_value " + direct_name(f) + "(" + sig + ") {");
   } else {
     line("static cs_value " + f.c_name + "(cs_value* bound, cs_cell** env) {");
   }
@@ -10258,33 +10269,33 @@ void Emitter::emit_function(const FuncDecl& f) {
   for (size_t i = 0; i < f.params.size(); ++i) {
     if (i < f.param_is_cell.size() && f.param_is_cell[i]) {
       if (pinned_binding(f, f.params[i]))
-        line(ind() + "cs_cell* cs_cell_" + f.params[i] + " = " +
+        line(ind() + "cs_cell* cs_cv_" + f.params[i] + " = " +
              pin_cvar(f, f.params[i], true) + ";");
       else
-        line(ind() + "cs_cell* cs_cell_" + f.params[i] + " = cs_cell_alloc();");
+        line(ind() + "cs_cell* cs_cv_" + f.params[i] + " = cs_cell_alloc();");
     }
   }
   if (f.has_vararg && f.vararg_is_cell) {
     if (pinned_binding(f, f.vararg))
-      line(ind() + "cs_cell* cs_cell_" + f.vararg + " = " +
+      line(ind() + "cs_cell* cs_cv_" + f.vararg + " = " +
            pin_cvar(f, f.vararg, true) + ";");
     else
-      line(ind() + "cs_cell* cs_cell_" + f.vararg + " = cs_cell_alloc();");
+      line(ind() + "cs_cell* cs_cv_" + f.vararg + " = cs_cell_alloc();");
   }
   if (f.has_kwarg && f.kwarg_is_cell) {
     if (pinned_binding(f, f.kwarg))
-      line(ind() + "cs_cell* cs_cell_" + f.kwarg + " = " +
+      line(ind() + "cs_cell* cs_cv_" + f.kwarg + " = " +
            pin_cvar(f, f.kwarg, true) + ";");
     else
-      line(ind() + "cs_cell* cs_cell_" + f.kwarg + " = cs_cell_alloc();");
+      line(ind() + "cs_cell* cs_cv_" + f.kwarg + " = cs_cell_alloc();");
   }
   for (size_t j = 0; j < f.locals.size(); ++j) {
     if (j < f.local_is_cell.size() && f.local_is_cell[j]) {
       if (pinned_binding(f, f.locals[j]))
-        line(ind() + "cs_cell* cs_cell_" + f.locals[j] + " = " +
+        line(ind() + "cs_cell* cs_cv_" + f.locals[j] + " = " +
              pin_cvar(f, f.locals[j], true) + ";");
       else
-        line(ind() + "cs_cell* cs_cell_" + f.locals[j] + " = cs_cell_alloc();");
+        line(ind() + "cs_cell* cs_cv_" + f.locals[j] + " = cs_cell_alloc();");
     }
   }
   // Post-2C native int64 slots: parallel native storage for the locals the
@@ -10294,7 +10305,7 @@ void Emitter::emit_function(const FuncDecl& f) {
     auto it = nativ_l_.find(&f);
     if (it != nativ_l_.end()) {
       for (const std::string& nl : it->second)
-        line(ind() + "int64_t cs_nl_" + nl + " = 0; char cs_nl_ok_" + nl +
+        line(ind() + "int64_t cs_nl_" + nl + " = 0; char cs_nlok_" + nl +
              " = 0;");
     }
   }
@@ -10303,7 +10314,7 @@ void Emitter::emit_function(const FuncDecl& f) {
     auto it = nativfl_.find(&f);
     if (it != nativfl_.end()) {
       for (const std::string& nl : it->second)
-        line(ind() + "double cs_nfl_" + nl + " = 0.0; char cs_nfl_ok_" + nl +
+        line(ind() + "double cs_nfl_" + nl + " = 0.0; char cs_nflok_" + nl +
              " = 0;");
     }
   }
@@ -10318,20 +10329,20 @@ void Emitter::emit_function(const FuncDecl& f) {
   for (size_t j = 0; j < f.locals.size(); ++j) {
     if (pinned_binding(f, f.locals[j])) continue;
     base_slots.push_back((j < f.local_is_cell.size() && f.local_is_cell[j])
-                             ? "cs_cell_" + f.locals[j] + "->v"
+                             ? "cs_cv_" + f.locals[j] + "->v"
                              : "cs_l_" + f.locals[j]);
   }
   for (size_t i = 0; i < f.params.size(); ++i) {
     if (pinned_binding(f, f.params[i])) continue;
     base_slots.push_back((i < f.param_is_cell.size() && f.param_is_cell[i])
-                             ? "cs_cell_" + f.params[i] + "->v"
+                             ? "cs_cv_" + f.params[i] + "->v"
                              : "cs_l_" + f.params[i]);
   }
   if (f.has_vararg && !bulk && !pinned_binding(f, f.vararg))
-    base_slots.push_back(f.vararg_is_cell ? "cs_cell_" + f.vararg + "->v"
+    base_slots.push_back(f.vararg_is_cell ? "cs_cv_" + f.vararg + "->v"
                                           : "cs_l_" + f.vararg);
   if (f.has_kwarg && !pinned_binding(f, f.kwarg))
-    base_slots.push_back(f.kwarg_is_cell ? "cs_cell_" + f.kwarg + "->v"
+    base_slots.push_back(f.kwarg_is_cell ? "cs_cv_" + f.kwarg + "->v"
                                          : "cs_l_" + f.kwarg);
   emit_framed(
       [&] {
@@ -10360,7 +10371,7 @@ void Emitter::emit_function(const FuncDecl& f) {
            "' has no owning local (line " + std::to_string(nd->loc.line) + ")");
     bool boxed = (li < f.local_is_cell.size() && f.local_is_cell[li]);
     std::string target =
-        boxed ? ("cs_cell_" + nd->name + "->v") : ("cs_l_" + nd->name);
+        boxed ? ("cs_cv_" + nd->name + "->v") : ("cs_l_" + nd->name);
     if (nd->captures.empty()) {
       line(ind() + target + " = cs_fun_value(&" + meta_name(*nd) +
            ", NULL, 0u);");
@@ -10376,12 +10387,12 @@ void Emitter::emit_function(const FuncDecl& f) {
           if (!slot_is_cell(f, pi))
             fail("internal: captured param '" + c + "' of '" + f.name +
                  "' is not boxed (line " + std::to_string(nd->loc.line) + ")");
-          cell = "cs_cell_" + c;
+          cell = "cs_cv_" + c;
         } else if (own_local_index(c, lci)) {
           if (!(lci < f.local_is_cell.size() && f.local_is_cell[lci]))
             fail("internal: captured local '" + c + "' of '" + f.name +
                  "' is not boxed (line " + std::to_string(nd->loc.line) + ")");
-          cell = "cs_cell_" + c;
+          cell = "cs_cv_" + c;
         } else if ((ci = capture_index(c)) >= 0) {
           cell = "env[" + std::to_string(ci) + "]";  // handed down (§6.4)
           env_used_ = true;
@@ -10407,7 +10418,7 @@ void Emitter::emit_function(const FuncDecl& f) {
     // A pinned unboxed param materializes into its static slot; everything
     // else keeps the frame slot / cell (docs/reference/cross-scope-access.md §4).
     std::string val =
-        boxed ? "cs_cell_" + p + "->v"
+        boxed ? "cs_cv_" + p + "->v"
               : (pinned_binding(f, p) ? pin_value_text(f, p, false)
                                       : "cs_l_" + p);
     if (bulk) {
@@ -10430,7 +10441,7 @@ void Emitter::emit_function(const FuncDecl& f) {
   if (f.has_vararg && !bulk) {
     bool boxed = f.vararg_is_cell;
     std::string val =
-        boxed ? "cs_cell_" + f.vararg + "->v"
+        boxed ? "cs_cv_" + f.vararg + "->v"
               : (pinned_binding(f, f.vararg)
                      ? pin_value_text(f, f.vararg, false)
                      : "cs_l_" + f.vararg);
@@ -10440,7 +10451,7 @@ void Emitter::emit_function(const FuncDecl& f) {
   if (f.has_kwarg) {
     bool boxed = f.kwarg_is_cell;
     std::string val =
-        boxed ? "cs_cell_" + f.kwarg + "->v"
+        boxed ? "cs_cv_" + f.kwarg + "->v"
               : (pinned_binding(f, f.kwarg) ? pin_value_text(f, f.kwarg, false)
                                             : "cs_l_" + f.kwarg);
     line(ind() + val + " = bound[" +
@@ -10575,7 +10586,7 @@ std::string Emitter::emit_bulk_call(const std::vector<const Expr*>& fixed,
   }
   if (nfixed) joined += ", ";
   std::string t = decl_temp();
-  line(ind() + t + " = " + cf.c_name + "_b(" + joined + arr + ", " +
+  line(ind() + t + " = " + direct_name(cf) + "(" + joined + arr + ", " +
        std::to_string(ntail) + "LL);");
   return t;
 }
@@ -10656,12 +10667,12 @@ void Emitter::emit_main_block(const MainDecl& m) {
   for (const std::string& g : nativ_g_) {
     if (!local_g_.count(g)) continue;
     line(ind() + "int64_t cs_ng_" + g + " = 0;");
-    if (!noflag_g_.count(g)) line(ind() + "char cs_ng_ok_" + g + " = 0;");
+    if (!noflag_g_.count(g)) line(ind() + "char cs_ngok_" + g + " = 0;");
   }
   for (const std::string& g : nativfg_) {
     if (!local_g_.count(g)) continue;
     line(ind() + "double cs_nfg_" + g + " = 0.0;");
-    if (!noflag_g_.count(g)) line(ind() + "char cs_nfg_ok_" + g + " = 0;");
+    if (!noflag_g_.count(g)) line(ind() + "char cs_nfgok_" + g + " = 0;");
   }
   std::vector<std::string> main_base;
   for (const std::string& g : prog_.globals) {
@@ -10926,13 +10937,13 @@ std::string Emitter::run() {
   // deterministic). The cs_value slot above stays — it is a GC root.
   for (const std::string& g : nativ_g_) {
     if (local_g_.count(g)) continue;  // automatic local in cs_main_block
-    line("static int64_t cs_ng_" + g + " = 0; static char cs_ng_ok_" + g +
+    line("static int64_t cs_ng_" + g + " = 0; static char cs_ngok_" + g +
          " = 0;");
   }
   // Native float64 globals (float twin of the int lane): same pair, double.
   for (const std::string& g : nativfg_) {
     if (local_g_.count(g)) continue;  // automatic local in cs_main_block
-    line("static double cs_nfg_" + g + " = 0.0; static char cs_nfg_ok_" + g +
+    line("static double cs_nfg_" + g + " = 0.0; static char cs_nfgok_" + g +
          " = 0;");
   }
   if (!prog_.globals.empty()) line("");
@@ -10965,7 +10976,7 @@ std::string Emitter::run() {
     std::string sig;
     for (size_t i = 0; i < f->params.size(); ++i)
       sig += (i ? ", int64_t" : "int64_t");
-    line("static int64_t " + f->c_name + "_i(" + sig + ") CS_UNUSED;");
+    line("static int64_t " + twin_name(*f) + "(" + sig + ") CS_UNUSED;");
   }
   // C3 (task-5 A): bulk vararg entries (raw fixed int64s + int64 tail)
   // beside the dynamic entry points — same CS_UNUSED treatment.
@@ -10976,7 +10987,7 @@ std::string Emitter::run() {
       sig += (i ? ", int64_t" : "int64_t");
     if (f->params.size()) sig += ", const int64_t*, int64_t";
     else sig += "const int64_t*, int64_t";
-    line("static cs_value " + f->c_name + "_b(" + sig + ") CS_UNUSED;");
+    line("static cs_value " + direct_name(*f) + "(" + sig + ") CS_UNUSED;");
   }
   if (!funcs.empty()) line("");
 
@@ -11015,7 +11026,7 @@ std::string Emitter::run() {
   for (const PinSlot& p : prog_.pins)
     if (!p.cell) ++n_roots;
   if (n_roots > 0) {
-    std::string arr = "static cs_value* const cs_g_roots[] = {";
+    std::string arr = "static cs_value* const cs_groots[] = {";
     bool first = true;
     for (const std::string& g : prog_.globals) {
       if (!first) arr += ",";
@@ -11055,7 +11066,7 @@ std::string Emitter::run() {
          "\", NULL, 0u);");
   } else {
     line(ind() + "cs_init(argc, argv, \"" + c_escape(prog_.file_path) +
-         "\", cs_g_roots, " + std::to_string(n_roots) + "u);");
+         "\", cs_groots, " + std::to_string(n_roots) + "u);");
   }
   // M2-2C §2.2: bind the builtin exception-class singletons into their
   // injected global slots (semantic injects only the names actually read;

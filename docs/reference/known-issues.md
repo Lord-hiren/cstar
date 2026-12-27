@@ -17,7 +17,7 @@ wrong class, the SIGPIPE death without `sha256sum`, left-counting
 text for `Exception`/`RuntimeError`) are **fixed** — as are the GC
 use-after-free on heap text/bytes buffers and `print`'s per-argument heap
 allocation found afterwards — see the `Fixed` section of the changelog for
-pointers to the regression tests. So are the five issues recorded after
+pointers to the regression tests. So are the six issues recorded after
 them, each with a regression test:
 
 | # | Was | Regression test |
@@ -27,14 +27,14 @@ them, each with a regression test:
 | 9 | text built with `s += x` inside a function was quadratic | case `txt_build_amortized`, harness check `text_build_grow` |
 | 10 | `fvec % x` returned wrong values instead of a `TypeError` | case `rt_fvec_mod` |
 | 13 | an uncaught error in an imported file or package was reported with that file's line but the name of the program's own file | cases `imp_rt_*`, harness check `runtime_error_file` |
+| 14 | names of a program that were equal to names in the generated C, such as a global `roots`, the globals `n` and `ok_n`, or the functions `fib` and `fib_i`, stopped clang; `variable.a b_c` and `variable.a_b c` were one variable | case `fn_generated_names` |
 
-Open issues, found during 14-01 (11 and 12) and 22-02 (14); all are older than that:
+Open issues, found during 14-01 (11 and 12); both are older than that:
 
 | # | Repro | Observed | Expected | Workaround |
 |---|---|---|---|---|
 | 11 | `print("[" + repr(ivec([2])) + "]")` | `[]`: `repr()` and `ascii()` of an `fvec`/`ivec` give empty text (`cs_repr_buf` has no vector case), although a vector inside a list displays as `[2]` | the display form, `[2]`, as for every other value without a separate repr | `str(v)` |
 | 12 | a global int that a loop updates only on a branch never taken (`n = 0`, `for i in range(3):` `if i > 5: n += 1`) | gen.c draws `unused variable 'cs_ng_ok_n'` under `-Wall`: the native-int lane emits a definite-assignment flag it never reads | no warning located in gen.c (CLAUDE.md: any such warning is a generator bug); the driver passes no `-W` flags, so nothing shows in normal use | none needed |
-| 14 | a global variable named `roots` (`roots = 1`) in any program | clang stops with `redefinition of 'cs_g_roots'`: the generator's own table of globals has the name that this variable gets in gen.c | the program compiles | use another name |
 
 New entries keep counting from 15.
 

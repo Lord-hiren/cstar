@@ -3207,7 +3207,7 @@ cstar --version | -v                    # prints: cstar 0.4.0
 - **Arguments:** extra args after the file path are passed to the program as
   `argv[1..]`, unchanged — including ones that look like options. The
   generated program hands them to the runtime via
-  `cs_init(argc, argv, <source path as invoked>, cs_g_roots, N)` (§11.3);
+  `cs_init(argc, argv, <source path as invoked>, cs_groots, N)` (§11.3);
   the program reads them with `args()` (§5.11.10), which leaves out
   `argv[0]`. A program made by `build` gets the arguments it is started
   with in the same way.
@@ -3418,13 +3418,13 @@ with `cstar_rt.c`, produces the program. Required structure:
 ```c
 #include "cstar_rt.h"
 static cs_value cs_g_<name>;              /* one per Program.globals; zero-init = unset */
-static cs_value cs_g_roots[N];            /* 2C: one root pointer per global, &cs_g_<name> */
+static cs_value cs_groots[N];            /* 2C: one root pointer per global, &cs_g_<name> */
 /* 2B uniform function ABI (M2-2B contract §13): */
 static cs_value cs_fn_<name>(cs_value* bound, cs_cell** env);  /* forward decls, ALL functions */
 static cs_value cs_fn_<name>(cs_value* bound, cs_cell** env) { ... }  /* definitions, decl order */
 static void cs_main_block(void) { ... }                      /* if Program.has_main */
 int main(int argc, char** argv) {
-    cs_init(argc, argv, "<file path as invoked>", cs_g_roots, N);  /* path + args + GC roots */
+    cs_init(argc, argv, "<file path as invoked>", cs_groots, N);  /* path + args + GC roots */
     /* top-level flow: statements in source order; at main()'s position: cs_main_block(); */
     return 0;
 }

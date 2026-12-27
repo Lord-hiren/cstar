@@ -420,7 +420,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **583 checks = 528 program cases + 55 extra checks**. A full run
+Current size: **584 checks = 529 program cases + 55 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 

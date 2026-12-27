@@ -127,6 +127,12 @@ the Unreleased section use the names of their time. For the narrative see
 
 ### Fixed
 
+- **No name of a program can clash with a name in the generated C.** Some valid
+  programs stopped with a clang error: a global named `roots`, a function named
+  `abi`, a captured variable named `alloc` or `pinned`, number variables `n` and
+  `ok_n` together, functions `fib` and `fib_i` together. Worse, `variable.a b_c`
+  and `variable.a_b c` silently shared one value. Every kind of generated name
+  now has a prefix of its own (known issue 14).
 - **An uncaught error in an imported file names that file.** It was reported
   with the line of the imported file or package but the name of the program's
   own file (`index.cst:5` for line 5 of `m.cst`), and so were errors in the

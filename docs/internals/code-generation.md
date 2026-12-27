@@ -31,7 +31,7 @@ explanatory comments added:
 static cs_value cs_g_total;                 /* one static per global; zero-init == unset */
 static cs_value cs_g_i;                     /* the for-loop target is a global here */
 static cs_value cs_g_names;
-static int64_t cs_ng_i = 0; static char cs_ng_ok_i = 0;   /* native-int lane for `i` */
+static int64_t cs_ng_i = 0; static char cs_ngok_i = 0;   /* native-int lane for `i` */
 
 static cs_value cs_fn_square(cs_value* bound, cs_cell** env) CS_UNUSED;
 static const char* const cs_mpn_cs_fn_square[] = { "n" };
@@ -60,9 +60,9 @@ static void cs_main_block(void) {
   cs_t3 = cs_range3(cs_int(1LL), cs_int(4LL), cs_int(1), 6);
   int64_t cs_iv0 = cs_t3.as.r.start;       /* `for … in range(…)` is open-coded */
   for (; (step > 0) ? (cs_iv0 < stop) : (cs_iv0 > stop); cs_iv0 = /* overflow-safe step */) {
-    cs_ng_i = cs_iv0; cs_ng_ok_i = 1;      /* bind the loop variable natively */
+    cs_ng_i = cs_iv0; cs_ngok_i = 1;      /* bind the loop variable natively */
     cs_t7 = cs_guard(cs_g_total, "total", CS_SCOPE_GLOBAL, 7);
-    { cs_value cs_t9[] = { cs_int(cs_nread_g(cs_ng_i, cs_ng_ok_i, 7, "i")) };
+    { cs_value cs_t9[] = { cs_int(cs_nread_g(cs_ng_i, cs_ngok_i, 7, "i")) };
       cs_t8 = cs_fn_square(cs_t9, NULL); }   /* direct call: callee known statically */
     cs_t10 = cs_add_f(cs_t7, cs_t8, 7);
     cs_g_total = cs_t10;
@@ -75,10 +75,10 @@ static void cs_main_block(void) {
   { cs_value cs_args[] = { CS_STR("total:"), cs_t12, cs_t13 }; cs_print(cs_args, 3, 9); }
 }
 
-static cs_value* const cs_g_roots[] = { &cs_g_total, &cs_g_i, &cs_g_names };
+static cs_value* const cs_groots[] = { &cs_g_total, &cs_g_i, &cs_g_names };
 
 int main(int argc, char** argv) {
-  cs_init(argc, argv, "demo.cst", cs_g_roots, 3u);   /* path, args, GC root vector */
+  cs_init(argc, argv, "demo.cst", cs_groots, 3u);   /* path, args, GC root vector */
   cs_frame cs_fr; cs_frame_begin(&cs_fr, NULL, 0u);
   cs_gc_maybe();
   cs_g_total = cs_int(0LL);                          /* top-level statements, in order */
@@ -123,20 +123,26 @@ What to notice:
 
 ## Naming conventions in generated C
 
+A name from the program comes last, after a prefix that only this kind of name
+has. A suffix after it, or a name of the generator's own behind such a prefix,
+can be equal to another name of the program (`fib` and `fib_i`; a global named
+`roots`).
+
 | Prefix | Meaning |
 |---|---|
-| `cs_g_<name>` | a global (module-level) variable; also listed in `cs_g_roots` |
+| `cs_g_<name>` | a global (module-level) variable; also listed in `cs_groots` |
 | `cs_l_<name>` | a local or parameter |
 | `cs_t<N>` | a compiler temporary (registered in the frame) |
 | `cs_fn_<name>` | a function (`cs_fn_` is also the `c_name` set by the semantic pass) |
 | `cs_meta_…`, `cs_mpn_…` | the function's `cs_funmeta` and its parameter-name array |
-| `cs_ng_<name>`, `cs_ng_ok_<name>` | native-int global slot + its "assigned" flag |
-| `cs_fn_<name>_i` | the native int-lane twin of `cs_fn_<name>` (int64 params → int64 result) |
+| `cs_ng_<name>`, `cs_ngok_<name>` | native-int global slot + its "assigned" flag |
+| `cs_fni_<name>` | the native int-lane twin of `cs_fn_<name>` (int64 params → int64 result) |
+| `cs_fnb_<name>` | the body of `cs_fn_<name>` with C parameters, for direct calls |
 | `cs_iv<N>` | the induction variable of an open-coded `range()` loop |
 | `cs_lr<N>_<r>`, `cs_lk…`, `cs_lm…` | object number lane *N*: what it knows about object *r*, that object's attribute names, the methods called on it |
 | `cs_lo<N>_<r>`, `cs_la<N>_<r>_<a>`, `cs_ln<N>_<k>`, `cs_ld<N>` | the same lane's pointers to the object's values and to one attribute, its number temporaries, and whether it ran |
-| `cs_cell_<name>` | a captured (boxed) local's heap cell |
-| `cs_p_<fn>_<name>` / `cs_px_<fn>_<name>` | program-lifetime storage for a binding pinned by `variable.` (plain / immortal-cell shape) |
+| `cs_cv_<name>` | a captured (boxed) local's heap cell |
+| `cs_p_<len>_<fn>_<name>` / `cs_px_<len>_<fn>_<name>` (`<len>`: length of `<name>`) | program-lifetime storage for a binding pinned by `variable.` (plain / immortal-cell shape) |
 | `cs_main_block` | the lowered `main:` body |
 
 ### Imported declarations
@@ -160,7 +166,7 @@ is pruned, but code generation does not run.
 | `a + b`, `a < b`, … | `cs_add_f` / `cs_lt_f` … inline fast path with out-of-line fallback; native-int operands use plain C arithmetic with cstar's wrap/sign rules |
 | `x` (global/local read) | `cs_guard(slot, "name", scope, line)` unless definite assignment proves the guard unnecessary |
 | `f(args)` to a known function | stack `bound[]` + direct `cs_fn_f(bound, env)`; arity/named checks already done at compile time |
-| `f(args)` to an int-lane-viable function over int-shaped positional args | `cs_int(cs_fn_f_i(args…))` — the call runs in the callee's int64 lane; anything else (floats, named args, defaults) keeps the dynamic form |
+| `f(args)` to an int-lane-viable function over int-shaped positional args | `cs_int(cs_fni_f(args…))` — the call runs in the callee's int64 lane; anything else (floats, named args, defaults) keeps the dynamic form |
 | `f(args)` otherwise | `cs_call(fnv, posvals, npos, argnames, nnamed, line)` — binds at run time |
 | `obj.m(args)` | `cs_call_method_lit(line, "m", obj, args, nargs)` — a macro that gives each site a [static cache](runtime.md#classes-and-instances-spec-512) of the last class and its method; with named arguments `cs_call_method(obj, "m", args, nargs, argnames, nnamed, line)` |
 | `obj.attr` / `obj.attr = v` | `cs_getattr_lit` / `cs_setattr_lit` — macros that give each site a static cache of the last [shape](runtime.md#instances-and-shapes); a miss calls `cs_getattr_miss` / `cs_setattr_miss` |

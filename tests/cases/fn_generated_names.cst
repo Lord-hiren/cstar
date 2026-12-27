@@ -1,0 +1,76 @@
+// names of a program that once were equal to names in the generated C: they compile, and each has its own value (SPEC §11.3; known issue 14)
+roots = 1
+n = 0
+ok_n = 5
+x = 0.5
+ok_x = 1.5
+for i in range(3):
+    n += i
+    ok_n += 1
+    x += 1.0
+    ok_x += 1.0
+print(roots, n, ok_n, x, ok_x)
+
+// functions: `fib` also has a native version, and a method has a C name too
+fib(k):
+    if k < 2:
+        return k
+    return fib(k - 1) + fib(k - 2)
+fib_i(k):
+    return k * 2
+fib_b(k):
+    return k * 3
+fib_2(k):
+    return k * 5
+abi(v):
+    return [v]
+class A:
+    b(self):
+        return "A.b"
+A_b(v):
+    return "A_b"
+print(fib(10), fib_i(4), fib_b(4), fib_2(4), abi(1), A().b(), A_b(1))
+
+// locals, one of them bound by a loop only
+locals_of(k):
+    s = 0
+    for m in range(k):
+        s += m
+    ok_m = 3
+    ok_m += s
+    return (m, ok_m)
+print(locals_of(4))
+
+float_locals(k):
+    f = 0.5
+    ok_f = 2.5
+    for j in range(k):
+        f += 1.0
+        ok_f += 1.0
+    return (f, ok_f)
+print(float_locals(3))
+
+// variables that a nested function shares
+counter():
+    alloc = 0
+    pinned = 10
+    step():
+        nonlocal alloc
+        alloc += 1
+        return alloc + pinned
+    step()
+    return step()
+print(counter())
+
+// `variable.a b_c` and `variable.a_b c` were one variable, without an error
+a():
+    b_c = 1
+    return b_c
+a_b():
+    c = 2
+    return c
+a()
+a_b()
+variable.a b_c = 5
+variable.a_b c = 6
+print(variable.a b_c, variable.a_b c)

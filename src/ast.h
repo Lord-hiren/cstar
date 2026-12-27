@@ -393,7 +393,9 @@ struct PinSlot {
 // must stay in sync, so the spelling lives here, next to the AST.
 inline std::string pin_cvar(const FuncDecl& owner, const std::string& name,
                             bool cell) {
-  return (cell ? "cs_px_" : "cs_p_") + owner.c_name + "_" + name;
+  // The length tells `b_c` of function `a` from `c` of function `a_b`.
+  return (cell ? "cs_px_" : "cs_p_") + std::to_string(name.size()) + "_" +
+         owner.c_name + "_" + name;
 }
 
 // Internal names of imported declarations are `__csm<module-id>_<name>`.

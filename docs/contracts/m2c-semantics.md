@@ -85,7 +85,7 @@ prefix allocator; existing `cs_obj_new` gains registry linkage.
 
 ### 1.3 Roots *(ratified)*
 
-1. **Globals**: codegen emits `static cs_value* const cs_g_roots[] = { &cs_g_a, ... };`
+1. **Globals**: codegen emits `static cs_value* const cs_groots[] = { &cs_g_a, ... };`
    (or a NULL/0 pair) handed to `cs_init`.
 2. **Shadow frames**: every generated function (and `cs_main_block`)
    declares *all* locals **and all temporaries at function top**
