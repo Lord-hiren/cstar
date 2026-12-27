@@ -66,10 +66,10 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] C functions: `cfunc name(p: ctype, …) -> ctype:` with a C body and `cinclude` (system and local headers): every §15.2 number type, bool, None, text and bytes; `cstar_raise` from C; errors at the cstar call line; C diagnostics at `.cst` lines; local headers in the run-cache key — Phase 12 (Linux; Windows runs pending)
 - [x] `extern "lib", …:` blocks call shared-library functions through typed C pointers (no libffi): lazy load at the first call, retried after a failure; OS suffixes filter names and paths; relative paths resolved from the `.cst` folder and part of the run-cache key; Windows searches the program's folder and System32 only; the opaque `ptr` type — Phase 13 (Linux verified; the Windows harness checks are written, their CI run pending your push)
 - [x] Raw memory and other processes: `buffer(n)`/`buffer_from(x)` with typed little/big-endian access, passed to C with no copy; `proc_open(pid)` reads and writes another process's memory all or nothing (Linux ptrace access rules, Windows OpenProcess), handles closed by the collector; 83 builtins — SPEC §15 complete — Phase 14 (Linux verified; Windows checks written, CI run pending your push)
-- [x] JSON in and out: `json_text(value[, indent])` writes JSON byte for byte as Python's `json.dumps`, and `json_parse(source)` reads JSON text or UTF-8 bytes as Python's `json.loads`, with its error messages and positions; both shadowable; 85 builtins (SPEC §5.11.11) — Phase 15 (Linux verified, 0 differences against Python over 780 000 generated cases; Windows CI pending a push)
+- [x] JSON in and out: `json_text(value[, indent])` writes JSON byte for byte as Python's `json.dumps`, and `json_parse(source)` reads JSON text or UTF-8 bytes as Python's `json.loads`, with its error messages and positions; both shadowable; 85 builtins (SPEC §5.11.11) — Phase 15 (Linux verified, 0 differences against Python over 780 000 generated cases; Windows green in CI run 52063039468)
 - [x] TCP sockets: `tcp_connect(host, port[, timeout])` → `socket` (send/recv/shutdown/set_timeout/close) and `tcp_listen(host, port[, backlog])` → `listener` (accept), blocking with optional timeouts, IPv4/IPv6 and DNS, the same OSError texts on Linux and Windows; 87 builtins (SPEC §5.11.12) — Phase 16 (Linux verified; Windows ran in CI 484/485, the send-timeout fix awaits its run)
-- [x] Event loop: Node-style callbacks — `l.on_accept`, `s.on_data`/`on_error`, a never-waiting `s.write` with `end()`/`pending`, `after`/`every` timers, `run_loop`/`stop_loop`; epoll on Linux, WSAPoll on Windows, nothing shipped; a failing wait raises instead of spinning; 91 builtins (SPEC §5.11.13) — Phase 17 (Linux verified incl. 50 concurrent Python clients; Windows CI pending a push)
-- [x] HTTP server: `app = http_app()`, `app.route(method, pattern, fn)` with `<name>`/`<path:name>` parameters, Flask-style return values (text, map/list → JSON, bytes, None → 204, `(body, status[, headers])`), `app.listen`, HTTP/1.1 keep-alive and pipelining with automatic 404/405/400/413/431/500/501; `app.static(prefix, folder)` serves files with Content-Type, index.html, 301, Last-Modified/304 and no escape from the folder; 92 builtins (SPEC §5.11.14) — Phase 18 (Linux verified; Windows CI pending a push)
+- [x] Event loop: Node-style callbacks — `l.on_accept`, `s.on_data`/`on_error`, a never-waiting `s.write` with `end()`/`pending`, `after`/`every` timers, `run_loop`/`stop_loop`; epoll on Linux, WSAPoll on Windows, nothing shipped; a failing wait raises instead of spinning; 91 builtins (SPEC §5.11.13) — Phase 17 (Linux verified incl. 50 concurrent Python clients; Windows green in CI run 52063039468)
+- [x] HTTP server: `app = http_app()`, `app.route(method, pattern, fn)` with `<name>`/`<path:name>` parameters, Flask-style return values (text, map/list → JSON, bytes, None → 204, `(body, status[, headers])`), `app.listen`, HTTP/1.1 keep-alive and pipelining with automatic 404/405/400/413/431/500/501; `app.static(prefix, folder)` serves files with Content-Type, index.html, 301, Last-Modified/304 and no escape from the folder; 92 builtins (SPEC §5.11.14) — Phase 18 (Linux verified; Windows green in CI run 52063039468)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
@@ -80,7 +80,7 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ### Planned (Next)
 
-- [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); next speed vs Node.js/Flask (19)
+- [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); Phase 19 in progress (19-01 to 19-06 done: speed vs Node.js, the process manager with start at boot; Linux and Windows green)
 - [ ] v0.7 Package Manager
 - [ ] v0.8 Tensors & Auto-GPU
 - [ ] v0.9 AI Training
@@ -121,8 +121,8 @@ and Linux, with servers, packages and low-level memory access built in.
 | Decision | Rationale | Date | Status |
 |----------|-----------|------|--------|
 | Rename the project to cstar | Project vision: the fastest and easiest language | 2026-11-04 | Active |
-| HTTP server = an app object with Flask-style returns; static files as one method `app.static(prefix, folder)` (no Range/ETag, files read whole) | A few lines per API like Flask/Node; one method keeps the builtin count at 92 | 2026-12-21 | Active (Phase 18; Windows run pending) |
-| Winsock send calls capped at 64 KiB; Windows' ~2 s refused connect documented, not worked around | Winsock accepts a whole non-blocking send under SO_SNDBUF, so timeouts never fired; Python behaves the same on refusal | 2026-12-21 | Active (Windows run pending) |
+| HTTP server = an app object with Flask-style returns; static files as one method `app.static(prefix, folder)` (no Range/ETag, files read whole) | A few lines per API like Flask/Node; one method keeps the builtin count at 92 | 2026-12-21 | Active (Phase 18; Windows green) |
+| Winsock send calls capped at 64 KiB; Windows' ~2 s refused connect documented, not worked around | Winsock accepts a whole non-blocking send under SO_SNDBUF, so timeouts never fired; Python behaves the same on refusal | 2026-12-21 | Active (Windows green) |
 | Milestone order: rename → SDK → interop → server → packages → GPU → training → rules | Each milestone unlocks the next; the rename is cheapest now | 2026-11-04 | Active |
 | GPU/AI libraries are loaded at runtime, never linked | The same binary must run on machines without a GPU | 2026-11-04 | Proposed |
 | Auto-GPU for plain loops only when results are exact; tensor/AI code always uses GPU floats | Keeps the byte-identical output promise for normal code | 2026-11-04 | Proposed |
@@ -203,4 +203,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-22 after Phase 18 (HTTP server API, SPEC §5.11.14)*
+*Last updated: 2026-12-27 after 19-06 (process manager, start at boot; Windows green)*

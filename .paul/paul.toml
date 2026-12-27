@@ -18,18 +18,16 @@ phases = 5
 number = 19
 name = "Benchmarks, speed and a process manager"
 status = "in_progress"
-plans_completed = 5
+plans_completed = 6
 
 [loop]
-position = "APPLY"
-plan = "19-06"
-plan_path = "phases/19-speed-and-pm/19-06-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 46
+total_plans = 47
 total_phases = 40
 phases_completed = 18
-last_activity = "2026-12-25T05:52:46Z"
+last_activity = "2026-12-27T05:43:33Z"
