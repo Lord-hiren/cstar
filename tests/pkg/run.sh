@@ -23,6 +23,7 @@
 #   pkg_install, pkg_versions, pkg_hostile, pkg_install_errors  `cstar install`
 #                  (git_checks.sh)
 #   pkg_add, pkg_add_errors  `cstar add` (git_checks.sh)
+#   pkg_new, pkg_new_errors  `cstar new`, and a new package published with git
 work="$(cd "$1" && pwd)"
 shift
 unset CSTAR_PATH CSTAR_PROJECT
@@ -201,6 +202,8 @@ pkg_errors() {
   bad 2:8 "invalid package name 'My-App'" '[package]\nname = "My-App"\n'
   bad 2:8 "invalid package name 'import'" '[package]\nname = "import"\n'
   bad 2:8 "invalid package name 'print'" '[package]\nname = "print"\n'
+  bad 2:8 "invalid package name 'aux'" '[package]\nname = "aux"\n'
+  bad 2:1 "invalid package name 'com1'" '[dependencies]\ncom1 = { path = "../com1" }\n'
   bad 2:11 "invalid version '1.02.0'; write it as 1.2.0" '[package]\nversion = "1.02.0"\n'
   bad 2:9 "dependency 'ports' must be { path = \"...\" } or { git = \"...\", version = \"...\" }" "$d\"1.2.0\"\n"
   bad 2:9 "dependency 'ports' needs either 'path' or 'git'" "$d{ }\n"
@@ -486,6 +489,140 @@ pkg_lock_errors() {
   printf 'x = { path = "../x" }\n' >>src/ports/cstar.toml
   install
   fails "/$c1/cstar.toml:6:1: error: a package from git can't have 'path' dependencies" check app/src/one.cst
+}
+
+# below FOLDER COMMAND...: a helper that notes problems, run in FOLDER.
+below() {
+  local out
+  out="$(detail=""; cd "$1" && "${@:2}"; printf %s "$detail")"
+  detail+="$out${out:+$'\n'}"
+}
+# made FOLDER-IN-PATHS KIND ARGS...: `cstar new ARGS` prints what §16.11 says, and
+# the command that it prints, typed like that, does what it should.
+made() {
+  local at=$1 kind=$2 files say want got name
+  shift 2
+  if [ "$kind" = program ]; then
+    files="cstar.toml index.cst" say="run it with: cstar run " want="hello, world"
+  else
+    files="cstar.toml __init__.cst tests/test_$kind.cst" say="test it with: cstar run " want=ok
+  fi
+  got="$(cstar new "$@" 2>&1)" || note "new $*: exit $?"
+  name="$at${files##* }"
+  case $name in *' '*) name="\"$name\"" ;; esac
+  # shellcheck disable=SC2086
+  [ "$got" = "$(printf "made $at%s\n" $files; printf %s "$say$name")" ] || note "new $*: '$got'"
+  got="$(eval "${got##*with: }" 2>&1)" || note "'${got##*with: }': exit $?"
+  [ "$got" = "$want" ] || note "after new $*: '$got'"
+}
+pkg_new() {
+  umask 022
+  made hello/ program hello
+  below hello says 0 'hello, world' run
+  made work/deep/hello/ program work/deep/hello
+  made 'my höme/a b/' program 'my höme/a b'
+  made ./x/ program ./x/
+  mkdir here && echo mine >here/notes.txt
+  below here made '' program .
+  [ "$(ls here | tr '\n' ' ')$(cat here/notes.txt)" = "cstar.toml index.cst notes.txt mine" ] || note "here: $(ls here)"
+  [ -n "$windows" ] || [ "$(stat -c %a work work/deep hello hello/index.cst | tr '\n' ' ')" = "755 755 755 644 " ] ||
+    note "permissions: $(stat -c '%a %n' work work/deep hello hello/index.cst)"
+
+  made ports/ ports --package ports
+  below ports says 0 ok run tests/test_ports.cst
+  below ports/tests says 0 ok run test_ports.cst
+  made 'libs/my args/' args --package args 'libs/my args'
+  made tests/ tests tests --package tests
+  # The test notices a function that changed.
+  sed 's/hello, /hi, /' ports/__init__.cst >changed
+  cmp -s changed ports/__init__.cst && note "nothing to change in __init__.cst"
+  cp ports/__init__.cst kept
+  cp changed ports/__init__.cst
+  fails 'runtime error: ' run ports/tests/test_ports.cst
+  cp kept ports/__init__.cst
+
+  # Published as it is, and used by somebody else.
+  git_ready pkg_new || return
+  published() { # published FOLDER NAME
+    git -C "$1" init -q && git -C "$1" -c core.autocrlf=false add -A &&
+      git -C "$1" -c user.name=t -c user.email=t@t commit -qm first && git -C "$1" tag v0.1.0 ||
+      note "$1 is not published"
+    below hello says 0 $'installed '"$2"$' 0.1.0\nadded '"$2"' 0.1.0' add "$base/$1"
+    printf 'import %s\nprint(%s.hello("you"))\n' "$2" "$2" >hello/index.cst
+    below hello says 0 'hello, you' run
+  }
+  published ports ports
+  # In a cloned repository with files of its own.
+  mkdir -p repos/scan
+  printf '# scan\n' >repos/scan/README.md
+  printf 'MIT\n' >repos/scan/LICENSE
+  in_repo scan init -q
+  in_repo scan add -A
+  in_repo scan commit -qm 'Initial commit'
+  below repos/scan made '' scan --package scan .
+  published repos/scan scan
+  [ "$(cat repos/scan/README.md repos/scan/LICENSE)" = $'# scan\nMIT' ] || note "README or LICENSE changed"
+  printf '%s\n' '# Packages that this program uses. Add one with: cstar add <git-url>' '[dependencies]' \
+    "ports = { git = \"$base/ports\", version = \"0.1.0\" }" \
+    "scan = { git = \"$base/repos/scan\", version = \"0.1.0\" }" | cmp -s - hello/cstar.toml ||
+    note "cstar.toml is: $(cat hello/cstar.toml)"
+}
+pkg_new_errors() {
+  mkdir box && cd box || return
+  state() { find . -printf '%P %y %l\n' | sort; find . -type f -exec cksum {} + | sort; }
+  # refused STATUS TEXT ARGS...: the message, and everything is as before.
+  refused() {
+    local want=$1 text=$2 got rc before
+    shift 2
+    before="$(state)"
+    got="$(cstar new "$@" 2>&1)"
+    rc=$?
+    [ $rc -eq "$want" ] && printf '%s\n' "$got" | tr '\\' / | grep -qF -- "error: $text" ||
+      note "new $*: exit $rc, '$(printf %s "$got" | tail -c 300)'; expected exit $want, '$text'"
+    [ "$(state)" = "$before" ] || note "new $*: $(diff <(printf '%s\n' "$before") <(state) | cut -c1-200)"
+  }
+  refused 2 "'new' needs the name of a folder"
+  refused 2 "'--package' needs the name of the package" --package
+  refused 2 "'--package' needs the name of the package" ports --package
+  refused 2 "unknown option '--lib'" --lib ports
+  refused 2 "unexpected argument 'b'" a b
+  refused 2 "unexpected argument 'b'" --package ports a b
+  refused 2 "unexpected argument '--package'" --package ports --package scan
+  local n long; long="$(printf 'a%.0s' {1..65})"
+  for n in my-scan Ports 2fast a/b print import con aux nul prn com1 lpt9 "$long"; do
+    refused 2 "invalid package name '$n'; use up to 64 small letters, digits and '_', starting with a letter, and no reserved word" --package "$n"
+  done
+
+  mkdir -p p q r/tests s/cstar.toml t
+  echo mine >p/cstar.toml; echo mine >q/index.cst; echo mine >r/tests/test_ports.cst; echo mine >t/tests; echo mine >file
+  refused 1 "'p/cstar.toml' exists already" p
+  refused 1 "'q/index.cst' exists already" q
+  refused 1 "'r/tests/test_ports.cst' exists already" --package ports r
+  refused 1 "'s/cstar.toml' exists already" s
+  refused 1 "'t/tests' is not a folder" --package ports t
+  refused 1 "'file' is not a folder" file
+  refused 1 "'file' is not a folder" file/x
+  # What it made before something went wrong is removed.
+  refused 1 "cannot make the folder 'new/$(printf 'a%.0s' {1..300})': " "new/$(printf 'a%.0s' {1..300})"
+  [ -z "$windows" ] || return
+
+  refused 2 "'new' needs the name of a folder" ''
+  # Links that a cloned project can contain.
+  mkdir u v w outside
+  echo theirs >outside/file
+  ln -s ../outside/file u/cstar.toml
+  ln -s nowhere v/index.cst
+  ln -s ../outside w/tests
+  refused 1 "'u/cstar.toml' exists already" u
+  refused 1 "'v/index.cst' exists already" v
+  refused 1 "'w/tests' is not a folder" --package ports w
+  # The path of the last file is too long: 17 folders and two files are removed.
+  local deep=; for n in {1..16}; do deep+="$(printf 'd%.0s' {1..250})/"; done
+  deep+="$(printf 'e%.0s' {1..30})"
+  n="$(printf 'p%.0s' {1..64})"
+  refused 1 "cannot write '$deep/tests/test_$n.cst': File name too long" --package "$n" "$deep"
+  mkdir ro && chmod 555 ro
+  [ -w ro ] || refused 1 "cannot make the folder 'ro/x': Permission denied" ro/x
 }
 
 for c in "$@"; do

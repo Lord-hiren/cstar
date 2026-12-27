@@ -230,7 +230,8 @@ runs end-to-end checks of the Windows run path:
 - `pm_win_detach`, `pm_win_crash`, `pm_win_stop`, `pm_win_restart`,
   `pm_win_follow`: background programs (SPEC §10.1), `tests/pm/run_windows.sh`;
   `pkg_path`, `pkg_errors`, `pkg_isolation`, `pkg_lock`, `pkg_changed`, `pkg_lock_errors`,
-  `pkg_install`, `pkg_versions`, `pkg_hostile`, `pkg_install_errors`, `pkg_add`, `pkg_add_errors` (need Git for Windows):
+  `pkg_install`, `pkg_versions`, `pkg_hostile`, `pkg_install_errors`, `pkg_add`, `pkg_add_errors`,
+  `pkg_new`, `pkg_new_errors` (need Git for Windows):
   packages (SPEC §16), `tests/pkg/run.sh`.
   `cstar enable` changes the user's registry, so only the setup's install test
   runs it;
@@ -419,7 +420,7 @@ them only on a throwaway system:
 make test         # or: bash tests/run_tests.sh
 ```
 
-Current size: **566 checks = 514 program cases + 52 extra checks**. A full run
+Current size: **568 checks = 514 program cases + 54 extra checks**. A full run
 takes about 30–70 seconds (measured), because every case is a real compile
 (`clang -O3 -march=native`) and run.
 
@@ -456,7 +457,7 @@ returns (the `extern_cache` check builds two libraries that differ only there).
 names a Windows-targeting clang, and a compiler that is a `.exe` gets its paths in
 Windows form (the Windows harness uses this with the SDK's `clang.exe`).
 
-Fifty-two extra CLI-level checks follow the cases:
+Fifty-four extra CLI-level checks follow the cases:
 
 | Check | What it proves |
 |---|---|
@@ -490,6 +491,7 @@ Fifty-two extra CLI-level checks follow the cases:
 | `pkg_path`, `pkg_errors`, `pkg_isolation`, `pkg_owner` | packages in local folders (SPEC §16), `tests/pkg/run.sh`: imports from several current folders, every message of §16.3 with its line and column, what a package can't reach, and another user's `cstar.toml` (needs root or `sudo`). The first three run on Windows too |
 | `pkg_lock`, `pkg_changed`, `pkg_lock_errors` | packages from git (SPEC §16.6, §16.7), also on Windows: `tests/pkg/install.py` puts them into a cache of the check and writes `cstar.lock`, with its own code for both formats. Imports, every kind of changed package, every message |
 | `pkg_install`, `pkg_versions`, `pkg_hostile`, `pkg_install_errors`, `pkg_add`, `pkg_add_errors` | `cstar install` and `cstar add` (SPEC §16.9, §16.10), also on Windows, `tests/pkg/git_checks.sh`: git repositories made on the spot and used through `file://`, never the network. `tests/pkg/hostile.py` writes git objects by hand for packages that must be refused (links, `..`, names Windows can't store, too large). On Linux a stand-in for `git` first on `PATH` changes files while `cstar add` works: a saved `cstar.toml`, a `cstar.lock` that can't be replaced |
+| `pkg_new`, `pkg_new_errors` | `cstar new` (SPEC §16.11), also on Windows: the command that it prints is run as printed, and a new package is published with git and used by another project, also from a cloned repository with files of its own. Every message, with the folder compared before and after: files, folders and links that are in the way, and an error at the last file (Linux) |
 | `pm_*` (twelve checks) | the background-program commands (SPEC §10.1) with real processes, `tests/pm/run.sh` (needs `ps`, `setsid` and `python3`): `pm_detach` (a server outlives its killed session), `pm_crash`, `pm_give_up`, `pm_stop` (a program that ignores `SIGTERM`), `pm_restart` (a source that does not compile), `pm_logs`, `pm_follow` (26 MB across two rotations), `pm_names`, `pm_parallel` (commands at the same time), `pm_damaged` (broken state files), `pm_boot` (enabled apps start from the systemd unit's own command) and `pm_boot_errors`. The last two put recording stand-ins for `systemctl` and `loginctl` on `PATH`, so they don't change the login setup of the machine. They mostly wait, so they run beside the cases and are reported last. Each has its own `XDG_STATE_HOME` and fails if a process is left. Alone: `mkdir -p /tmp/pm && bash tests/pm/run.sh build/cstar /tmp/pm pm_stop`. Windows has its own: `pm_win_*`, `tests/pm/run_windows.sh` |
 
 ### Isolation

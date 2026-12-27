@@ -108,7 +108,7 @@ fi
 # its results are reported at the end.
 # Packages (SPEC §16): tests/pkg/run.sh, beside the cases too. Its results are
 # read at the end.
-pkg_checks="pkg_path pkg_errors pkg_isolation pkg_owner pkg_lock pkg_changed pkg_lock_errors pkg_install pkg_versions pkg_hostile pkg_install_errors pkg_add pkg_add_errors"
+pkg_checks="pkg_path pkg_errors pkg_isolation pkg_owner pkg_lock pkg_changed pkg_lock_errors pkg_install pkg_versions pkg_hostile pkg_install_errors pkg_add pkg_add_errors pkg_new pkg_new_errors"
 mkdir "$work/pkg"
 # shellcheck disable=SC2086
 CSTAR_BIN="$repo_root/$cstar" bash tests/pkg/run.sh "$work/pkg" $pkg_checks \
