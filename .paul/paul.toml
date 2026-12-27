@@ -21,7 +21,7 @@ status = "in_progress"
 plans_completed = 1
 
 [loop]
-position = "PLAN"
+position = "APPLY"
 plan = "20-02"
 plan_path = "phases/20-package-manifest/20-02-PLAN.md"
 
@@ -32,4 +32,4 @@ groom = true
 total_plans = 48
 total_phases = 40
 phases_completed = 19
-last_activity = "2026-12-27T06:04:55Z"
+last_activity = "2026-12-27T06:18:56Z"
