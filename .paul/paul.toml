@@ -9,19 +9,21 @@ version = "1.4"
 source = "https://chrisai.cv/skool"
 
 [milestone]
-name = "v0.6 Built-in Server & JSON"
-version = "0.6.0"
-status = "code_complete"
-phases = 5
+name = "v0.7 Package Manager"
+version = "0.7.0"
+status = "in_progress"
+phases = 4
 
 [phase]
-number = 19
-name = "Benchmarks, speed and a process manager"
-status = "complete"
-plans_completed = 6
+number = 20
+name = "Manifest and lock file"
+status = "in_progress"
+plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "20-01"
+plan_path = "phases/20-package-manifest/20-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 47
 total_phases = 40
 phases_completed = 19
-last_activity = "2026-12-27T05:44:30Z"
+last_activity = "2026-12-27T05:47:52Z"

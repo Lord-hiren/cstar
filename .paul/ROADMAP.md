@@ -26,12 +26,18 @@ unlocks the next:
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
 | 3 | v0.5 | Native Interop | 11–14 | ✅ Code-complete (2026-12-19; all of SPEC §15; Windows CI of Phases 11–14 pending push) |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | ✅ Code-complete (2026-12-27; Linux and Windows CI green; milestone close pending) |
-| 5 | v0.7 | Package Manager | 20–23 | 📋 Planned |
+| 5 | v0.7 | Package Manager | 20–23 | 🚧 In progress (started 2026-12-27) |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
 | 7 | v0.9 | AI Training | 29–32 | 📋 Planned |
 | 8 | v0.10 | User-defined Rules | 33–36 | 📋 Planned |
 
 ## Current Milestone
+
+**v0.7 Package Manager** (v0.7.0)
+Status: 🚧 In progress — Phase 20 planning (20-01 planned 2026-12-27)
+Phases: 0 of 4 complete (details under Planned Milestones → v0.7)
+
+### Previous milestone: v0.6
 
 **v0.6 Built-in Server & JSON** (v0.6.0)
 Status: ✅ Code-complete — Phase 15 ✅ (2026-12-20), Phase 16 ✅ (2026-12-21); Phase 17 ✅ (2026-12-21); Phase 18 ✅ (2026-12-22); Phase 19 ✅ (2026-12-27; 19-01 ✅ 2026-12-22: Node.js baseline recorded; 19-02 ✅ 2026-12-23: size-class pages; 19-03 ✅ 2026-12-23: smaller instances; 19-04 ✅ 2026-12-24: the records gap; 19-05 ✅ 2026-12-24: the process manager on Linux; 19-06 ✅ 2026-12-27: start at boot, Windows green)
@@ -246,7 +252,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 20 | Manifest (`cstar.toml`) and lock file design | Likely |
+| 20 | 🚧 Planning — Manifest (`cstar.toml`) and lock file: 20-01 (planned 2026-12-27) SPEC §16 for the whole design, the manifest reader, imports from local package folders; 20-02 `cstar.lock` and imports of locked packages | Done in 20-01 planning |
 | 21 | `cstar add` / `install` from git: version resolution, cache | Unlikely |
 | 22 | `cstar new` project scaffolding and a publishing guide | Unlikely |
 | 23 | Hosted registry and package security (checksums, signing) | Likely (may be deferred) |
@@ -297,4 +303,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-27 (Phase 19 complete; v0.6 code-complete)*
+*Last updated: 2026-12-27 (v0.7 started; 20-01 planned)*
