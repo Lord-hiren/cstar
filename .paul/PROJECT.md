@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 code-complete (Phases 15–19): JSON, TCP sockets, the event loop, the HTTP server API, speed work against Node.js and a process manager (Linux and Windows CI green). v0.7 in progress: packages from git work on Linux (Phases 20–21), not yet run on Windows |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 code-complete (Phases 15–19): JSON, TCP sockets, the event loop, the HTTP server API, speed work against Node.js and a process manager (Linux and Windows CI green). v0.7 in progress: packages work on Linux, from `cstar new` to publishing with git (Phases 20–22), not yet run on Windows |
 | Last Updated | 2026-12-27 |
 
 ## Requirements
@@ -74,6 +74,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] Process manager: `cstar start/stop/restart/delete/list/logs` keeps programs running without a terminal, restarts them after a crash and keeps their logs; `cstar enable/disable` starts them with the computer (systemd user unit, Windows Run key at logon) (SPEC §10.1) — Phase 19 (Linux and Windows green in CI run 52063039468)
 - [x] Packages, first half: `cstar.toml` names packages in local folders and from git, `import` finds them by name, `cstar.lock` pins commit and checksum, and changed files are refused (SPEC §16) — Phase 20 (Linux; Windows not run)
 - [x] Packages, second half: `cstar add <git-url>` finds the newest version, writes it into `cstar.toml` and installs it, and updates packages; `cstar install` downloads with git, takes the lowest versions that satisfy everyone and records them in `cstar.lock`; nothing in a package is run (SPEC §16.9, §16.10) — Phase 21 (Linux; Windows not run)
+- [x] `cstar new hello` makes a program and `cstar new --package ports` a package with a test, both ready to run, and nothing is overwritten (SPEC §16.11); docs/guide/publishing.md leads from there to a version that others get with `cstar add`, and check_docs.py runs its commands — Phase 22 (Linux; Windows not run)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
 
@@ -85,7 +86,7 @@ and Linux, with servers, packages and low-level memory access built in.
 ### Planned (Next)
 
 - [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); Phase 19 done 2026-12-27 (speed vs Node.js, the process manager with start at boot). Code-complete, Linux and Windows green; the milestone close is next
-- [ ] v0.7 Package Manager (phases 20–23, started 2026-12-27): Phase 20 done 2026-12-27 (manifest and lock file); Phase 21 done 2026-12-27 (`cstar install`, `cstar add`)
+- [ ] v0.7 Package Manager (phases 20–23, started 2026-12-27): Phase 20 done 2026-12-27 (manifest and lock file); Phase 21 done 2026-12-27 (`cstar install`, `cstar add`); Phase 22 done 2026-12-27 (`cstar new`, publishing guide)
 - [ ] v0.8 Tensors & Auto-GPU
 - [ ] v0.9 AI Training
 - [ ] v0.10 User-defined Rules
@@ -134,7 +135,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | GPU/AI libraries are loaded at runtime, never linked | The same binary must run on machines without a GPU | 2026-11-04 | Proposed |
 | Auto-GPU for plain loops only when results are exact; tensor/AI code always uses GPU floats | Keeps the byte-identical output promise for normal code | 2026-11-04 | Proposed |
 | Server uses a single-threaded event loop (Node style) | Matches the single-threaded GC | 2026-11-04 | Active (Phase 17: callbacks on epoll/WSAPoll, SPEC §5.11.13) |
-| Packages come from git first, a hosted registry later | No server cost or registry attack surface at the start | 2026-11-04 | Active (Phases 20–21) |
+| Packages come from git first, a hosted registry later | No server cost or registry attack surface at the start | 2026-11-04 | Active (Phases 20–22) |
 | AI: cstar's own API on top of an existing C engine (e.g. ggml) | Writing kernels for every GPU vendor would take years; confirm in research | 2026-11-04 | Proposed |
 | Build the Windows checkout from WSL (`wsl -d Ubuntu-24.04 -- …`) | Keeps the Windows editor workflow; the toolchain is Linux-only until v0.4 | 2026-11-04 | Active |
 | LF line endings everywhere; test expectations stored byte-exact (`-text`) | CRLF broke the harness; autocrlf had silently corrupted a test file | 2026-11-04 | Active |
@@ -180,6 +181,8 @@ and Linux, with servers, packages and low-level memory access built in.
 | JSON floats use their own Python-repr writer; cstar's print display is unchanged (deferred decision) | Python parity for JSON without changing existing output | 2026-12-20 | Active |
 | Package versions: the lowest that satisfies everyone, one per program, fixed by commit and checksum in `cstar.lock`; compiling never uses the network; installing runs nothing from a package | Everyone who has a project compiles the same code; no install scripts to attack | 2026-12-27 | Active (Phases 20–21) |
 | cstar never writes a file into a project through a link, and a package never takes the name of one that is used from another URL | A cloned project or a package can be hostile; both were real holes, found before the code was pushed | 2026-12-27 | Active (Phase 21) |
+| Publishing a package is git only: one tag for each version, tried with a `file://` URL before the push, and a pushed tag never moves; no `cstar publish` before there is a registry | The trial finds the same mistakes; what such a command does depends on the registry | 2026-12-27 | Active (Phase 22) |
+| A guide with commands is run as a test (`console` blocks in check_docs.py, a local repository in place of GitHub) | A wrong line in a publishing guide costs every user of a package | 2026-12-27 | Active (Phase 22) |
 
 ## Success Metrics
 
@@ -212,4 +215,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-27 after Phase 21 (cstar install, cstar add)*
+*Last updated: 2026-12-27 after Phase 22 (cstar new, publishing guide)*
