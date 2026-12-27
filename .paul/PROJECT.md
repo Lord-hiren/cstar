@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 code-complete (Phases 15–19): JSON, TCP sockets, the event loop, the HTTP server API, speed work against Node.js and a process manager (Linux and Windows CI green). v0.7 in progress: packages work on Linux, from `cstar new` to publishing with git (Phases 20–22), not yet run on Windows |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 code-complete (Phases 15–19): JSON, TCP sockets, the event loop, the HTTP server API, speed work against Node.js and a process manager (Linux and Windows CI green). v0.7 closed 2026-12-27 with Phase 23 (hosted registry) deferred: packages work on Linux, from `cstar new` to publishing with git (Phases 20–22); on Windows the seven checks that use git failed in CI run 52086431425 through the harness, and the fix has not run there |
 | Last Updated | 2026-12-27 |
 
 ## Requirements
@@ -78,6 +78,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] An uncaught error in an imported file or package names that file by its full path, with its own line, at no cost while a program runs (SPEC §9.3; known issue 13) — Phase 22 (Linux; Windows not run)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (publishing pending your push)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
+- [x] **Milestone v0.7 Package Manager** — closed 2026-12-27 (3 phases, 6 plans; Phase 23 deferred; not released; Windows CI not green yet; see `.paul/MILESTONES.md`)
 
 ### Active (In Progress)
 
@@ -87,7 +88,7 @@ and Linux, with servers, packages and low-level memory access built in.
 ### Planned (Next)
 
 - [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); Phase 19 done 2026-12-27 (speed vs Node.js, the process manager with start at boot). Code-complete, Linux and Windows green; the milestone close is next
-- [ ] v0.7 Package Manager (phases 20–23, started 2026-12-27): Phase 20 done 2026-12-27 (manifest and lock file); Phase 21 done 2026-12-27 (`cstar install`, `cstar add`); Phase 22 done 2026-12-27 (`cstar new`, publishing guide)
+- [ ] Hosted registry, package signatures and `cstar publish` (Phase 23) — deferred 2026-12-27, unscheduled
 - [ ] v0.8 Tensors & Auto-GPU
 - [ ] v0.9 AI Training
 - [ ] v0.10 User-defined Rules
@@ -136,7 +137,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | GPU/AI libraries are loaded at runtime, never linked | The same binary must run on machines without a GPU | 2026-11-04 | Proposed |
 | Auto-GPU for plain loops only when results are exact; tensor/AI code always uses GPU floats | Keeps the byte-identical output promise for normal code | 2026-11-04 | Proposed |
 | Server uses a single-threaded event loop (Node style) | Matches the single-threaded GC | 2026-11-04 | Active (Phase 17: callbacks on epoll/WSAPoll, SPEC §5.11.13) |
-| Packages come from git first, a hosted registry later | No server cost or registry attack surface at the start | 2026-11-04 | Active (Phases 20–22) |
+| Packages come from git first, a hosted registry later | No server cost or registry attack surface at the start | 2026-11-04 | Active (Phases 20–22; the registry deferred 2026-12-27) |
 | AI: cstar's own API on top of an existing C engine (e.g. ggml) | Writing kernels for every GPU vendor would take years; confirm in research | 2026-11-04 | Proposed |
 | Build the Windows checkout from WSL (`wsl -d Ubuntu-24.04 -- …`) | Keeps the Windows editor workflow; the toolchain is Linux-only until v0.4 | 2026-11-04 | Active |
 | LF line endings everywhere; test expectations stored byte-exact (`-text`) | CRLF broke the harness; autocrlf had silently corrupted a test file | 2026-11-04 | Active |
@@ -191,7 +192,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
 | Test suite | 100% green on Linux and Windows | Linux 403/403 (387 cases + 16 checks), editor 1384/1384, docs 336 links + 55 samples (2026-12-08; earlier: 384/384 in a fresh clone, 2026-12-07). Windows: 387/387 cases + 8/8 end-to-end incl. `argenv_utf8` and HTTP (`make test-windows`, 2026-12-08). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. CI (run 48931696352, 2026-12-12): Windows 387/387 + 8/8; the installed `.deb` 403/403 on Ubuntu 22.04, Debian 12 and Ubuntu 24.04; the setup 9/9 on Windows Server 2022 and 2025 | On track |
-| Open known issues | 0 | 0 (#7–#10 closed in Phase 3) | Met |
+| Open known issues | 0 | 1 (#15, found 2026-12-27; #7–#14 closed) | Not met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
 | Install → first program | One installer, no separate compiler | Windows: the setup, then `cstar run hello.cst` in a new terminal (first program 1.6 s), nothing else installed; Linux: `apt install ./cstar_0.4.0_amd64.deb` brings clang along. 0.4.0 unsigned (SmartScreen warns) until SignPath | Met (0.4.0 built; publish pending) |
@@ -217,4 +218,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-27 after Phase 22 (cstar new, publishing guide, errors that name the imported file)*
+*Last updated: 2026-12-27 after v0.7 Package Manager*

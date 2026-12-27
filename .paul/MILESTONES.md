@@ -11,6 +11,7 @@ Completed milestone log for this project.
 | Milestone | Completed | Duration | Stats |
 |-----------|-----------|----------|-------|
 | v0.3 cstar Foundation (0.3.0) | 2026-11-17 | 9 days to the release (2026-11-04 → 2026-11-13), closed 2026-11-17 | 4 phases, 11 plans |
+| v0.7 Package Manager | 2026-12-27 | 1 day (2026-12-27) | 3 phases, 6 plans; Phase 23 deferred; not released, Windows CI not green yet |
 
 ---
 
@@ -83,5 +84,66 @@ Completed milestone log for this project.
 - The GitHub Release page for `v0.3.0`, which you create (notes prepared).
 
 Archive: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
+
+---
+
+## ✅ v0.7 Package Manager
+
+**Completed:** 2026-12-27, on your decision, with Phase 23 (hosted registry, signing) deferred to the backlog
+**Duration:** 1 day (2026-12-27)
+**Not released:** the version is still 0.4.0, and there is no `v0.7.0` tag, because a `v*` tag starts the release
+job and must equal `make print-version`. v0.4, v0.5 and v0.6 are code-complete and not closed; they wait on
+publishing 0.4.0.
+
+### Stats
+
+| Metric | Value |
+|--------|-------|
+| Phases | 3 of 4 (manifest and lock file, add and install, new projects and publishing); Phase 23 deferred |
+| Plans | 6 (2 + 2 + 2) |
+| Commits | 33 since `c437da8`, up to `dcda57d` |
+| Repository diff | 135 files, +8,619 / −371 |
+| Test suite (Linux) | 553 checks (514 cases + 39) → **586** (530 + 56); smoke 1775 → **1786**; docs 446 links, 72 samples, 36 commands |
+| Known issues | 11–14 fixed; **15 open** (found at the close) |
+
+### Windows at the close
+
+- CI run 52086431425 on `0e042b0` (the end of plan 22-01): every job green except `windows-test`. There all 514
+  cases passed and 7 of 37 end-to-end checks failed.
+- Cause: the harness gave cstar the `mingw64/bin/git.exe` of Git Bash, which needs `sh` on `PATH` for `file://`
+  repositories. Seven checks use git; a stand-in git with the same error fails the same seven on Linux, with the
+  same messages.
+- The harness now uses Git's `cmd` folder, as a normal installation does. This has not run on Windows. Until it has,
+  `cstar install` and `cstar add` are unproven there, and so are plan 22-02 and the fixes of issues 11, 12 and 14.
+
+### Key Accomplishments
+
+- **Packages by name.** `cstar.toml` names packages in local folders and from git, and `import` finds them (SPEC §16).
+- **The same code for everyone.** `cstar.lock` pins commit and checksum, and changed files are refused.
+- **`cstar install` and `cstar add`** choose versions, download with git and run nothing from a package.
+- **`cstar new`** makes a program or a package that runs at once and overwrites nothing.
+- **A publishing guide that is run as a test**, from an empty folder to a version that others can add.
+- **An uncaught error in an imported file names that file** (known issue 13), at no cost while a program runs.
+- **Known issues 11, 12 and 14 fixed**: `repr()` of vectors, unused variables in the generated C, name clashes.
+
+### Key Decisions
+
+| Decision | Date |
+|----------|------|
+| Lowest version that satisfies everyone, one per program, fixed by commit and checksum; compiling never uses the network | 2026-12-27 |
+| cstar never writes into a project through a link; a package never takes the name of one used from another URL | 2026-12-27 |
+| Publishing is git only: one tag for each version, and a pushed tag never moves | 2026-12-27 |
+| One number stands for file and line; an imported file is named by its full path | 2026-12-27 |
+| Phase 23 deferred: packages work from any git server without one | 2026-12-27 |
+
+### Carried Forward
+
+- Push, and get `windows-test` green (yours to push).
+- Phase 23: hosted registry, signatures, `cstar publish`.
+- Known issue 15: two first runs of one program at the same moment.
+- README.md and INSTALL.md start with `cstar new` when 0.7 is released.
+- No package has been installed from a public server yet.
+
+Archive: [milestones/v0.7.0-ROADMAP.md](milestones/v0.7.0-ROADMAP.md)
 
 ---

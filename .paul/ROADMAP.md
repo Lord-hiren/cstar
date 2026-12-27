@@ -26,7 +26,7 @@ unlocks the next:
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
 | 3 | v0.5 | Native Interop | 11–14 | ✅ Code-complete (2026-12-19; all of SPEC §15; Windows CI of Phases 11–14 pending push) |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | ✅ Code-complete (2026-12-27; Linux and Windows CI green; milestone close pending) |
-| 5 | v0.7 | Package Manager | 20–23 | 🚧 In progress (started 2026-12-27) |
+| 5 | v0.7 | Package Manager | 20–22 | ✅ Complete (2026-12-27; Phase 23 deferred; not released, Windows CI not green yet) |
 | 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
 | 7 | v0.9 | AI Training | 29–32 | 📋 Planned |
 | 8 | v0.10 | User-defined Rules | 33–36 | 📋 Planned |
@@ -34,8 +34,13 @@ unlocks the next:
 ## Current Milestone
 
 **v0.7 Package Manager** (v0.7.0)
-Status: 🚧 In progress — Phase 20 ✅ (2026-12-27: cstar.toml, local packages, cstar.lock; Windows not run); Phase 21 ✅ (2026-12-27: cstar install, cstar add; Windows not run); Phase 22 ✅ (2026-12-27: cstar new, publishing guide, errors name the imported file; Windows not run); Phase 23 open (may be deferred)
-Phases: 3 of 4 complete (details under Planned Milestones → v0.7)
+Status: ✅ Complete (Phase 23 deferred; `windows-test` must still go green after the next push)
+Completed: 2026-12-27
+Phases: 3 of 3 (20, 21, 22); summary in [MILESTONES.md](MILESTONES.md)
+
+## Next Milestone
+
+v0.8 Tensors & Auto-GPU is next in the order. Run /paul:discuss-milestone or /paul:milestone to define it.
 
 ### Previous milestone: v0.6
 
@@ -217,6 +222,20 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 </details>
 
+<details>
+<summary>v0.7 Package Manager — 2026-12-27 (3 phases, 6 plans; not released)</summary>
+
+| Phase | Name | Plans | Completed |
+|-------|------|-------|-----------|
+| 20 | Manifest and lock file | 2/2 | 2026-12-27 |
+| 21 | Add and install | 2/2 | 2026-12-27 |
+| 22 | New projects and publishing | 2/2 | 2026-12-27 |
+| 23 | Hosted registry and package security | – | Deferred |
+
+Archive: [milestones/v0.7.0-ROADMAP.md](milestones/v0.7.0-ROADMAP.md)
+
+</details>
+
 ## 📋 Planned Milestones
 
 ### v0.5 Native Interop
@@ -255,7 +274,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 | 20 | ✅ 2026-12-27 — Manifest (`cstar.toml`) and lock file: 20-01 (✅ 2026-12-27, Linux) SPEC §16 for the whole design, the manifest reader, imports from local package folders; 20-02 (✅ 2026-12-27, Linux) `cstar.lock` and imports of installed packages | Done in 20-01 planning |
 | 21 | ✅ 2026-12-27 — `cstar add` / `install` from git: 21-01 (✅ 2026-12-27, Linux) `cstar install`: version choice, download, `cstar.lock`; 21-02 (✅ 2026-12-27, Linux) `cstar add`: newest version, edit of `cstar.toml`, update | Done in 21-01 planning |
 | 22 | ✅ 2026-12-27 — 22-01 (✅ 2026-12-27, Linux) `cstar new` for programs and packages, and a publishing guide that is run as a test; 22-02 (✅ 2026-12-27, Linux) known issue 13: an uncaught error in an imported file names that file | Done in 22-01 planning |
-| 23 | Hosted registry and package security (checksums, signing) | Likely (may be deferred) |
+| 23 | ⏸ Deferred 2026-12-27 to the backlog — Hosted registry and package security (signing) | Likely |
 
 ### v0.8 Tensors & Auto-GPU
 
@@ -296,6 +315,7 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ## Backlog (unscheduled)
 
+- Phase 23, deferred from v0.7 on 2026-12-27: a hosted registry, package signatures, `cstar publish`
 - Generators and async/await (may be pulled into v0.6 for the server)
 - Inheritance, lambdas, multi-name `for a, b in …`, f-strings
 - Standard library modules: `net`, `web`, `proc`, `parse` (SPEC §13)
@@ -303,4 +323,4 @@ Full phase details: [milestones/v0.3.0-ROADMAP.md](milestones/v0.3.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-27 (Phase 22 done)*
+*Last updated: 2026-12-27 (v0.7 closed, Phase 23 deferred)*

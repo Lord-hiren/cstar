@@ -11,22 +11,22 @@ about: "cstar"
 See: .paul/PROJECT.md (updated 2026-12-27 — after Phase 22, plan 22-02)
 
 **Core value:** Write code as freely as JavaScript or Python and get speed that matches or beats C, on Windows and Linux.
-**Current focus:** v0.7 Package Manager — Phases 20 (manifest and lock file), 21 (add and install) and 22 (new projects and publishing) done 2026-12-27 on Linux; Phase 23 (hosted registry) open, may be deferred. Before, v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done; Phase 18 (HTTP server API) done (http_app + app.static); Phase 19 (benchmarks vs Node.js, speed, pm2-style process manager) done: 19-01 ✓ (baseline vs Node.js in docs/performance/vs-node.md: server 1.54–1.90× ahead, ptrlist 0.62–0.73×, wordfreq 0.19–0.26×); 19-02 ✓ (GC blocks ≤ 512 B from size-class pages: wordfreq 4.74× faster, now 0.90× kernel / 1.07× wall of Node.js; server 1.44–1.98×; ptrlist 0.77× / 0.67×); 19-03 ✓ (128-byte instances through shapes: records 4.04× and ptrlist 1.23× faster; vs Node.js ptrlist 0.75× / 0.75×, records 0.29× / 0.54×); 19-04 ✓ (method site caches + object number lane: records 4.70× faster, now 1.29× / 1.50× of Node.js; particles 5.80×, 0.90× / 1.24×); 19-05 ✓ (cstar start/stop/restart/delete/list/logs); 19-06 ✓ (cstar enable/disable; everything green on Windows). v0.6 is code-complete. Still open: close v0.6; publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
+**Current focus:** v0.7 Package Manager closed 2026-12-27 (Phase 23 deferred); next v0.8. Before: v0.7 Package Manager — Phases 20 (manifest and lock file), 21 (add and install) and 22 (new projects and publishing) done 2026-12-27 on Linux; Phase 23 (hosted registry) open, may be deferred. Before, v0.6 Built-in Server & JSON — Phase 16 (TCP sockets) done; Phase 17 (event loop) done; Phase 18 (HTTP server API) done (http_app + app.static); Phase 19 (benchmarks vs Node.js, speed, pm2-style process manager) done: 19-01 ✓ (baseline vs Node.js in docs/performance/vs-node.md: server 1.54–1.90× ahead, ptrlist 0.62–0.73×, wordfreq 0.19–0.26×); 19-02 ✓ (GC blocks ≤ 512 B from size-class pages: wordfreq 4.74× faster, now 0.90× kernel / 1.07× wall of Node.js; server 1.44–1.98×; ptrlist 0.77× / 0.67×); 19-03 ✓ (128-byte instances through shapes: records 4.04× and ptrlist 1.23× faster; vs Node.js ptrlist 0.75× / 0.75×, records 0.29× / 0.54×); 19-04 ✓ (method site caches + object number lane: records 4.70× faster, now 1.29× / 1.50× of Node.js; particles 5.80×, 0.90× / 1.24×); 19-05 ✓ (cstar start/stop/restart/delete/list/logs); 19-06 ✓ (cstar enable/disable; everything green on Windows). v0.6 is code-complete. Still open: close v0.6; publish 0.4.0 (the tag's CI failed on a compiler warning), close v0.4/v0.5
 
 ## Current Position
 
-Milestone: v0.7 Package Manager (started 2026-12-27; v0.4, v0.5 and v0.6 code-complete, their closes wait on publishing 0.4.0)
-Phase: 23 of 23 — 4th of 4 in v0.7 (Hosted registry and package security; may be deferred) — Not started
-Plan: none (22-02 complete)
-Status: Phase 22 complete; next is your choice (see Next action)
-Last activity: 2026-12-27 — Known issues 11 and 12 fixed on request, without a plan (repr/ascii of vectors; no unused variables in gen.c, new harness check generated_c_warnings); no known issue is open. Gates: make test 586/0, smoke 1786/0, docs 446/72/36, make windows 0 warnings, gen.c of 427 programs identical except for the declarations of number slots; Windows not run. Before: Known issue 14 fixed on request, without a plan: every kind of generated C name has its own prefix (also fib/fib_i, n/ok_n, abi, captured alloc/pinned, and variable.a b_c / variable.a_b c, which silently shared one value); case fn_generated_names. Gates: make test 584/0, smoke 1786/0, docs 446/72/36, make windows 0 warnings, gen.c of 426 programs identical except for the names; Windows not run. Before: UNIFY 22-02 done (.paul/phases/22-new-and-publishing/22-02-SUMMARY.md), Phase 22 closed again. APPLY 22-02 done: known issue 13 fixed. Gates: make test 583/0, smoke 1786/0, docs 446/0 + 72/0 + 36 commands/0, make windows 0 warnings, A/B 528 cases: only the 12 new cases differ, in the file name (rt_tcp_refused varies under either driver); gen.c identical for all 385 programs without imports; new cases clean under ASan/UBSan; 4 planted bugs caught (a fifth was harmless); Windows not run. Found: known issue 14 (a global named `roots` does not compile). Before: 2026-12-27 — Created .paul/phases/22-new-and-publishing/22-02-PLAN.md (an uncaught error in an imported file names that file). Before: 2026-12-27 — APPLY and UNIFY 22-01 done (.paul/phases/22-new-and-publishing/22-01-SUMMARY.md), Phase 22 closed. Gates: CI=true make test 568/0, smoke 1786/0, docs 445/0 + 72/0 + 36 commands/0, make windows sdk 0 warnings, A/B 514 cases 0 differ, 365 package names, both new checks under ASan/UBSan, 8 planted bugs and 3 mistakes in the guide caught; Windows not run. Found: known issue 13 (an uncaught error in an imported file names the wrong file). Before: 2026-12-27 — 21-02 unified (.paul/phases/21-add-and-install/21-02-SUMMARY.md), Phase 21 closed; the status note of SPEC §16 corrected (904de78); created .paul/phases/22-new-and-publishing/22-01-PLAN.md (cstar new for programs and packages; a publishing guide that is run as a test).
+Milestone: Awaiting next milestone (v0.4, v0.5 and v0.6 code-complete, their closes wait on publishing 0.4.0)
+Phase: None active
+Plan: None
+Status: Milestone v0.7 Package Manager complete, Phase 23 deferred — ready for next; windows-test not green yet
+Last activity: 2026-12-27 — Milestone v0.7 closed (no tag). CI run 52086431425 on 0e042b0: windows-test failed 7 pkg_* checks, because the harness gave cstar mingw64/bin/git.exe, which needs sh on PATH for file://; it now uses Git's cmd folder (not run on Windows). Known issue 15 recorded. Before: Known issues 11 and 12 fixed on request, without a plan (repr/ascii of vectors; no unused variables in gen.c, new harness check generated_c_warnings); no known issue is open. Gates: make test 586/0, smoke 1786/0, docs 446/72/36, make windows 0 warnings, gen.c of 427 programs identical except for the declarations of number slots; Windows not run. Before: Known issue 14 fixed on request, without a plan: every kind of generated C name has its own prefix (also fib/fib_i, n/ok_n, abi, captured alloc/pinned, and variable.a b_c / variable.a_b c, which silently shared one value); case fn_generated_names. Gates: make test 584/0, smoke 1786/0, docs 446/72/36, make windows 0 warnings, gen.c of 426 programs identical except for the names; Windows not run. Before: UNIFY 22-02 done (.paul/phases/22-new-and-publishing/22-02-SUMMARY.md), Phase 22 closed again. APPLY 22-02 done: known issue 13 fixed. Gates: make test 583/0, smoke 1786/0, docs 446/0 + 72/0 + 36 commands/0, make windows 0 warnings, A/B 528 cases: only the 12 new cases differ, in the file name (rt_tcp_refused varies under either driver); gen.c identical for all 385 programs without imports; new cases clean under ASan/UBSan; 4 planted bugs caught (a fifth was harmless); Windows not run. Found: known issue 14 (a global named `roots` does not compile). Before: 2026-12-27 — Created .paul/phases/22-new-and-publishing/22-02-PLAN.md (an uncaught error in an imported file names that file). Before: 2026-12-27 — APPLY and UNIFY 22-01 done (.paul/phases/22-new-and-publishing/22-01-SUMMARY.md), Phase 22 closed. Gates: CI=true make test 568/0, smoke 1786/0, docs 445/0 + 72/0 + 36 commands/0, make windows sdk 0 warnings, A/B 514 cases 0 differ, 365 package names, both new checks under ASan/UBSan, 8 planted bugs and 3 mistakes in the guide caught; Windows not run. Found: known issue 13 (an uncaught error in an imported file names the wrong file). Before: 2026-12-27 — 21-02 unified (.paul/phases/21-add-and-install/21-02-SUMMARY.md), Phase 21 closed; the status note of SPEC §16 corrected (904de78); created .paul/phases/22-new-and-publishing/22-01-PLAN.md (cstar new for programs and packages; a publishing guide that is run as a test).
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
 - v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed only in linux Build on a compiler warning; the same commit 96bd795 was green on main run 50580043793 13 min earlier; probable cause: clang 18's AVX10 feature warning on a newer runner CPU, fixed on phase-16-tcp-sockets in d6508d4 — the tag's commit still has it; log not yet seen)
 - v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
 - v0.6 Built-in Server & JSON: [██████████] 100% (5 of 5 phases; milestone close pending)
-- v0.7 Package Manager: [███████░░░] 75% (3 of 4 phases)
+- v0.7 Package Manager: [██████████] 100% ✓ (Phase 23 deferred; Windows CI to go green)
 - Phase 22: [██████████] 100% ✓ (22-01 cstar new, publishing guide; 22-02 errors name the imported file; Windows not run)
 - Phase 21: [██████████] 100% ✓ (21-01 cstar install, 21-02 cstar add; Windows not run)
 - Phase 20: [██████████] 100% ✓ (20-01 cstar.toml and local packages, 20-02 cstar.lock; Windows not run)
@@ -41,7 +41,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [22-02 complete, Phase 22 closed]
+  ○        ○        ○     [Milestone complete - ready for next]
 ```
 
 ## Accumulated Context
@@ -153,9 +153,10 @@ Full decision log: PROJECT.md → Key Decisions.
 
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
-| Push phase-20-package-manifest and check windows-test: the fourteen pkg_* checks have never run on Windows | 20-01, 20-02, 21-01, 21-02, 22-01 | S (you push) | Next push |
+| Push phase-20-package-manifest again and check windows-test: 7 pkg_* checks failed in run 52086431425 (harness, fixed, not run on Windows); 22-02 and issues 11, 12, 14 have not run there either | v0.7 close | S (you push) | Next push |
+| Known issue 15: two simultaneous first runs of one program, one fails with `Text file busy` | v0.7 close | S | Next driver work |
 | No package has been installed from a public server yet; a first real package on GitHub is yours to publish (docs/guide/publishing.md) | 21-01, 21-02, 22-01 | S (you) | Any time |
-| `cstar publish` (check, tag and push in one step), so that a wrong tag can't stop `cstar add` for all users of a package | 22-01 planning | M | Phase 23 |
+| `cstar publish` (check, tag and push in one step), so that a wrong tag can't stop `cstar add` for all users of a package | 22-01 planning | M | Phase 23 (deferred) |
 | README.md and INSTALL.md: start with `cstar new` (they describe 0.4.0 until then) | 22-01 planning | S | Release of 0.7 |
 | ptrlist (a linked-list walk) runs at 0.85× (kernel) / 0.78× (wall) of Node.js; candidates: object size (cs_value is 32 bytes), `if`, `while` and `/` in the object number lane (watch build time) | 19-03, 19-04 | L | A later speed plan |
 | Programs cannot react to `cstar stop` (no signal handling in the language) | 19-05 | M | Decide (SPEC change) |
@@ -165,8 +166,6 @@ Full decision log: PROJECT.md → Key Decisions.
 | D-12: the membership TypeError names the retired `->` operator (`unsupported operand types for ->: …`); normative in m2a/m2b + 7 test expectations — changing it to `in` means contract + SPEC + tests together | 02-05 | S | When convenient (a deliberate wording decision) |
 | Auto-GPU float policy; "freely code in app" meaning (memory-access scope settled in SPEC §15, 2026-12-16) | Init | S | v0.8 / v0.4 planning |
 | (Done: Windows CI of 11–14 green on main run 50580043793.) Push main and phase-11 … phase-14 (main now carries Phases 11–14) and get every CI job green: windows-test runs every cfn_/ext_/ptr_/buffer/proc_ case, extern_dll_search, extern_retry_win, extern_cache_win and procmem_other_win/denied_win (pid 4)/gone_win (likely failure points: bash calling the SDK's clang.exe; the canonical folder in extern_retry_win; PATH reaching the bare .exe; GetProcessHandleCount bound in gc_proc_handles; the read-only-page line of proc_errors). Fix failures with regression cases | 12-01 … 14-02 | S (you push) | Next session with GitHub credentials |
-| Known issues 11 (repr/ascii of fvec/ivec is empty) and 12 (unused `cs_ng_ok_<g>` under -Wall), both pre-existing, found in 14-01 | 14-01 | S | Any runtime/codegen plan |
-| The native-int lane can emit `cs_nl_<v>`/`cs_nl_ok_<v>` that are set but never read (`-Wunused-but-set-variable` under `-Wall -Wextra`, e.g. `for i in range(n)` whose body never reads `i`); the 12-02 driver emits the same; the driver doesn't pass `-Wall`, so no user sees it | 13-01 | S | Any codegen plan |
 | Windows paths over 260 characters need `\\?\` or a long-path manifest; `clang` is found as `clang.exe` only (no `.cmd`/`.bat` wrappers). (The narrow-path `gen.c` write was fixed in 06-01; the setup refuses install folders over 150 characters since 07-02, the SDK's longest path being 80.) | 05-02 | S | Phase 10 |
 | lintian on the `.deb`: `malformed-contact` (no e-mail by choice), `no-changelog`, `no-manual-page` | 07-02 | S | Phase 10 |
 | http_app replies have no `Date` header (SPEC §5.11.14); RFC 9110 §6.6.1 asks an origin server with a clock for one (Node sends it; a cached per-second string is cheap) | 19-01 | S | Decide (SPEC change) |
@@ -222,9 +221,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-27
-Stopped at: Phase 22 complete (22-01, 22-02)
-Next action: Push phase-20-package-manifest (yours) and check the Windows jobs; then decide on Phase 23 (hosted registry): plan it, or defer it and close v0.7. Yours, any time: re-run the failed job of run 50581168193 to publish 0.4.0 (possible for about 30 days after it ran)
-Resume file: .paul/phases/22-new-and-publishing/22-02-SUMMARY.md
+Stopped at: Milestone v0.7 Package Manager complete
+Next action: Push phase-20-package-manifest (yours) and check windows-test; then /paul:discuss-milestone for v0.8. Yours, any time: re-run the failed job of run 50581168193 to publish 0.4.0 (possible for about 30 days after it ran)
+Resume file: .paul/MILESTONES.md
 
 ---
 *STATE.md — Updated after every significant action*

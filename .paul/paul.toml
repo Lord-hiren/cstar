@@ -11,13 +11,13 @@ source = "https://chrisai.cv/skool"
 [milestone]
 name = "v0.7 Package Manager"
 version = "0.7.0"
-status = "in_progress"
-phases = 4
+status = "complete"
+phases = 3
 
 [phase]
 number = 23
 name = "Hosted registry and package security"
-status = "not_started"
+status = "deferred"
 plans_completed = 0
 
 [loop]
@@ -30,4 +30,4 @@ groom = true
 total_plans = 53
 total_phases = 40
 phases_completed = 22
-last_activity = "2026-12-27T09:32:19Z"
+last_activity = "2026-12-27T09:50:13Z"
