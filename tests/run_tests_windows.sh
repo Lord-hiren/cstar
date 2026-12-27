@@ -531,13 +531,17 @@ fi
 
 # Packages (SPEC §16): tests/pkg/run.sh, as on Linux, without
 # pkg_owner (Windows does not compare owners).
-pkg_checks="pkg_path pkg_errors pkg_isolation pkg_lock pkg_changed pkg_lock_errors"
+pkg_checks="pkg_path pkg_errors pkg_isolation pkg_lock pkg_changed pkg_lock_errors pkg_install pkg_versions pkg_hostile pkg_install_errors"
 rm -rf "$w/pkg"
 mkdir "$w/pkg"
 # shellcheck disable=SC2086
-/usr/bin/timeout -k 10 180 bash tests/pkg/run.sh "$w/pkg" $pkg_checks \
+/usr/bin/timeout -k 10 300 bash tests/pkg/run.sh "$w/pkg" $pkg_checks \
   >"$w/pkg.txt" 2>&1 </dev/null
 for c in $pkg_checks; do
+  if [ -f "$w/pkg/$c.skip" ]; then
+    e2e_skipped "$c" "$(cat "$w/pkg/$c.skip")"
+    continue
+  fi
   d="$(cat "$w/pkg/$c.detail" 2>/dev/null || {
     echo "  no result:"
     tail -n 5 "$w/pkg.txt" | cut -c1-300 | sed 's/^/    /'

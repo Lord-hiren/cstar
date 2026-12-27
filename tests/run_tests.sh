@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus forty-six CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus fifty CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -33,7 +33,7 @@
 # memory (procmem_other, procmem_denied, procmem_gone; tests/procmem/),
 # no warning about the CPU from clang 18 on an AVX10 machine
 # (clang_avx10_quiet), the twelve checks of the background-program commands
-# (pm_*; tests/pm/run.sh, needs ps, setsid and python3), and the seven of packages
+# (pm_*; tests/pm/run.sh, needs ps, setsid and python3), and the eleven of packages
 # (pkg_*; tests/pkg/run.sh; pkg_owner needs root or sudo).
 # A check that cannot run on this machine is reported as SKIP; under CI
 # (CI=true) a skip fails the run.
@@ -108,7 +108,7 @@ fi
 # its results are reported at the end.
 # Packages (SPEC §16): tests/pkg/run.sh, beside the cases too. Its results are
 # read at the end.
-pkg_checks="pkg_path pkg_errors pkg_isolation pkg_owner pkg_lock pkg_changed pkg_lock_errors"
+pkg_checks="pkg_path pkg_errors pkg_isolation pkg_owner pkg_lock pkg_changed pkg_lock_errors pkg_install pkg_versions pkg_hostile pkg_install_errors"
 mkdir "$work/pkg"
 # shellcheck disable=SC2086
 CSTAR_BIN="$repo_root/$cstar" bash tests/pkg/run.sh "$work/pkg" $pkg_checks \

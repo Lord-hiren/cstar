@@ -20,6 +20,8 @@
 #                  cached program, cstar.lock with CRLF; git is never started
 #   pkg_changed    a changed, missing, added or linked file of such a package
 #   pkg_lock_errors  every message of §16.6, and one name in two places
+#   pkg_install, pkg_versions, pkg_hostile, pkg_install_errors  `cstar install`
+#                  (git_checks.sh)
 work="$(cd "$1" && pwd)"
 shift
 unset CSTAR_PATH CSTAR_PROJECT
@@ -73,6 +75,7 @@ three_packages() {
   printf 'import ports\nfrom ports.tcp import mark\nimport ports.net.query as n\nprint(ports.hi("a"), mark(), n.q())\n' >app/src/main.cst
 }
 
+. "$(dirname "$0")/git_checks.sh"
 # Python is python3 or python, whichever really runs (Windows has an alias that
 # only opens the Store).
 python=""
@@ -428,7 +431,7 @@ pkg_lock_errors() {
   installed_packages
   local at="/app/cstar.toml:5:1: error: " main=app/src/main.cst
   local no="cstar.lock does not match cstar.toml; run 'cstar install'"
-  local broken="cstar.lock is damaged; run 'cstar install'"
+  local broken="cstar.lock is damaged; restore it, or delete it and run 'cstar install'"
   cp app/cstar.lock good
   # with SED TEXT: the message for an edited cstar.lock.
   with() {

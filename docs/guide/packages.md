@@ -4,10 +4,8 @@ A **package** is a folder of `.cst` files with a name and a version. Your
 program names the packages it uses in a file `cstar.toml` and imports them by
 name, wherever their folders are.
 
-> **Status (0.7, in development).** Packages in local folders work. cstar also
-> compiles packages from git once they are installed, but the command that
-> installs them, `cstar install`, comes with the next step of 0.7. Until then a
-> program that imports one stops with an error that names this command.
+> **Status (0.7, in development).** Packages in local folders and from git work.
+> A command that adds a package to `cstar.toml` for you is still to come.
 
 ## Make a package and use it
 
@@ -117,7 +115,38 @@ never picks up a file from the folder you happen to be in.
 - **One package per name.** If two packages name different folders for the same
   package, that is an error.
 
-## Packages from git and `cstar.lock`
+## Packages from git
+
+Name the package in `cstar.toml` with its URL and a version:
+
+```text
+[dependencies]
+report = { git = "https://github.com/someone/report", version = "1.2.0" }
+```
+
+Then run this in the folder of your project (or below it):
+
+```text
+$ cstar install
+installed report 1.2.0
+```
+
+Now `import report` works. `cstar install` needs `git`; `cstar run` and
+`cstar build` never download anything. Private repositories work with the keys
+and passwords that `git clone` uses.
+
+**Which version you get.** `version = "1.2.0"` asks for 1.2.0 or a later
+compatible version: `1.x.y`, or for `0.2.0` only `0.2.x`. cstar takes the
+*lowest* version that satisfies you and all packages that you use. A newer
+release changes nothing until some `cstar.toml` asks for it. To update a package,
+write a higher version and run `cstar install` again.
+
+**Nothing in a package is run** when it is installed. There are no install scripts,
+and cstar refuses packages with links, submodules or file names that could
+write somewhere else. Your program does run the package's code, so use only
+packages that you trust.
+
+## The file `cstar.lock`
 
 The file `cstar.lock`, next to `cstar.toml`, records for each package from git
 the exact commit and a checksum of its files. So everyone who has your project
@@ -125,12 +154,15 @@ compiles the same code.
 
 - **Commit it** together with `cstar.toml`. If only one of them changed, cstar
   says `cstar.lock does not match cstar.toml`.
+- **Got a project with a `cstar.lock`?** Run `cstar install` once. You get exactly
+  the listed commits, even if the author moved a version tag since.
 - **Don't edit it.** cstar accepts it only as it wrote it. After a merge
-  conflict, it has to be written again.
+  conflict, take one side's file, or delete it, and run `cstar install`.
 - **Installed packages are not for editing either.** They are in cstar's cache
   (`~/.cache/cstar/packages/`, on Windows `%LOCALAPPDATA%\cstar\packages\`), and
   all your projects share them. Before cstar compiles, it compares every file
   with the checksum and stops if one was changed, added or removed.
+  `cstar install` repairs the package.
 - To work on a package, get its repository and use it with `path`.
 
 ## If something is wrong

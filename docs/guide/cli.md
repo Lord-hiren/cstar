@@ -10,6 +10,7 @@ cstar start | stop | restart | delete <name>
 cstar enable | disable <name>
 cstar list
 cstar logs  <name> [-n <lines>] [-f]
+cstar install                          # download the packages of cstar.toml
 cstar --help | -h
 cstar --version | -v                    # prints: cstar 0.4.0
 ```
@@ -100,6 +101,14 @@ Lexer and parser errors stop at the *first* error. The semantic pass reports
 
 Keep programs running in the background, start them again after a crash and
 read their output: see [background programs](processes.md) (SPEC §10.1).
+
+### `install`
+
+Downloads the [packages from git](packages.md#packages-from-git) that the nearest
+`cstar.toml` (in the current folder or above it) names, and writes `cstar.lock`. It
+is the only command that uses the network and `git`. It prints a line for each
+package that it installed, or `everything is installed`. The packages are kept in
+`packages/` in the cache directory; you can delete that folder and install again.
 
 ## Exit codes
 

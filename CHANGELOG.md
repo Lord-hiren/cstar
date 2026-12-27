@@ -70,9 +70,12 @@ the Unreleased section use the names of their time. For the narrative see
 - **Packages in local folders** (SPEC §16): a file `cstar.toml` names the
   packages that a program uses (`ports = { path = "../ports" }`), and
   `import ports` finds them from any folder. A package sees only its own files
-  and what its own `cstar.toml` names. Installed packages from git are
-  compiled when their files match the checksum in `cstar.lock`; the command
-  that installs them is still to come. See [packages](docs/guide/packages.md).
+  and what its own `cstar.toml` names. See [packages](docs/guide/packages.md).
+- **`cstar install`** (SPEC §16.9) downloads the packages from git that
+  `cstar.toml` names (`{ git = "<url>", version = "1.2.0" }`), takes the lowest
+  versions that satisfy every package, and records commits and checksums in
+  `cstar.lock`. Nothing in a package is run, and cstar does not compile a
+  package whose files were changed.
 - **`CSTAR_UNBUFFERED=1`** in a program's environment makes each `print`
   appear at once in a file or pipe, as on a terminal.
 - **Benchmarks against Node.js.** `bash bench/run-server.sh` serves the same
