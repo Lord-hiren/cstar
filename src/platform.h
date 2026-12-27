@@ -64,6 +64,10 @@ void remove_dir(const std::string& path);  // empty directories only
 bool rename_replace(const std::string& from, const std::string& to);
 // Absolute path with links and `.`/`..` resolved; "" when it does not exist.
 std::string canonical_path(const std::string& path);
+// Whether `path` was put there by someone the user relies on when compiling
+// `source`: the owner of `source`, the current user or root. A link's own owner
+// counts too. Windows: always true (folder permissions keep others out).
+bool has_trusted_owner(const std::string& path, const std::string& source);
 // The process's current working directory; "" when it cannot be read.
 std::string current_dir();
 

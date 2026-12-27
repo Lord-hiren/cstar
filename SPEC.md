@@ -4430,7 +4430,8 @@ For a dependency `p` in folder `D`:
 
 - **Its own name** means the project's or package's `name`, for its own folder. So the tests and examples
   of a package import it the way its users do.
-- **A local file wins** over a dependency of the same name.
+- **A local file wins** over a dependency of the same name. When that file lies in the folder of the dependency
+  (a package inside the project, or below the current working directory), it is the package's file.
 - **Only what is named.** A program can't import a package that only its dependency names. It has to name
   the package itself.
 - A file belongs to the package through which it was first imported. A file found in the current working

@@ -23,4 +23,8 @@ bool parse_source(const std::string& file_path, const std::string& source,
 // Reports ALL semantic errors through `diags`; returns false if any.
 bool semantic_check(Program& out, Diagnostics& diags);
 
+// Whether `name` is a reserved builtin name (SPEC §3.5; no keywords, no
+// shadowable builtins).
+bool is_reserved_builtin(const std::string& name);
+
 }  // namespace cstar

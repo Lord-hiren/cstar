@@ -3,8 +3,9 @@
 // Link pipeline (called by the CLI after parse_source and before
 // semantic_check):
 //   1. Resolve every `import m` / `from m import x` to a source file
-//      (relative to the importing file, the working directory, then
-//      $CSTAR_PATH), parse it once, and reject cycles.
+//      (relative to the importing file, the working directory, the
+//      project's folder and packages (SPEC §16.4), then $CSTAR_PATH), parse
+//      it once, and reject cycles.
 //   2. Rename each imported module's top-level declarations to
 //      `__csm<id>_<name>` and rewrite that module's own global references.
 //      `from` imports and `module.name` references in the importer are
@@ -40,9 +41,11 @@ struct LinkResult {
 // Expands imports in `program` (already parsed from `entry_path`).
 // strict=false is run/build mode: unreachable imported declarations are
 // removed before semantic analysis. strict=true is check mode: every
-// imported declaration is validated. Returns false after reporting errors.
+// imported declaration is validated. `cstar_version` is this cstar's, for
+// packages that need a newer one. Returns false after reporting errors.
 bool link_imports(Program& program, const std::string& entry_path,
-                  bool strict, LinkResult& result, Diagnostics& diags);
+                  bool strict, const std::string& cstar_version,
+                  LinkResult& result, Diagnostics& diags);
 
 // SPEC §15.3: resolves every `cinclude "file.h"` (after link_imports, so
 // module items are included) from the folder of the .cst file that names

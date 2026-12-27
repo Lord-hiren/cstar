@@ -17,6 +17,7 @@
 
 #include "builtins.h"  // shadowable builtins (SPEC §3.5)
 #include "frontend.h"
+#include "manifest.h"
 #include "platform.h"
 
 namespace cstar {
@@ -84,12 +85,21 @@ bool is_private_name(const std::string& name) {
 // Module registry
 // ---------------------------------------------------------------------------
 
+// The project, or a package that it uses (SPEC §16.4). `project` is false for
+// packages: their files have a search order of their own.
+struct Package {
+  bool project = false;
+  std::string dir;  // canonical folder; "" for a project without cstar.toml
+  Manifest manifest;
+};
+
 struct Module {
   std::string path;   // canonical source path
   std::string dir;    // canonical directory
   std::string source;
   Program prog;
   std::unordered_map<std::string, std::string> rename;  // own globals -> __csmN_name
+  Package* package = nullptr;  // through which it was first imported
   int id = 0;
   bool loading = false;
   bool expanded = false;
@@ -422,10 +432,13 @@ void collect_expr_refs(const Expr& e, std::unordered_set<std::string>& out) {
 
 class Linker {
  public:
-  Linker(const std::string& entry_path, bool strict, LinkResult& result,
+  Linker(const std::string& entry_path, bool strict,
+         const std::string& cstar_version, LinkResult& result,
          Diagnostics& diags)
-      : entry_path_(entry_path), strict_(strict), result_(result),
-        diags_(diags) {}
+      : entry_path_(entry_path), strict_(strict),
+        cstar_version_(cstar_version), result_(result), diags_(diags) {
+    project_.project = true;
+  }
 
   bool run(Program& entry) {
     if (!expand_entry(entry)) return false;
@@ -435,50 +448,192 @@ class Linker {
   }
 
  private:
+  // ---- packages (SPEC §16) -------------------------------------------------
+
+  // Finds and reads the project's cstar.toml, once, at the first import.
+  // False after reporting an error.
+  bool open_project(const SourceLoc& loc) {
+    const std::string entry = canonical_path(entry_path_);
+    std::string dir;
+    if (!platform::get_env("CSTAR_PROJECT", dir) || dir.empty())
+      dir = path_dirname(entry);
+    dir = canonical_path(dir);
+    std::string file;
+    while (!dir.empty()) {
+      file = path_join(dir, "cstar.toml");
+      if (platform::is_regular_file(file)) break;
+      const std::string parent = path_dirname(dir);
+      if (parent == dir) return true;
+      dir = parent;
+    }
+    if (dir.empty()) return true;
+    if (!platform::has_trusted_owner(file, entry)) {
+      diags_.error(loc, "cannot use '" + file + "': it belongs to another user");
+      return false;
+    }
+    if (!read_manifest(file, project_.manifest, loc)) return false;
+    project_.dir = dir;
+    packages_[dir] = &project_;
+    if (!project_.manifest.name.empty())
+      places_[project_.manifest.name] = dir;
+    return true;
+  }
+
+  bool read_manifest(const std::string& file, Manifest& out,
+                     const SourceLoc& loc) {
+    std::string source;
+    if (!read_source(file, source)) {
+      diags_.error(loc, "cannot read '" + file + "': " + std::strerror(errno));
+      return false;
+    }
+    return parse_manifest(file, source, cstar_version_, out, diags_);
+  }
+
+  // The canonical folder of a `path` dependency; "" when there is none.
+  static std::string folder_of(const Package& from, const Dependency& dep) {
+    if (dep.path.empty()) return std::string();
+    return canonical_path(path_is_absolute(dep.path)
+                              ? dep.path
+                              : path_join(from.dir, dep.path));
+  }
+
+  // Whether `file` is in `dir` or below it (both canonical).
+  static bool is_inside(const std::string& file, const std::string& dir) {
+    return !dir.empty() && file.size() > dir.size() &&
+           file.compare(0, dir.size(), dir) == 0 &&
+           (platform::is_path_separator(dir.back()) ||
+            platform::is_path_separator(file[dir.size()]));
+  }
+
+  // The package that `from` names as `dep`; nullptr after reporting an error.
+  Package* open_dependency(const Package& from, const Dependency& dep) {
+    auto fail = [&](const std::string& message) -> Package* {
+      diags_.error(dep.loc, message);
+      return nullptr;
+    };
+    if (dep.path.empty())
+      return fail("package '" + dep.name +
+                  "' comes from git; this version of cstar can't install "
+                  "packages yet");
+    const std::string dir = folder_of(from, dep);
+    const std::string file = dir.empty() ? dir : path_join(dir, "cstar.toml");
+    if (file.empty() || !platform::is_regular_file(file))
+      return fail("no package '" + dep.name + "' in '" +
+                  (dir.empty() ? dep.path : dir) +
+                  "': there is no cstar.toml");
+    Package*& known = packages_[dir];
+    if (known == nullptr) {
+      auto package = std::make_unique<Package>();
+      package->dir = dir;
+      if (!read_manifest(file, package->manifest, dep.loc)) return nullptr;
+      known = package.get();
+      owned_packages_.push_back(std::move(package));
+    }
+    const Manifest& m = known->manifest;
+    if (m.name.empty() || m.version.empty())
+      return fail("the package in '" + dir + "' has no '" +
+                  (m.name.empty() ? "name" : "version") +
+                  "' in its cstar.toml");
+    if (m.name != dep.name)
+      return fail("the package in '" + dir + "' is named '" + m.name +
+                  "', not '" + dep.name + "'");
+    const std::string& place = places_.emplace(m.name, dir).first->second;
+    if (place != dir)
+      return fail("package '" + dep.name + "' is used from two places: '" +
+                  place + "' and '" + dir + "'");
+    return known;
+  }
+
   // ---- resolution --------------------------------------------------------
+
+  // `<root>/<rel>.cst`, then `<root>/<rel>/__init__.cst` (SPEC §14.2; the
+  // legacy `.pen` / `.pent` spellings were removed in 0.4.0).
+  static std::string module_in(const std::string& root,
+                               const std::string& rel) {
+    const std::string base =
+        path_is_absolute(root) ? root : path_join(std::string("."), root);
+    const std::string canon = canonical_path(path_join(base, rel + ".cst"));
+    if (!canon.empty()) return canon;
+    return canonical_path(path_join(path_join(base, rel), "__init__.cst"));
+  }
+
+  // The file of module `spec`, imported by a file in `importer_dir` that
+  // belongs to `from` (SPEC §14.2, §16.4). `owner` becomes the package that the
+  // module belongs to. "" when there is none; `failed` after an error that has
+  // been reported.
   std::string resolve_module(const std::string& spec,
-                             const std::string& importer_dir) {
-    std::string rel = module_relative_path(spec);
-    std::vector<std::string> roots;
-    roots.push_back(importer_dir);
-    std::string cwd = platform::current_dir();
-    if (!cwd.empty()) roots.push_back(cwd);
-    // Then each $CSTAR_PATH entry, separated by ':' (';' on Windows,
-    // SPEC §14.2). The legacy $PENTEST_PATH was removed in 0.4.0.
-    std::string paths;
-    if (platform::get_env("CSTAR_PATH", paths)) {
-      const char sep = platform::path_list_separator();
-      std::size_t start = 0;
-      while (start <= paths.size()) {
-        std::size_t at = paths.find(sep, start);
-        std::string p = (at == std::string::npos)
-                            ? paths.substr(start)
-                            : paths.substr(start, at - start);
-        if (!p.empty()) roots.push_back(p);
-        if (at == std::string::npos) break;
-        start = at + 1;
+                             const std::string& importer_dir, Package* from,
+                             Package*& owner, bool& failed) {
+    const std::string rel = module_relative_path(spec);
+    owner = from;
+    failed = false;
+    const std::string first = rel.substr(0, rel.find('/'));
+    std::string found = module_in(importer_dir, rel);
+    if (found.empty() && from->project) {
+      const std::string cwd = platform::current_dir();
+      if (!cwd.empty()) found = module_in(cwd, rel);
+    }
+    if (found.empty() && !from->dir.empty()) found = module_in(from->dir, rel);
+    if (!found.empty()) {
+      // A package can lie where local files are looked for: inside the
+      // project, or in the current folder. Its files are still the package's.
+      for (const Dependency& dep : from->manifest.dependencies) {
+        if (dep.name != first || !is_inside(found, folder_of(*from, dep)))
+          continue;
+        owner = open_dependency(*from, dep);
+        if (owner == nullptr) {
+          failed = true;
+          return std::string();
+        }
+      }
+      return found;
+    }
+    if (!from->dir.empty()) {
+      Package* package = first == from->manifest.name ? from : nullptr;
+      for (const Dependency& dep : from->manifest.dependencies) {
+        if (dep.name != first) continue;
+        package = open_dependency(*from, dep);
+        if (package == nullptr) {
+          failed = true;
+          return std::string();
+        }
+      }
+      if (package != nullptr) {
+        found = rel == first ? canonical_path(
+                                   path_join(package->dir, "__init__.cst"))
+                             : module_in(package->dir,
+                                         rel.substr(first.size() + 1));
+        if (!found.empty()) {
+          owner = package;
+          return found;
+        }
       }
     }
-    for (const std::string& root : roots) {
-      if (root.empty()) continue;
-      const std::string base =
-          path_is_absolute(root) ? root : path_join(std::string("."), root);
-      // `<rel>.cst`, then `<rel>/__init__.cst` (SPEC §14.2; the legacy
-      // `.pen` / `.pent` spellings were removed in 0.4.0).
-      const std::string candidates[] = {
-          path_join(base, rel + ".cst"),
-          path_join(path_join(base, rel), "__init__.cst")};
-      for (const std::string& c : candidates) {
-        std::string canon = canonical_path(c);
-        if (!canon.empty()) return canon;
-      }
+    if (!from->project) return std::string();
+    // Each $CSTAR_PATH entry, separated by ':' (';' on Windows, SPEC §14.2).
+    // The legacy $PENTEST_PATH was removed in 0.4.0.
+    std::string paths;
+    if (!platform::get_env("CSTAR_PATH", paths)) return std::string();
+    const char sep = platform::path_list_separator();
+    std::size_t start = 0;
+    while (start <= paths.size()) {
+      std::size_t at = paths.find(sep, start);
+      if (at == std::string::npos) at = paths.size();
+      const std::string root = paths.substr(start, at - start);
+      if (!root.empty()) found = module_in(root, rel);
+      if (!found.empty()) return found;
+      start = at + 1;
     }
     return std::string();
   }
 
   Module* load_module(const std::string& spec, const std::string& importer_dir,
-                      const SourceLoc& loc) {
-    const std::string path = resolve_module(spec, importer_dir);
+                      Package* from, const SourceLoc& loc) {
+    Package* owner = nullptr;
+    bool failed = false;
+    const std::string path =
+        resolve_module(spec, importer_dir, from, owner, failed);
+    if (failed) return nullptr;
     if (path.empty()) {
       diags_.error(loc, "cannot find module '" + spec + "'");
       return nullptr;
@@ -501,6 +656,7 @@ class Linker {
     auto mod = std::make_unique<Module>();
     mod->path = path;
     mod->dir = path_dirname(path);
+    mod->package = owner;
     mod->id = next_id_++;
     if (!read_source(path, mod->source)) {
       diags_.error(loc, "cannot read module '" + spec + "' (" + path + "): " +
@@ -546,7 +702,8 @@ class Linker {
     LinkMaps maps;
     maps.own = nullptr;
     maps.own_names = std::move(own_names);
-    if (!process_imports(entry, path_dirname(entry_path_), maps)) return false;
+    if (!process_imports(entry, path_dirname(entry_path_), &project_, maps))
+      return false;
     rename_own(entry, maps, /*is_module=*/false);
     return true;
   }
@@ -555,7 +712,7 @@ class Linker {
     LinkMaps maps;
     maps.own = &mod.rename;
     collect_module_bindings(mod.prog, maps.own_names);
-    if (!process_imports(mod.prog, mod.dir, maps)) return false;
+    if (!process_imports(mod.prog, mod.dir, mod.package, maps)) return false;
     rename_own(mod.prog, maps, /*is_module=*/true);
     // An imported module is not the entry point: its main: block is ignored
     // (Stage 2D contract). Remove it before flattening.
@@ -569,11 +726,16 @@ class Linker {
     return true;
   }
 
-  bool process_imports(Program& prog, const std::string& dir, LinkMaps& maps) {
+  bool process_imports(Program& prog, const std::string& dir, Package* package,
+                       LinkMaps& maps) {
     for (TopLevel& item : prog.items) {
       if (item.kind != TopKind::Import) continue;
       ImportDecl& imp = *item.import;
-      Module* m = load_module(imp.module, dir, imp.loc);
+      if (!project_open_) {
+        project_open_ = true;
+        if (!open_project(imp.loc)) return false;
+      }
+      Module* m = load_module(imp.module, dir, package, imp.loc);
       if (m == nullptr) return false;
       ImportBinding bind;
       bind.module = m;
@@ -1092,6 +1254,12 @@ class Linker {
 
   std::string entry_path_;
   bool strict_;
+  std::string cstar_version_;
+  Package project_;
+  bool project_open_ = false;
+  std::unordered_map<std::string, Package*> packages_;     // by folder
+  std::vector<std::unique_ptr<Package>> owned_packages_;
+  std::unordered_map<std::string, std::string> places_;    // name -> folder
   LinkResult& result_;
   Diagnostics& diags_;
   std::unordered_map<std::string, std::unique_ptr<Module>> modules_;
@@ -1102,7 +1270,8 @@ class Linker {
 }  // namespace
 
 bool link_imports(Program& program, const std::string& entry_path, bool strict,
-                  LinkResult& result, Diagnostics& diags) {
+                  const std::string& cstar_version, LinkResult& result,
+                  Diagnostics& diags) {
   // Fast path: a single-file program pays nothing for the import layer. No
   // traversal, no AST copy, no reachability pass. This keeps the feature's
   // compile-time cost at zero for the common case.
@@ -1115,7 +1284,7 @@ bool link_imports(Program& program, const std::string& entry_path, bool strict,
   }
   if (!has_imports) return true;
 
-  Linker linker(entry_path, strict, result, diags);
+  Linker linker(entry_path, strict, cstar_version, result, diags);
   if (!linker.run(program)) return false;
   // Keep unlocated diagnostics on the entry file after parsing dependencies.
   return !diags.has_error();

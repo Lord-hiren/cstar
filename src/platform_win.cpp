@@ -392,6 +392,8 @@ std::string canonical_path(const std::string& path) {
   return narrow(buf);
 }
 
+bool has_trusted_owner(const std::string&, const std::string&) { return true; }
+
 std::string current_dir() {
   DWORD n = GetCurrentDirectoryW(0, nullptr);
   if (n == 0) return std::string();

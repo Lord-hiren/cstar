@@ -159,6 +159,17 @@ std::string canonical_path(const std::string& path) {
   return std::string();
 }
 
+bool has_trusted_owner(const std::string& path, const std::string& source) {
+  struct stat link, file, src;
+  if (::lstat(path.c_str(), &link) != 0 || ::stat(path.c_str(), &file) != 0 ||
+      ::stat(source.c_str(), &src) != 0)
+    return false;
+  auto trusted = [&](uid_t uid) {
+    return uid == 0 || uid == ::geteuid() || uid == src.st_uid;
+  };
+  return trusted(link.st_uid) && trusted(file.st_uid);
+}
+
 std::string current_dir() {
   char cwd[PATH_MAX];
   if (::getcwd(cwd, sizeof cwd) != nullptr) return std::string(cwd);

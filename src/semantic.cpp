@@ -2265,4 +2265,6 @@ bool is_builtin_exception_class(const std::string& name) {
          name == "OSError";
 }
 
+bool is_reserved_builtin(const std::string& name) { return is_reserved(name); }
+
 }  // namespace cstar

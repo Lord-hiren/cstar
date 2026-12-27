@@ -413,7 +413,8 @@ bool load_program(const std::string& source_path, bool check, Loaded& p) {
   // Stage 2D: expand imports. In check mode every imported declaration is
   // kept for full validation; run/build prune imported declarations that are
   // unreachable, before semantic analysis or code generation.
-  if (!cstar::link_imports(p.program, source_path, check, p.linked, p.diags))
+  if (!cstar::link_imports(p.program, source_path, check, kVersion, p.linked,
+                           p.diags))
     return false;
   p.diags.set_source(source_path, p.source);  // current file for diagnostics
 
