@@ -1172,10 +1172,10 @@ function importLines(text) {
 }
 
 // SPEC §16: `cstar.toml` as far as the editor needs it — the package's own name
-// and the folders of its `path` dependencies. The compiler reports mistakes;
+// the folders of its `path` dependencies and the names of those from git. The compiler reports mistakes;
 // here a line that is not understood is skipped.
 function readManifest(dir) {
-  const m = { dir, name: null, deps: {} };
+  const m = { dir, name: null, deps: {}, git: [] };
   const text = fs.readFileSync(path.join(dir, 'cstar.toml'), 'utf8').replace(/^\uFEFF/, '');
   const textRe = `"((?:[^"\\\\]|\\\\.)*)"|'([^']*)'`;
   const value = (r) => (r[2] !== undefined ? r[2] : r[1].replace(/\\(["\\])/g, '$1'));
@@ -1193,6 +1193,7 @@ function readManifest(dir) {
       const key = /^\s*([a-z][a-z0-9_]*)\s*=\s*\{/.exec(line);
       r = new RegExp(`[{,]\\s*path\\s*=\\s*(?:${textRe})`).exec(line);
       if (key && r) m.deps[key[1]] = path.resolve(dir, value(r));
+      else if (key && /[{,]\s*git\s*=/.test(line)) m.git.push(key[1]);
     }
   }
   return m;
@@ -1208,6 +1209,22 @@ function findManifest(dir) {
     }
     if (path.dirname(d) === d) return null;
   }
+}
+
+// SPEC §16.6, §16.7: the folder of an installed package from git, by the commit
+// in the project's cstar.lock; null when there is none.
+function installedPackage(projectDir, name) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(projectDir, 'cstar.lock'), 'utf8');
+  } catch (e) {
+    return null;
+  }
+  const entry = text.split('[[package]]').find((t) => t.includes(`\nname = "${name}"`));
+  const commit = entry && /^commit = "([0-9a-f]+)"/m.exec(entry);
+  const base = process.env.XDG_CACHE_HOME ||
+    (process.platform === 'win32' ? process.env.LOCALAPPDATA : path.join(os.homedir(), '.cache'));
+  return commit && base ? path.join(base, 'cstar', 'packages', name, commit[1]) : null;
 }
 
 // The file of a module imported by a file in docDir, in the order of SPEC
@@ -1227,6 +1244,10 @@ function resolveModule(spec, docDir) {
     if (m.name === parts[0]) add(m.dir, parts.slice(1));
     if (Object.prototype.hasOwnProperty.call(m.deps, parts[0])) {
       add(m.deps[parts[0]], parts.slice(1));
+    }
+    if (m.git.includes(parts[0])) {
+      const dir = installedPackage(m.dir, parts[0]);
+      if (dir) add(dir, parts.slice(1));
     }
   }
   for (const d of String(process.env.CSTAR_PATH || '').split(path.delimiter)) {

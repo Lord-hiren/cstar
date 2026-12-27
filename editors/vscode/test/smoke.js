@@ -2286,7 +2286,20 @@ section('cstar rename: only cstar names (the Pentest names were removed in 0.4)'
     check('import of a package subfolder', finds('ports.net', 'pkg/net/__init__.cst'));
     check('import from the project folder', finds('shared', 'app/shared.cst'));
     check('import by the project\'s own name', finds('app', 'app/__init__.cst'));
-    check('a git package is not found', finds('far', null));
+    check('a git package that is not installed is not found', finds('far', null));
+    const savedCache = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CACHE_HOME = path.join(tmp, 'cache');
+    const far = path.join('cache', 'cstar', 'packages', 'far', 'c'.repeat(40));
+    fs.mkdirSync(path.join(tmp, far), { recursive: true });
+    for (const f of ['__init__.cst', 'm.cst']) fs.writeFileSync(path.join(tmp, far, f), 'tag():\n    return 1\n');
+    fs.writeFileSync(path.join(app, 'cstar.lock'), 'version = 1\r\n' +
+      [['aaa', 'a'], ['far', 'c'], ['other', 'b']].map(([n, c]) =>
+        `\r\n[[package]]\r\nname = "${n}"\r\ncommit = "${c.repeat(40)}"\r\n`).join(''));
+    check('an installed git package is found by its commit in cstar.lock',
+      finds('far', path.join(far, '__init__.cst')) && finds('far.m', path.join(far, 'm.cst')));
+    check('a package that only cstar.lock names is not found', finds('other', null));
+    if (savedCache === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = savedCache;
     check('an object property is no package', finds('constructor', null));
     fs.writeFileSync(path.join(src, 'ports.cst'), 'tag():\n    return 1\n');
     check('a local file wins over a package', finds('ports', 'app/src/ports.cst'));

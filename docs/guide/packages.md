@@ -4,10 +4,10 @@ A **package** is a folder of `.cst` files with a name and a version. Your
 program names the packages it uses in a file `cstar.toml` and imports them by
 name, wherever their folders are.
 
-> **Status (0.7, in development).** Packages in local folders work. Packages
-> from git, with versions and a lock file, are specified
-> ([SPEC §16](../../SPEC.md#16-packages-v07)) but can't be installed yet: a
-> program that imports one stops with an error that says so.
+> **Status (0.7, in development).** Packages in local folders work. cstar also
+> compiles packages from git once they are installed, but the command that
+> installs them, `cstar install`, comes with the next step of 0.7. Until then a
+> program that imports one stops with an error that names this command.
 
 ## Make a package and use it
 
@@ -86,6 +86,8 @@ imports work as described in [modules](modules.md).
 | `[package]` `cstar` | the oldest cstar that works, such as `"0.7"`; an older one stops with that message |
 | `[package]` `description`, `license` | any text |
 | `[dependencies]` `<name> = { path = "<folder>" }` | a package in a folder. A relative path counts from this `cstar.toml`, and `/` separates folders on Windows too |
+| `[dependencies]` `<name> = { git = "<url>", version = "1.2.0" }` | a package from git: version 1.2.0 or a later compatible one |
+| `[dependencies]` `<name> = { git = "<url>", rev = "<commit>" }` | a package from git: exactly this commit, with its full id |
 
 A program needs `[package]` only if others use it as a package. The name in
 `[dependencies]` must be the package's own `name`.
@@ -115,6 +117,22 @@ never picks up a file from the folder you happen to be in.
 - **One package per name.** If two packages name different folders for the same
   package, that is an error.
 
+## Packages from git and `cstar.lock`
+
+The file `cstar.lock`, next to `cstar.toml`, records for each package from git
+the exact commit and a checksum of its files. So everyone who has your project
+compiles the same code.
+
+- **Commit it** together with `cstar.toml`. If only one of them changed, cstar
+  says `cstar.lock does not match cstar.toml`.
+- **Don't edit it.** cstar accepts it only as it wrote it. After a merge
+  conflict, it has to be written again.
+- **Installed packages are not for editing either.** They are in cstar's cache
+  (`~/.cache/cstar/packages/`, on Windows `%LOCALAPPDATA%\cstar\packages\`), and
+  all your projects share them. Before cstar compiles, it compares every file
+  with the checksum and stops if one was changed, added or removed.
+- To work on a package, get its repository and use it with `path`.
+
 ## If something is wrong
 
 Mistakes are reported with the file and line:
@@ -129,6 +147,7 @@ myscan/cstar.toml:2:1: error: no package 'ports' in 'work/port': there is no cst
 someone else put a `cstar.toml` above your program, for example in `/tmp`. Move
 your program, or give it a `cstar.toml` of its own.
 
-All messages are in [SPEC §16.3](../../SPEC.md#163-errors-in-cstartoml-normative).
+All messages are in [SPEC §16.3](../../SPEC.md#163-errors-in-cstartoml-normative)
+and [§16.6](../../SPEC.md#166-the-file-cstarlock-normative).
 
 Next: [modules and imports](modules.md) and the [CLI reference](cli.md).

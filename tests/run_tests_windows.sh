@@ -529,9 +529,9 @@ else
   e2e http_winsock "$d"
 fi
 
-# Packages in local folders (SPEC §16): tests/pkg/run.sh, as on Linux, without
+# Packages (SPEC §16): tests/pkg/run.sh, as on Linux, without
 # pkg_owner (Windows does not compare owners).
-pkg_checks="pkg_path pkg_errors pkg_isolation"
+pkg_checks="pkg_path pkg_errors pkg_isolation pkg_lock pkg_changed pkg_lock_errors"
 rm -rf "$w/pkg"
 mkdir "$w/pkg"
 # shellcheck disable=SC2086
