@@ -295,6 +295,30 @@ left="$(ls -A "$w/tmp-cl")"
 [ -z "$left" ] || d+="  left behind in %TEMP%: $left"$'\n'
 e2e cacheless_leaves_temp_empty "$d"
 
+# Runs that start at the same moment on a program that is not cached yet: all
+# run it, though Windows does not replace the file of a running program
+# (run_same_time of run_tests.sh; known issue 15).
+d=""
+mkdir -p "$w/same"
+for round in 1 2 3 4; do
+  printf 'print(%s)\n' "$round" >"$w/same/p.cst"
+  same_pids=""
+  for k in 1 2 3; do
+    win_cstar "$w/same/cache" "$run_root/tmp" run "$rw/same/p.cst" \
+      </dev/null >"$w/same/$k" 2>&1 &
+    same_pids+=" $!"
+  done
+  # shellcheck disable=SC2086
+  wait $same_pids
+  for k in 1 2 3; do
+    [ "$(cat "$w/same/$k")" = "$round" ] ||
+      d+="  round $round: $(head -n 2 "$w/same/$k")"$'\n'
+  done
+done
+left="$(ls "$w/same/cache/cstar" | grep '\.tmp')"
+[ -z "$left" ] || d+="  left in the cache: $left"$'\n'
+e2e run_same_time "$d"
+
 # build: -o and the default <name>.exe, each run directly as a Windows program.
 d=""
 win_cstar "$run_root/cache" "$run_root/tmp" build "$valid" -o "$rw/built.exe" \

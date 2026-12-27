@@ -17,7 +17,7 @@ wrong class, the SIGPIPE death without `sha256sum`, left-counting
 text for `Exception`/`RuntimeError`) are **fixed** — as are the GC
 use-after-free on heap text/bytes buffers and `print`'s per-argument heap
 allocation found afterwards — see the `Fixed` section of the changelog for
-pointers to the regression tests. So are the eight issues recorded after
+pointers to the regression tests. So are the nine issues recorded after
 them, each with a regression test:
 
 | # | Was | Regression test |
@@ -30,17 +30,9 @@ them, each with a regression test:
 | 12 | clang `-Wall` reported unused variables in gen.c: number slots and their "assigned" flags that nothing reads | harness check `generated_c_warnings` |
 | 13 | an uncaught error in an imported file or package was reported with that file's line but the name of the program's own file | cases `imp_rt_*`, harness check `runtime_error_file` |
 | 14 | names of a program that were equal to names in the generated C, such as a global `roots`, the globals `n` and `ok_n`, or the functions `fib` and `fib_i`, stopped clang; `variable.a b_c` and `variable.a_b c` were one variable | case `fn_generated_names` |
+| 15 | two `cstar run` commands started at the same moment on a program that was not cached yet: one could fail with `Text file busy` | harness check `run_same_time` |
 
-## Open
-
-| # | What happens | Expected | Workaround |
-|---|---|---|---|
-| 15 | On Linux, two `cstar run` commands that start at the same moment on the same program, when it is not in the run cache yet, can fail: one of them prints `error: cannot execute '….bin': Text file busy` and exits with 1 (17 of 25 pairs on a machine with two CPUs). Not tried on Windows | both run the program | run it again, or run the program once before starting several; `cstar build` and programs already in the cache are not affected |
-
-Repro, with a program that has not run before:
-`cstar run new.cst & cstar run new.cst; wait`
-
-New entries keep counting from 16.
+There are no open issues. New entries keep counting from 16.
 
 ---
 

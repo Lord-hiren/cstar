@@ -3176,7 +3176,9 @@ cstar --version | -v                    # prints: cstar 0.4.0
   it starts (it runs from an open descriptor), so a `run` leaves nothing
   behind; its output and exit code are those of a cached run. On a cache
   hit the cached binary is executed directly and its exit code
-  propagates.
+  propagates. A program gets its place in the cache only when it is
+  complete, so runs of the same program that start at the same moment all
+  run it.
 - **Compile pipeline:** the driver writes the generated `gen.c` plus the
   embedded runtime sources `cstar_rt.h`/`cstar_rt.c` (embedded in the
   `cstar` binary via `build/runtime_embed.h`) into a temp dir, then runs

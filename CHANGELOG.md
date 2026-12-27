@@ -127,6 +127,9 @@ the Unreleased section use the names of their time. For the narrative see
 
 ### Fixed
 
+- **Several `cstar run` commands at the same moment** on a program that is not in
+  the run cache yet all run it. On Linux one of them could stop with
+  `error: cannot execute '….bin': Text file busy` (known issue 15).
 - **`repr()` and `ascii()` of an `fvec` or `ivec`** gave empty text; they now give
   its display form, `[1.5, 2.0]` (known issue 11).
 - **The generated C has no unused variables:** clang `-Wall` reported number

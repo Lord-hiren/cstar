@@ -634,8 +634,27 @@ int main(int argc, char** argv) {
 
   if (mode == Mode::Check) return 0;  // silent success
 
-  std::string out = cache_bin;
+  // Linked beside its place in the cache and then renamed, so that a second
+  // run of the same program never meets a file that is still being written
+  // (SPEC §10).
+  std::string out;
+  if (!cache_bin.empty())
+    out = cache_bin + ".tmp" + platform::process_tag() + platform::exe_suffix();
   if (compile_program(loaded.program, out) != 0) return 1;
+  if (!cache_bin.empty()) {
+    if (!platform::rename_replace(out, cache_bin)) {
+      const int err = errno;
+      platform::remove_file(out);
+      // Windows does not replace a program that is running: another run was
+      // faster, and its file is the same program.
+      if (!platform::is_executable(cache_bin)) {
+        std::fprintf(stderr, "error: cannot write '%s': %s\n",
+                     cache_bin.c_str(), std::strerror(err));
+        return 1;
+      }
+    }
+    out = cache_bin;
+  }
 
   // With a cache the binary stays as the cache entry; without one it was
   // built into the scratch dir and must not outlive the run.

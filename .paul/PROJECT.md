@@ -192,7 +192,7 @@ and Linux, with servers, packages and low-level memory access built in.
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
 | Test suite | 100% green on Linux and Windows | Linux 403/403 (387 cases + 16 checks), editor 1384/1384, docs 336 links + 55 samples (2026-12-08; earlier: 384/384 in a fresh clone, 2026-12-07). Windows: 387/387 cases + 8/8 end-to-end incl. `argenv_utf8` and HTTP (`make test-windows`, 2026-12-08). The `.deb` on a clean Ubuntu 22.04 with clang 14: 369/369. CI (run 48931696352, 2026-12-12): Windows 387/387 + 8/8; the installed `.deb` 403/403 on Ubuntu 22.04, Debian 12 and Ubuntu 24.04; the setup 9/9 on Windows Server 2022 and 2025 | On track |
-| Open known issues | 0 | 1 (#15, found 2026-12-27; #7–#14 closed) | Not met |
+| Open known issues | 0 | 0 (#7–#15 closed) | Met |
 | Loop/printing speed vs C (`-O3 -march=native`) | ≥ 1.0× | 0.96×–1.84× (hpcbench, 2026-10-18) | On track |
 | Object-heavy speed vs C (`ptrlist`) | ≥ 0.8× (proposed) | 0.35× | At risk |
 | Install → first program | One installer, no separate compiler | Windows: the setup, then `cstar run hello.cst` in a new terminal (first program 1.6 s), nothing else installed; Linux: `apt install ./cstar_0.4.0_amd64.deb` brings clang along. 0.4.0 unsigned (SmartScreen warns) until SignPath | Met (0.4.0 built; publish pending) |

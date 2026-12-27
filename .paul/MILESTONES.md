@@ -140,7 +140,7 @@ publishing 0.4.0.
 
 - Push, and get `windows-test` green (yours to push).
 - Phase 23: hosted registry, signatures, `cstar publish`.
-- Known issue 15: two first runs of one program at the same moment.
+- Known issue 15: two first runs of one program at the same moment. (Fixed after the close, 2026-12-27.)
 - README.md and INSTALL.md start with `cstar new` when 0.7 is released.
 - No package has been installed from a public server yet.
 

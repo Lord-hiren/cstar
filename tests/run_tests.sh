@@ -668,6 +668,37 @@ else
   report_pass "$n" "cacheless_cleanup"
 fi
 
+# Extra check: runs that start at the same moment on a program that is not in
+# the cache yet all run it, and leave one file in the cache (SPEC §10; known
+# issue 15). The old driver failed in most rounds.
+n=$((n + 1))
+detail=""
+mkdir -p "$work/same"
+echo 'print("warm")' >"$work/same/p.cst"
+XDG_CACHE_HOME="$work/same/cache" "$cstar" run "$work/same/p.cst" >/dev/null 2>&1
+for round in 1 2 3 4 5 6; do
+  echo "print($round)" >"$work/same/p.cst"
+  same_pids=""
+  for k in 1 2 3; do
+    XDG_CACHE_HOME="$work/same/cache" "$cstar" run "$work/same/p.cst" \
+      </dev/null >"$work/same/$k" 2>&1 &
+    same_pids+=" $!"
+  done
+  # shellcheck disable=SC2086
+  wait $same_pids
+  for k in 1 2 3; do
+    [ "$(cat "$work/same/$k")" = "$round" ] ||
+      detail+="  round $round: $(head -n 2 "$work/same/$k")"$'\n'
+  done
+done
+same_left="$(ls "$work/same/cache/cstar" | grep -vc '^rt-')"
+[ "$same_left" -eq 7 ] || detail+="  $same_left files for 7 programs in the cache"$'\n'
+if [ -n "$detail" ]; then
+  report_fail "$n" "run_same_time" "$detail"
+else
+  report_pass "$n" "run_same_time"
+fi
+
 # Extra check (m): the built-in SHA-256 that keys the run cache
 # (src/sha256.cpp, SPEC §10). The unit test checks the FIPS 180-4 vectors
 # and streaming; then its digests are compared with `sha256sum` (when the
