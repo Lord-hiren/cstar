@@ -197,6 +197,10 @@ pm_follow() {
   expect 0 "started 'f'" "$cstar" start f.cst
   "$cstar" logs f -n 1000000 -f >followed.txt &
   local follower=$!
+  # The second rotation deletes the first lines, so the flood begins only when
+  # the follower is there: it has printed the supervisor's "started".
+  until_ok 20 test -s followed.txt || note "the follower printed nothing"
+  touch go
   until_ok 60 grep -q "^flood done" followed.txt || note "the end was not followed"
   kill "$follower"
   wait "$follower" 2>/dev/null

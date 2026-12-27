@@ -141,7 +141,13 @@ pm_win_follow() {
   ps1 "\$f = Start-Process -PassThru -WindowStyle Hidden -FilePath '$(winpath "$CSTAR_WIN_EXE")' -ArgumentList 'logs f -n 1000000 -f' -RedirectStandardOutput followed.txt; \
     \$end = (Get-Date).AddSeconds(120); \
     while (\$f -and -not \$f.HasExited -and (Get-Date) -lt \$end -and (Get-Content followed.txt -Tail 1) -ne 'flood done') { Start-Sleep -Milliseconds 100 }; \
-    if (\$f) { Stop-Process -Force -Id \$f.Id -ErrorAction SilentlyContinue }"
+    if (\$f) { Stop-Process -Force -Id \$f.Id -ErrorAction SilentlyContinue }" &
+  # The second rotation deletes the first lines, so the flood begins only when
+  # the follower is there: it has printed the supervisor's "started". PowerShell
+  # can need longer to start than the whole flood takes.
+  until_ok 60 test -s followed.txt || note "the follower printed nothing"
+  touch go
+  wait $!
   local n
   grep -q "^flood done" followed.txt || note "the end was not followed"
   n="$(sed -n 's/^line \([0-9]*\) .*/\1/p' followed.txt | awk '$1 != NR { print "line " NR " is " $1; exit } END { if (NR != 500000) print NR " lines" }' | head -n 1)"
