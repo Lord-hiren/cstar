@@ -40,21 +40,21 @@ tools/
 # tools/lib/hosts.cst
 PREFIX = "host"
 
-name(expand):
+expand(name):
     return PREFIX + ":" + name
 
 class Host:
-    __init__(self), name:
+    __init__(self, name):
         self.name = name
 
     label(self):
-        return expand(self).name
+        return expand(self.name)
 ```
 
 <!-- no-run -->
 ```python
 # tools/lib/ports.cst
-name(probe):
+probe(name):
     return "probe " + name
 ```
 
@@ -66,7 +66,7 @@ from lib.ports import probe
 
 main:
     h = hosts.Host("web1")
-    print(h).label()
+    print(h.label())
     print(probe("web1"))
 ```
 
@@ -91,6 +91,9 @@ A specifier `a.b` becomes the path `a/b` and is tried, in this order:
 2. **the current working directory** of the `cstar` process;
 3. **each directory in `$CSTAR_PATH`** (colon-separated, like `PATH`; `;` on
    Windows).
+
+A project with a `cstar.toml` also finds its own folder and its
+[packages](packages.md), between 2 and 3.
 
 At each root the first existing candidate wins:
 
@@ -160,7 +163,7 @@ only the parts the program uses.
 # lib/toolkit.cst
 PREFIX = "toolkit"
 
-name(greet):
+greet(name):
     return PREFIX + ": " + name
 
 # Deliberately invalid. Nothing below references it.
@@ -260,7 +263,7 @@ second load is rejected at the offending `import`:
 
 ## Errors
 
-| Situation | Message (prefix `error():`) |
+| Situation | Message (prefix `error: `) |
 |---|---|
 | no candidate file found | `cannot find module 'lib.nope'` |
 | importing a `_name` | `cannot import private name '_x' from module 'm'` |

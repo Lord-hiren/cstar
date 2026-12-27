@@ -2248,6 +2248,8 @@ section('cstar rename: only cstar names (the Pentest names were removed in 0.4)'
     extSrc.indexOf('cstar-check-') !== -1 && /cstar-check-[^`]*\.cst`/.test(extSrc));
   check('diagnostics pass CSTAR_PATH',
     extSrc.indexOf('CSTAR_PATH: [docDir') !== -1);
+  check('diagnostics find the project of the document (SPEC §16.2)',
+    extSrc.indexOf('CSTAR_PROJECT: docDir') !== -1);
   check('no PENTEST_PATH anywhere in the extension', extSrc.indexOf('PENTEST_PATH') === -1);
 
   // Module resolution for hover/completion: .cst only; a .pen module is not found.
@@ -2266,6 +2268,29 @@ section('cstar rename: only cstar names (the Pentest names were removed in 0.4)'
     check('module resolution finds .cst', !!r1 && /tool\.cst$/.test(r1));
     check('a .pen module is not found', T.resolveModule('lib.old', tmp) === null);
     check('a .pent module is not found', T.resolveModule('lib.old2', tmp) === null);
+
+    // Packages (SPEC §16.4): cstar.toml above the document, `path` dependencies.
+    const app = path.join(tmp, 'app');
+    const pkg = path.join(tmp, 'pkg');
+    fs.mkdirSync(path.join(app, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(pkg, 'net'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'cstar.toml'),
+      '\uFEFF[package]\r\nname = "app"\r\n[dependencies]\r\nports = { path = "../pkg" } # c\r\n' +
+      'far = { git = "https://h/p", version = "1.0.0" }\r\n');
+    for (const f of ['app/__init__.cst', 'app/shared.cst', 'pkg/__init__.cst', 'pkg/tcp.cst',
+      'pkg/net/__init__.cst']) fs.writeFileSync(path.join(tmp, f), 'tag():\n    return 1\n');
+    const src = path.join(app, 'src');
+    const finds = (spec, want) => T.resolveModule(spec, src) === (want && path.join(tmp, want));
+    check('import of a package finds its __init__.cst', finds('ports', 'pkg/__init__.cst'));
+    check('import of a package module', finds('ports.tcp', 'pkg/tcp.cst'));
+    check('import of a package subfolder', finds('ports.net', 'pkg/net/__init__.cst'));
+    check('import from the project folder', finds('shared', 'app/shared.cst'));
+    check('import by the project\'s own name', finds('app', 'app/__init__.cst'));
+    check('a git package is not found', finds('far', null));
+    check('an object property is no package', finds('constructor', null));
+    fs.writeFileSync(path.join(src, 'ports.cst'), 'tag():\n    return 1\n');
+    check('a local file wins over a package', finds('ports', 'app/src/ports.cst'));
+
     process.env.PENTEST_PATH = path.join(tmp, 'old');
     check('$PENTEST_PATH is not searched', T.resolveModule('viaenv', tmp) === null);
   } finally {

@@ -67,6 +67,12 @@ the Unreleased section use the names of their time. For the narrative see
   `restart` runs, so nothing is compiled then. On Linux one systemd user service
   starts all enabled apps, also with nobody logged in; on Windows they start
   when the user logs on.
+- **Packages in local folders** (SPEC §16): a file `cstar.toml` names the
+  packages that a program uses (`ports = { path = "../ports" }`), and
+  `import ports` finds them from any folder. A package sees only its own files
+  and what its own `cstar.toml` names. Packages from git, with versions and a
+  lock file, are specified but can't be installed yet. See
+  [packages](docs/guide/packages.md).
 - **`CSTAR_UNBUFFERED=1`** in a program's environment makes each `print`
   appear at once in a file or pipe, as on a terminal.
 - **Benchmarks against Node.js.** `bash bench/run-server.sh` serves the same

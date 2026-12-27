@@ -45,8 +45,8 @@ the `.pen`/`.pent` extensions and `$PENTEST_PATH` were removed in 0.4.
   or UTF-32 (as Windows PowerShell 5.1's `>` and `Out-File` do) is refused
   with `error: source file is UTF-16; save it as UTF-8` (SPEC §3.1).
 * Imports are resolved relative to the importing file, then the current
-  working directory, then `$CSTAR_PATH` — see
-  [modules](modules.md#resolution). Imported files are ordinary source files;
+  working directory, then the [packages](packages.md) of `cstar.toml`, then
+  `$CSTAR_PATH` — see [modules](modules.md#resolution). Imported files are ordinary source files;
   the entry path rules do not restrict them.
 
 ## Commands
@@ -175,10 +175,11 @@ cstar toolchain requires clang to build programs` and exits `1`.
 | `XDG_STATE_HOME` | base of the data of [background programs](processes.md) (default `~/.local/state`) |
 | `TMPDIR` | base of the per-build scratch directory (default `/tmp`) |
 | `CSTAR_PATH` | colon-separated (`;` on Windows) extra roots searched for imported modules, after the importing file's directory and the working directory |
+| `CSTAR_PROJECT` | the folder where the search for [`cstar.toml`](packages.md) starts, instead of the folder of the program; editors use it to check a copy of a file |
 | `PATH` | must contain `clang`, unless the driver is in an SDK folder with its own compiler (a cached `run` calls no compiler) |
 
-No other environment variable or configuration file is read by the driver on
-Linux. Programs read their own variables with `env()`; the
+Besides `cstar.toml`, no other environment variable or configuration file is
+read by the driver on Linux. Programs read their own variables with `env()`; the
 runtime itself reads `CSTAR_UNBUFFERED`: with the value `1`, a program writes
 its output after every `print` even to a file or pipe (SPEC §10.1). On
 Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and

@@ -24,7 +24,8 @@
 # run_tests.sh's http_local check, TCP (Winsock) against Python's socket
 # module (tcp_winsock, run_tests.sh's tcp_python), the event loop (WSAPoll)
 # against 50 Python clients (loop_winsock, loop_python), the HTTP server and its
-# static files against Python's http.client (http_winsock, http_python), background programs
+# static files against Python's http.client (http_winsock, http_python), packages
+# (pkg_*, tests/pkg/run.sh), background programs
 # (pm_win_*, tests/pm/run_windows.sh), the time of a refused ::1
 # connect and of the `localhost` fallback to 127.0.0.1 (tcp_localhost_win,
 # printed in the end-to-end summary line), args()/env() with non-ASCII arguments and
@@ -527,6 +528,22 @@ else
   tcp_pid=""
   e2e http_winsock "$d"
 fi
+
+# Packages in local folders (SPEC §16): tests/pkg/run.sh, as on Linux, without
+# pkg_owner (Windows does not compare owners).
+pkg_checks="pkg_path pkg_errors pkg_isolation"
+rm -rf "$w/pkg"
+mkdir "$w/pkg"
+# shellcheck disable=SC2086
+/usr/bin/timeout -k 10 180 bash tests/pkg/run.sh "$w/pkg" $pkg_checks \
+  >"$w/pkg.txt" 2>&1 </dev/null
+for c in $pkg_checks; do
+  d="$(cat "$w/pkg/$c.detail" 2>/dev/null || {
+    echo "  no result:"
+    tail -n 5 "$w/pkg.txt" | cut -c1-300 | sed 's/^/    /'
+  })"
+  e2e "$c" "${d:+$d$'\n'}"
+done
 
 # Background programs (SPEC §10.1): tests/pm/run_windows.sh. `cstar enable` is
 # not among them, because it changes the user's registry; the setup's install

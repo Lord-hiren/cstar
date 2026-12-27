@@ -13,6 +13,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | learn the language | [Language tour](guide/language-tour.md) |
 | look up any feature or builtin on one page | [Quick reference](guide/quick-reference.md) |
 | split a program across files | [Modules and imports](guide/modules.md) |
+| share code between programs | [Packages](guide/packages.md) |
 | avoid the common traps | [Gotchas and FAQ](guide/gotchas.md) |
 | understand an error message | [Errors and diagnostics](guide/errors-and-diagnostics.md) |
 | use the command line | [CLI reference](guide/cli.md) |
@@ -35,6 +36,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [language-tour.md](guide/language-tour.md) | the whole language in 16 sections, every example executed |
 | [quick-reference.md](guide/quick-reference.md) | every feature on one page: variables, functions, collections, classes, exceptions, imports, all 92 builtins |
 | [modules.md](guide/modules.md) | multi-file programs: `import`/`from`, resolution, selective loading, module initialization, zero runtime cost |
+| [packages.md](guide/packages.md) | `cstar.toml`: using code from other folders by name, what an import finds, errors |
 | [gotchas.md](guide/gotchas.md) | the surprises: `//`, `->` calls, `in`, comma-join, `and`/`or`, builtins as values, exact exception matching … |
 | [errors-and-diagnostics.md](guide/errors-and-diagnostics.md) | compile-time vs runtime errors, common messages and fixes, exception classes, exit codes |
 | [cli.md](guide/cli.md) | commands, exit codes, the run cache, the compile pipeline, environment |

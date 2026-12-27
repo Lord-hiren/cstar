@@ -11,7 +11,7 @@
 #   * <name>.exit (optional) — expected exit code, default 0.
 # The extern cases (ext_*, rt_ext_*) call the test library tests/ffi/cstest.c,
 # which tests/ffi/build.sh builds into tests/cases/lib/ffi/ first.
-# Plus thirty-seven CLI-level extra checks: `check` on a valid case, `check` on a
+# Plus forty-three CLI-level extra checks: `check` on a valid case, `check` on a
 # compile-error case, `build` + direct execution of a valid case, `.cst`
 # acceptance (run, bare form, default build name), the rejection of the
 # removed `.pen`/`.pent` extensions, caching with no `sha256sum` on PATH
@@ -32,8 +32,9 @@
 # appears between two extern calls (extern_retry), another process's
 # memory (procmem_other, procmem_denied, procmem_gone; tests/procmem/),
 # no warning about the CPU from clang 18 on an AVX10 machine
-# (clang_avx10_quiet), and the ten checks of the background-program commands
-# (pm_*; tests/pm/run.sh, needs ps, setsid and python3).
+# (clang_avx10_quiet), the twelve checks of the background-program commands
+# (pm_*; tests/pm/run.sh, needs ps, setsid and python3), and the four of packages
+# (pkg_*; tests/pkg/run.sh; pkg_owner needs root or sudo).
 # A check that cannot run on this machine is reported as SKIP; under CI
 # (CI=true) a skip fails the run.
 
@@ -62,7 +63,8 @@ loop_pid=""
 hs_pid=""
 pm_proc=""
 bg_proc=""
-trap '[ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$loop_pid" ] && kill "$loop_pid" 2>/dev/null; [ -n "$hs_pid" ] && kill "$hs_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; [ -n "$bg_proc" ] && kill "$bg_proc" 2>/dev/null && wait "$bg_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
+pkg_proc=""
+trap '[ -n "$pkg_proc" ] && kill "$pkg_proc" 2>/dev/null; [ -n "$http_pid" ] && kill "$http_pid" 2>/dev/null; [ -n "$tcp_pid" ] && kill "$tcp_pid" 2>/dev/null; [ -n "$loop_pid" ] && kill "$loop_pid" 2>/dev/null; [ -n "$hs_pid" ] && kill "$hs_pid" 2>/dev/null; [ -n "$pm_proc" ] && kill "$pm_proc" 2>/dev/null; [ -n "$bg_proc" ] && kill "$bg_proc" 2>/dev/null && wait "$bg_proc" 2>/dev/null; rm -rf "$XDG_CACHE_HOME" "$work"' EXIT
 
 pass=0
 fail=0
@@ -104,6 +106,15 @@ fi
 # Background programs (SPEC §10.1): real processes, tests/pm/run.sh. It mostly
 # waits (restart delays, the 5 s before SIGKILL), so it runs beside the cases;
 # its results are reported at the end.
+# Packages (SPEC §16): tests/pkg/run.sh, beside the cases too. Its results are
+# read at the end.
+pkg_checks="pkg_path pkg_errors pkg_isolation pkg_owner"
+mkdir "$work/pkg"
+# shellcheck disable=SC2086
+CSTAR_BIN="$repo_root/$cstar" bash tests/pkg/run.sh "$work/pkg" $pkg_checks \
+  >"$work/pkg.txt" 2>&1 </dev/null &
+pkg_proc=$!
+
 bg_missing=""
 for tool in ps setsid python3; do
   command -v "$tool" >/dev/null 2>&1 || bg_missing+=" $tool"
@@ -1154,6 +1165,26 @@ else
     report_fail "$n" "pm" "$bg_seen results instead of 12:"$'\n'"$(cat "$work/pm.txt")"
   fi
 fi
+
+# Packages: the results of tests/pkg/run.sh.
+wait "$pkg_proc"
+pkg_proc=""
+for c in $pkg_checks; do
+  n=$((n + 1))
+  if [ -f "$work/pkg/$c.skip" ]; then
+    report_skip "$n" "$c" "$(cat "$work/pkg/$c.skip")"
+    continue
+  fi
+  detail="$(cat "$work/pkg/$c.detail" 2>/dev/null || {
+    echo "  no result:"
+    tail -n 5 "$work/pkg.txt"
+  })"
+  if [ -n "$detail" ]; then
+    report_fail "$n" "$c" "$detail"
+  else
+    report_pass "$n" "$c"
+  fi
+done
 
 echo "passed: $pass failed: $fail"
 if [ "$skip" -gt 0 ]; then

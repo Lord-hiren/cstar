@@ -127,7 +127,7 @@ const KEYWORD_DOCS = {
   'is': 'Object-identity operator (Stage 2C): `a is b` / `a is not b` at comparison precedence. True iff the same heap object (instances, lists, …), shared storage for text/bytes, or equal non-heap values (`1 is 1` → True, `1 is 1.0` → False, `None is None` → True). Never a runtime error; never constant-folded.',
   '->': 'Retired — `->` is **not an operator** in v0.3. It spelled the call in pre-0.3 releases (and, before that, the `for` binder), but calls are now written `f(args)`, zero-argument calls `f()`, and declarations `name(args):` or `name():`.\n\n```cstar\nprint("hi")\nf(x, y)\np.step(i)\n```\nThe parser rejects it with \'->\' is not an operator; call with \'f(args)\'`.',
   'in': 'Membership / loop-binding operator. Membership — usable in `if`/`while` headers and mid-expression, returning `Bool` (a string target tests byte-substring containment):\n\n```cstar\nif x in range(5):\n    print("in range"\n)```\n\nBinding form in a `for` header:\n\n```cstar\nfor item in collection:\n    print(item\n)```\n',
-  'import': 'Module import (Stage 2D): `import m` / `import m as x`. `m` may be dotted (`import lib.toolkit`). Imports resolve relative to the importing file, then the current working directory, then each `$CSTAR_PATH` entry — and are top-level only. Binding the last dotted component as the module name.\n\n```cstar\nimport lib.toolkit\nimport lib.toolkit as tk\n```',
+  'import': 'Module import (Stage 2D): `import m` / `import m as x`. `m` may be dotted (`import lib.toolkit`). Imports resolve relative to the importing file, then the current working directory, then the project\'s folder and the packages of its `cstar.toml`, then each `$CSTAR_PATH` entry — and are top-level only. Binding the last dotted component as the module name.\n\n```cstar\nimport lib.toolkit\nimport lib.toolkit as tk\n```',
   'from': 'Selective module import (Stage 2D): `from m import a` / `from m import a as b` / `from m import a, b as c`. Imported names bind exactly like local declarations. Top-level only.\n\n```cstar\nfrom lib.ports import probe\nfrom AI import jev\n```',
 };
 
@@ -1171,18 +1171,69 @@ function importLines(text) {
   return out;
 }
 
-function resolveModule(spec, docDir) {
-  const base = spec.replace(/\./g, '/');
-  const dirs = [docDir];
-  if (process.env.CSTAR_PATH) {
-    for (const d of String(process.env.CSTAR_PATH).split(path.delimiter)) {
-      if (d) dirs.push(d);
+// SPEC §16: `cstar.toml` as far as the editor needs it — the package's own name
+// and the folders of its `path` dependencies. The compiler reports mistakes;
+// here a line that is not understood is skipped.
+function readManifest(dir) {
+  const m = { dir, name: null, deps: {} };
+  const text = fs.readFileSync(path.join(dir, 'cstar.toml'), 'utf8').replace(/^\uFEFF/, '');
+  const textRe = `"((?:[^"\\\\]|\\\\.)*)"|'([^']*)'`;
+  const value = (r) => (r[2] !== undefined ? r[2] : r[1].replace(/\\(["\\])/g, '$1'));
+  let section = '';
+  for (const line of text.split(/\r?\n/)) {
+    let r = /^\s*\[\s*([A-Za-z0-9_.-]+)\s*\]/.exec(line);
+    if (r) {
+      section = r[1];
+      continue;
+    }
+    if (section === 'package') {
+      r = new RegExp(`^\\s*name\\s*=\\s*(?:${textRe})`).exec(line);
+      if (r) m.name = value(r);
+    } else if (section === 'dependencies') {
+      const key = /^\s*([a-z][a-z0-9_]*)\s*=\s*\{/.exec(line);
+      r = new RegExp(`[{,]\\s*path\\s*=\\s*(?:${textRe})`).exec(line);
+      if (key && r) m.deps[key[1]] = path.resolve(dir, value(r));
     }
   }
-  dirs.push(process.cwd());
-  for (const d of dirs) {
+  return m;
+}
+
+// The manifest of the nearest cstar.toml in `dir` or above it, or null.
+function findManifest(dir) {
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
     try {
-      const p = path.join(d, base + '.cst');
+      if (fs.statSync(path.join(d, 'cstar.toml')).isFile()) return readManifest(d);
+    } catch (e) {
+      /* none here */
+    }
+    if (path.dirname(d) === d) return null;
+  }
+}
+
+// The file of a module imported by a file in docDir, in the order of SPEC
+// §14.2 and §16.4. The check runs in the document's folder, so that is the
+// current folder as well.
+function resolveModule(spec, docDir) {
+  const parts = spec.split('.');
+  const candidates = [];
+  const add = (dir, rel) => {
+    if (rel.length > 0) candidates.push(path.join(dir, ...rel) + '.cst');
+    candidates.push(path.join(dir, ...rel, '__init__.cst'));
+  };
+  add(docDir, parts);
+  const m = findManifest(docDir);
+  if (m) {
+    add(m.dir, parts);
+    if (m.name === parts[0]) add(m.dir, parts.slice(1));
+    if (Object.prototype.hasOwnProperty.call(m.deps, parts[0])) {
+      add(m.deps[parts[0]], parts.slice(1));
+    }
+  }
+  for (const d of String(process.env.CSTAR_PATH || '').split(path.delimiter)) {
+    if (d) add(d, parts);
+  }
+  for (const p of candidates) {
+    try {
       if (fs.existsSync(p)) return p;
     } catch (e) {
       /* ignore unreadable/unsafe path */
@@ -1540,7 +1591,8 @@ function runCheck(doc) {
   const text = doc.getText();
   // The temp copy lives outside the project, so module imports must still
   // resolve as if the file were in its real folder. Run the check from the
-  // document's own directory and put that directory first on $CSTAR_PATH.
+  // document's own directory and put that directory first on $CSTAR_PATH;
+  // $CSTAR_PROJECT makes it look for cstar.toml from there (SPEC §16.2).
   const docDir = path.dirname(doc.uri.fsPath);
   const tmpFile = path.join(
     os.tmpdir(),
@@ -1576,6 +1628,7 @@ function runCheck(doc) {
       const child = spawn(candidates[i], ['check', tmpFile], {
         cwd: docDir,
         env: Object.assign({}, process.env, {
+          CSTAR_PROJECT: docDir,
           // ';' on Windows, ':' elsewhere (SPEC §14.2).
           CSTAR_PATH: [docDir, process.env.CSTAR_PATH]
             .filter(Boolean)
