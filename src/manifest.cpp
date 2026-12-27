@@ -21,6 +21,8 @@ struct Value {
   std::string text;
   bool boolean = false;
   SourceLoc loc;
+  std::size_t begin = 0;  // offsets in the file
+  std::size_t end = 0;
 };
 
 struct Entry {
@@ -34,6 +36,7 @@ struct Section {
   std::vector<std::string> path;
   SourceLoc loc;
   std::vector<Entry> entries;
+  std::size_t end = 0;  // offset after the line of the last entry or the header
 };
 
 bool is_key_char(char c) {
@@ -207,8 +210,11 @@ class Reader {
     e.key = read_key();
     if (e.key.empty()) return unexpected("expected '[section]' or 'key = value'");
     if (!read_assignment(e, /*in_table=*/false)) return false;
+    e.value.end = pos_;
     sections.back().entries.push_back(std::move(e));
-    return end_line();
+    if (!end_line()) return false;
+    sections.back().end = pos_;
+    return true;
   }
 
   bool read_section() {
@@ -227,7 +233,9 @@ class Reader {
     if (peek() != ']') return unexpected("expected ']' after the section name");
     ++pos_;
     sections.push_back(std::move(s));
-    return end_line();
+    if (!end_line()) return false;
+    sections.back().end = pos_;
+    return true;
   }
 
   // The rest of `key = value`, after the key.
@@ -237,6 +245,7 @@ class Reader {
     ++pos_;
     skip_blanks();
     e.value.loc = here();
+    e.value.begin = pos_;
     const char c = peek();
     if (c == '"' || c == '\'') return read_text(e.value.text);
     if (c == '{') {
@@ -670,6 +679,86 @@ bool parse_manifest(const std::string& file, const std::string& source,
     return false;
   }
   return Checker(out, diags).check(reader.sections);
+}
+
+std::string quoted_text(const std::string& s) {
+  std::string out = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') out.push_back('\\');
+    out.push_back(c);
+  }
+  return out + "\"";
+}
+
+namespace {
+
+bool same_dependency(const Dependency& a, const Dependency& b) {
+  return a.name == b.name && a.path == b.path && a.git == b.git &&
+         a.version == b.version && a.rev == b.rev;
+}
+
+}  // namespace
+
+bool edit_manifest(const std::string& source, const std::string& cstar_version,
+                   const Dependency& dep, std::string& out) {
+  Diagnostics unused;
+  unused.hold();
+  Manifest before, after;
+  if (!parse_manifest("", source, cstar_version, before, unused)) return false;
+
+  const std::size_t bom =
+      source.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
+  const std::string text = source.substr(bom);
+  const std::string file;
+  Reader reader(file, text);
+  if (!reader.read()) return false;
+  const std::size_t line_end = text.find('\n');
+  const bool crlf = line_end != std::string::npos && line_end > 0 &&
+                    text[line_end - 1] == '\r';
+  const std::string eol = crlf ? "\r\n" : "\n";
+  const std::string value =
+      "{ git = " + quoted_text(dep.git) +
+      (dep.rev.empty() ? ", version = " + quoted_text(dep.version)
+                       : ", rev = " + quoted_text(dep.rev)) +
+      " }";
+
+  std::size_t begin = text.size(), end = text.size();
+  std::string added = dep.name + " = " + value + eol;
+  bool section = false;
+  for (const Section& s : reader.sections) {
+    if (join(s.path) != "dependencies") continue;
+    section = true;
+    begin = end = s.end;
+    for (const Entry& e : s.entries) {
+      if (e.key != dep.name) continue;
+      begin = e.value.begin;
+      end = e.value.end;
+      added = value;
+    }
+  }
+  if (!section)
+    added = (text.empty() ? "" : eol) + ("[dependencies]" + eol) + added;
+  // The last line may have no end.
+  if (begin == text.size() && begin > 0 && text.back() != '\n')
+    added = eol + added;
+  out = source.substr(0, bom) + text.substr(0, begin) + added + text.substr(end);
+
+  // It has to mean the same as before, with this one change.
+  if (!parse_manifest("", out, cstar_version, after, unused)) return false;
+  bool found = false;
+  for (Dependency& d : before.dependencies) {
+    if (d.name != dep.name) continue;
+    d = dep;
+    found = true;
+  }
+  if (!found) before.dependencies.push_back(dep);
+  bool same = before.name == after.name && before.version == after.version &&
+              before.description == after.description &&
+              before.license == after.license &&
+              before.dependencies.size() == after.dependencies.size();
+  for (std::size_t i = 0; same && i < before.dependencies.size(); ++i)
+    same = same_dependency(before.dependencies[i], after.dependencies[i]);
+  return same;
 }
 
 }  // namespace cstar

@@ -41,6 +41,15 @@ bool parse_manifest(const std::string& file, const std::string& source,
                     const std::string& cstar_version, Manifest& out,
                     Diagnostics& diags);
 
+// `source`, a valid cstar.toml, with `dep`, a package from git, as its entry: the
+// value of an existing one is replaced, or a line is added. All other bytes stay.
+// False when that is not possible.
+bool edit_manifest(const std::string& source, const std::string& cstar_version,
+                   const Dependency& dep, std::string& out);
+
+// `s` in double quotes, as cstar.toml and cstar.lock write it.
+std::string quoted_text(const std::string& s);
+
 // ---- shared with cstar.lock (lockfile.cpp) ----------------------------------
 
 // Text from a file inside a message: control characters, which must not reach a

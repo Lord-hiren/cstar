@@ -80,8 +80,7 @@ bool read_file(const std::string& path, std::string& out) {
   return true;
 }
 
-bool write_file(const std::string& path, const void* data, std::size_t len) {
-  int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+static bool write_opened(int fd, const void* data, std::size_t len) {
   if (fd < 0) return false;
   const char* p = static_cast<const char*>(data);
   std::size_t left = len;
@@ -99,6 +98,29 @@ bool write_file(const std::string& path, const void* data, std::size_t len) {
   }
   if (close(fd) != 0) return false;
   return true;
+}
+
+bool write_file(const std::string& path, const void* data, std::size_t len) {
+  return write_opened(open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644),
+                      data, len);
+}
+
+bool write_new_file(const std::string& path, const void* data,
+                    std::size_t len) {
+  ::unlink(path.c_str());
+  // O_EXCL: fails when the name is still there, also for a link.
+  return write_opened(open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644),
+                      data, len);
+}
+
+bool copy_permissions(const std::string& from, const std::string& to) {
+  struct stat st;
+  if (::access(from.c_str(), W_OK) != 0 || ::stat(from.c_str(), &st) != 0)
+    return false;
+  // Only root can give a file away; for others it stays theirs.
+  const int owner = ::chown(to.c_str(), st.st_uid, st.st_gid);
+  (void)owner;
+  return ::chmod(to.c_str(), st.st_mode & 0777) == 0;
 }
 
 // mkdir -p for `path` (mode 0700 for created components). True if it exists

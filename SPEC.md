@@ -3131,6 +3131,7 @@ cstar build [<file.cst>] [-o out]       # native executable, default: ./<base>
 cstar check [<file.cst>]                # parse + semantic only; silent on success
 cstar start | stop | restart | delete | list | logs   # background programs, §10.1
 cstar install                           # download the packages of cstar.toml, §16.9
+cstar add <git-url> [<version>]         # add or update a package, §16.10
 cstar --help | -h
 cstar --version | -v                    # prints: cstar 0.4.0
 ```
@@ -4569,8 +4570,9 @@ at, also those that no program imports yet, and so are the packages in local fol
 A package that is not there, or was changed, is written anew: to a temporary folder in the cache, which then gets the
 package's name. The files are checked first (§16.7) and written from the bytes of the commit. Nothing from the package
 is run, and there is no checkout, so its hooks, filters and attributes have no effect. A file of git LFS is its pointer
-text. `cstar.lock` is replaced last. After an error it is as before. One `install` works at a time for each user;
-another one waits.
+text. `cstar.lock` is replaced last. After an error it is as before. It is written to `cstar.lock.new` first; a link
+of that name, which a cloned project can contain, is removed and not followed. One `install` works at a time for each
+user; another one waits.
 
 `git` runs with the user's configuration, keys and password prompts, but without the variables that point it at another
 repository (`GIT_DIR` and others, set in git hooks). Its own messages are shown.
@@ -4595,6 +4597,48 @@ an error, 2 for an argument.
 `commit <rev>`, with the version of that commit when only versions disagree with it. The messages of §16.3 about using a
 package apply as well, with the URL as its folder. An error in the `cstar.toml` of a package from git has the place
 `<name>@<version or commit>/cstar.toml`.
+
+### 16.10 `cstar add` (normative)
+
+```text
+cstar add <git-url> [<version> | <commit>]
+cstar add <name> [<version> | <commit>]
+```
+
+Writes a package from git into the `cstar.toml` of the project (§16.9) and installs it. The second form is for a package
+from git that `cstar.toml` already names: it changes the version, and keeps the URL. `<commit>` is a full id.
+
+- **Without a version** it takes the highest one: the tags `vX.Y.Z` of the repository, compared as numbers. Other
+  tags, such as `v2.0.0-rc1`, are skipped. This can be a new major version.
+- **The name** is the one in the package's `cstar.toml`.
+- **The entry.** A new one is added at the end of `[dependencies]`; of an existing one only the value is replaced. All
+  other bytes stay, and so do the permissions of the file. When there is no `cstar.toml`, one is made in the current
+  folder. A package chooses its name itself, so one from another place than the entry of that name is an error.
+- **The version chosen** is that of §16.5 with the new entry: a version of this package that `cstar.lock` lists is kept
+  only when it is the one asked for. All other packages keep their commits as with `cstar install`.
+- **Order.** `cstar.toml` and `cstar.lock` are replaced after everything is installed, by way of `<file>.new` as in
+  §16.9. After an error both are as before.
+- **At the same time.** `add` and `install` wait for each other and read both files after that, so none loses what
+  another one wrote. A `cstar.toml` that something else has changed since, such as an editor, is not replaced.
+
+Output, after the lines of `cstar install`: `added <name> <version>`, `<name> <old> -> <new>`, or
+`<name> <version> is in cstar.toml already`. A commit is shown by its id.
+
+Wrong arguments are usage errors (exit code 2): `'add' needs a git URL or the name of a package in cstar.toml`,
+`'<argument>' is neither a git URL nor the name of a package`, `invalid git URL '<url>'` (and the other one of §16.3),
+`'<argument>' is neither a version such as 1.2.0 nor the full id of a commit`. The other errors are those of §16.9 without
+a place in a file, and:
+
+| Trigger | Message |
+|---|---|
+| name not in `cstar.toml` | `cstar.toml names no package '<name>'; add it with its git URL` |
+| it is in a local folder | `package '<name>' is used from the folder '<path>'; delete that line of cstar.toml first` |
+| a package of that name is used from another URL | `package '<name>' is used from '<url>'; delete that line of cstar.toml first` |
+| no tag `vX.Y.Z` | `there is no version in '<url>' (a tag such as 'v1.0.0'); give the full id of a commit` |
+| `git` failed | `cannot read '<url>'` |
+| `cstar.toml` was changed while `add` worked | `'<file>' was changed in the meantime; run the command again` |
+| `cstar.toml` would be larger than 1 MiB | `cannot add the package to '<file>'` |
+| `cstar.toml` or `cstar.lock` can't be written | `cannot write '<file>': <reason>` |
 
 ---
 

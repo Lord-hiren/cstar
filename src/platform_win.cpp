@@ -245,10 +245,11 @@ bool read_file(const std::string& path, std::string& out) {
   return true;
 }
 
-bool write_file(const std::string& path, const void* data, std::size_t len) {
+static bool write_created(const std::string& path, DWORD how, DWORD flags,
+                          const void* data, std::size_t len) {
   HANDLE h = CreateFileW(widen_path(path).c_str(), GENERIC_WRITE,
-                         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
-                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, how,
+                         FILE_ATTRIBUTE_NORMAL | flags, nullptr);
   if (h == INVALID_HANDLE_VALUE) {
     set_errno_from_last_error();
     return false;
@@ -273,6 +274,20 @@ bool write_file(const std::string& path, const void* data, std::size_t len) {
   }
   return true;
 }
+
+bool write_file(const std::string& path, const void* data, std::size_t len) {
+  return write_created(path, CREATE_ALWAYS, 0, data, len);
+}
+
+bool write_new_file(const std::string& path, const void* data,
+                    std::size_t len) {
+  if (file_kind(path, nullptr) != FileKind::None) remove_file(path);
+  // Fails when the name is still there; because of the flag, also for a link.
+  return write_created(path, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, data,
+                       len);
+}
+
+bool copy_permissions(const std::string&, const std::string&) { return true; }
 
 // mkdir -p across '\' and '/'. The root ("C:\", "\", "\\server\share\")
 // is never created. A created directory inherits its parent's permissions

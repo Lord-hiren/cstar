@@ -18,15 +18,6 @@ constexpr const char* kHeader =
     "# Written by cstar. Commit this file; do not edit it.\n";
 constexpr const char* kFormat = "version = 1\n";
 
-std::string quoted(const std::string& s) {
-  std::string out = "\"";
-  for (char c : s) {
-    if (c == '"' || c == '\\') out.push_back('\\');
-    out.push_back(c);
-  }
-  return out + "\"";
-}
-
 // The next line of `text` without its end; false at the end of the text.
 bool next_line(const std::string& text, std::size_t& pos, std::string& line) {
   if (pos >= text.size()) return false;
@@ -112,10 +103,11 @@ std::string write_lock(std::vector<LockedPackage> packages) {
             });
   std::string out = std::string(kHeader) + kFormat;
   for (const LockedPackage& p : packages) {
-    out += "\n[[package]]\nname = " + quoted(p.name) +
-           "\nversion = " + quoted(p.version) + "\ngit = " + quoted(p.git) +
-           "\ncommit = " + quoted(p.commit) + "\nsha256 = " + quoted(p.sha256) +
-           "\n";
+    out += "\n[[package]]\nname = " + quoted_text(p.name) +
+           "\nversion = " + quoted_text(p.version) +
+           "\ngit = " + quoted_text(p.git) +
+           "\ncommit = " + quoted_text(p.commit) +
+           "\nsha256 = " + quoted_text(p.sha256) + "\n";
   }
   return out;
 }
