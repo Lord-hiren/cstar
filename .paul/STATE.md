@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-27 — after Phase 22)
 ## Current Position
 
 Milestone: v0.7 Package Manager (started 2026-12-27; v0.4, v0.5 and v0.6 code-complete, their closes wait on publishing 0.4.0)
-Phase: 23 of 23 — 4th of 4 in v0.7 (Hosted registry and package security; may be deferred) — Not started
-Plan: none (22-01 complete)
-Status: Phase 22 complete; next is your choice (see Next action)
-Last activity: 2026-12-27 — APPLY and UNIFY 22-01 done (.paul/phases/22-new-and-publishing/22-01-SUMMARY.md), Phase 22 closed. Gates: CI=true make test 568/0, smoke 1786/0, docs 445/0 + 72/0 + 36 commands/0, make windows sdk 0 warnings, A/B 514 cases 0 differ, 365 package names, both new checks under ASan/UBSan, 8 planted bugs and 3 mistakes in the guide caught; Windows not run. Found: known issue 13 (an uncaught error in an imported file names the wrong file). Before: 2026-12-27 — 21-02 unified (.paul/phases/21-add-and-install/21-02-SUMMARY.md), Phase 21 closed; the status note of SPEC §16 corrected (904de78); created .paul/phases/22-new-and-publishing/22-01-PLAN.md (cstar new for programs and packages; a publishing guide that is run as a test).
+Phase: 22 of 23 — follow-up plan for known issue 13, before Phase 23 (hosted registry; may be deferred)
+Plan: 22-02 applied, awaiting UNIFY
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-27 — APPLY 22-02 done: known issue 13 fixed. Gates: make test 583/0, smoke 1786/0, docs 446/0 + 72/0 + 36 commands/0, make windows 0 warnings, A/B 528 cases: only the 12 new cases differ, in the file name (rt_tcp_refused varies under either driver); gen.c identical for all 385 programs without imports; new cases clean under ASan/UBSan; 4 planted bugs caught (a fifth was harmless); Windows not run. Found: known issue 14 (a global named `roots` does not compile). Before: 2026-12-27 — Created .paul/phases/22-new-and-publishing/22-02-PLAN.md (an uncaught error in an imported file names that file). Before: 2026-12-27 — APPLY and UNIFY 22-01 done (.paul/phases/22-new-and-publishing/22-01-SUMMARY.md), Phase 22 closed. Gates: CI=true make test 568/0, smoke 1786/0, docs 445/0 + 72/0 + 36 commands/0, make windows sdk 0 warnings, A/B 514 cases 0 differ, 365 package names, both new checks under ASan/UBSan, 8 planted bugs and 3 mistakes in the guide caught; Windows not run. Found: known issue 13 (an uncaught error in an imported file names the wrong file). Before: 2026-12-27 — 21-02 unified (.paul/phases/21-add-and-install/21-02-SUMMARY.md), Phase 21 closed; the status note of SPEC §16 corrected (904de78); created .paul/phases/22-new-and-publishing/22-01-PLAN.md (cstar new for programs and packages; a publishing guide that is run as a test).
 
 Progress:
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
@@ -41,7 +41,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [22-01 complete, Phase 22 closed]
+  ✓        ✓        ○     [22-02 applied, awaiting UNIFY]
 ```
 
 ## Accumulated Context
@@ -50,6 +50,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 | Decision | Phase | Impact |
 |----------|-------|--------|
+| 2026-12-27 (22-02 approval, your answer): an uncaught error in an imported file names it by its full path, as compile errors do; a program made by `cstar build` then contains these paths (said in docs/guide/cli.md) | Phase 22 | One number stands for file and line (Program::files, cs_line_file) |
 | 2026-12-27 (22-01 unify): the printed command is quoted for every folder name; packages should carry C source, not libraries, because a built program looks for a library in cstar's cache | Phase 22 | Phase 22 closed |
 | 2026-12-27 (22-01 planning; design proposed in the plan, awaiting approval): cstar new makes a program or a package and overwrites nothing; publishing is git only (raise version, commit, tag, try with file://, push); no cstar publish before the registry; the guide is run as a test; Windows device names are no package names. Probe: a pushed tag with the wrong version stops cstar add for every user of the package | Phase 22 | 22-01 executable once approved |
 | 2026-12-27 (21-02 unify): a package never takes the name of one that is used from another URL; add and install read after the lock; no file of a project is written through a link | Phase 21 | Phase 21 closed; 22-01 writes new files the same way |
@@ -153,7 +154,7 @@ Full decision log: PROJECT.md → Key Decisions.
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
 | Push phase-20-package-manifest and check windows-test: the fourteen pkg_* checks have never run on Windows | 20-01, 20-02, 21-01, 21-02, 22-01 | S (you push) | Next push |
-| Known issue 13: an uncaught error in an imported file or package is reported with the line of that file but the name of the program's own file (SPEC §9.3); SourceLoc knows the file, the runtime gets only the line | 22-01 | S–M | A small codegen and runtime plan, best before 0.7 is released |
+| Known issue 14: a global variable named `roots` does not compile (the name of the generated table of globals) | 22-02 | S | Any codegen plan |
 | No package has been installed from a public server yet; a first real package on GitHub is yours to publish (docs/guide/publishing.md) | 21-01, 21-02, 22-01 | S (you) | Any time |
 | `cstar publish` (check, tag and push in one step), so that a wrong tag can't stop `cstar add` for all users of a package | 22-01 planning | M | Phase 23 |
 | README.md and INSTALL.md: start with `cstar new` (they describe 0.4.0 until then) | 22-01 planning | S | Release of 0.7 |
@@ -222,9 +223,9 @@ Feature branches merged: phases 1–4 reach main by fast-forward (no merge commi
 ## Session Continuity
 
 Last session: 2026-12-27
-Stopped at: Phase 22 complete
-Next action: Push phase-20-package-manifest (yours) and check the Windows jobs; then decide on Phase 23 (hosted registry): plan it, or defer it and close v0.7. Proposed in between: a small plan for known issue 13. Yours, any time: re-run the failed job of run 50581168193 to publish 0.4.0 (possible for about 30 days after it ran)
-Resume file: .paul/phases/22-new-and-publishing/22-01-SUMMARY.md
+Stopped at: Plan 22-02 applied
+Next action: /paul:unify .paul/phases/22-new-and-publishing/22-02-PLAN.md. After that: Push phase-20-package-manifest (yours) and check the Windows jobs; then decide on Phase 23 (hosted registry): plan it, or defer it and close v0.7. Yours, any time: re-run the failed job of run 50581168193 to publish 0.4.0 (possible for about 30 days after it ran)
+Resume file: .paul/phases/22-new-and-publishing/22-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

@@ -15,13 +15,15 @@ status = "in_progress"
 phases = 4
 
 [phase]
-number = 23
-name = "Hosted registry and package security"
-status = "not_started"
-plans_completed = 0
+number = 22
+name = "New projects and publishing"
+status = "in_progress"
+plans_completed = 1
 
 [loop]
-position = "IDLE"
+position = "APPLY"
+plan = "22-02"
+plan_path = "phases/22-new-and-publishing/22-02-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 52
 total_phases = 40
 phases_completed = 22
-last_activity = "2026-12-27T08:49:40Z"
+last_activity = "2026-12-27T09:28:55Z"
