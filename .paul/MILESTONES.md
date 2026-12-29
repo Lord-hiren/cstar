@@ -11,7 +11,7 @@ Completed milestone log for this project.
 | Milestone | Completed | Duration | Stats |
 |-----------|-----------|----------|-------|
 | v0.3 cstar Foundation (0.3.0) | 2026-11-17 | 9 days to the release (2026-11-04 → 2026-11-13), closed 2026-11-17 | 4 phases, 11 plans |
-| v0.7 Package Manager | 2026-12-27 | 1 day (2026-12-27) | 3 phases, 6 plans; Phase 23 deferred; not released, Windows CI not green yet |
+| v0.7 Package Manager | 2026-12-27 | 1 day (2026-12-27) | 3 phases, 6 plans; Phase 23 deferred; Windows CI green 2026-12-29 (run 52460550490); ships in Release 0.7.0 |
 
 ---
 

@@ -26,21 +26,44 @@ unlocks the next:
 | 2 | v0.4 | Cross-platform SDK | 5–10 | ✅ Code-complete (2026-12-15; 0.4.0 tagged locally, publish pending) |
 | 3 | v0.5 | Native Interop | 11–14 | ✅ Code-complete (2026-12-19; all of SPEC §15; Windows CI of Phases 11–14 pending push) |
 | 4 | v0.6 | Built-in Server & JSON | 15–19 | ✅ Code-complete (2026-12-27; Linux and Windows CI green; milestone close pending) |
-| 5 | v0.7 | Package Manager | 20–22 | ✅ Complete (2026-12-27; Phase 23 deferred; not released, Windows CI not green yet) |
-| 6 | v0.8 | Tensors & Auto-GPU | 24–28 | 📋 Planned |
-| 7 | v0.9 | AI Training | 29–32 | 📋 Planned |
-| 8 | v0.10 | User-defined Rules | 33–36 | 📋 Planned |
+| 5 | v0.7 | Package Manager | 20–22 | ✅ Complete (2026-12-27; Phase 23 deferred; Windows CI green 2026-12-29, run 52460550490; released with 0.7.0) |
+| 6 | 0.7.0 | Release 0.7.0 | 24–25 | 🚧 In progress (created 2026-12-29) |
+| 7 | v0.8 | Tensors & Auto-GPU | 26–30 | 📋 Planned |
+| 8 | v0.9 | AI Training | 31–34 | 📋 Planned |
+| 9 | v0.10 | User-defined Rules | 35–38 | 📋 Planned |
 
 ## Current Milestone
 
-**v0.7 Package Manager** (v0.7.0)
-Status: ✅ Complete (Phase 23 deferred; `windows-test` must still go green after the next push)
-Completed: 2026-12-27
-Phases: 3 of 3 (20, 21, 22); summary in [MILESTONES.md](MILESTONES.md)
+**Release 0.7.0** (0.7.0)
+Status: 🚧 In Progress (created 2026-12-29)
+Phases: 0 of 2 complete
+
+**Goal:** Ship everything built since 0.3.0 as one tested, published release, cstar 0.7.0: the Windows SDK and
+installers (v0.4), C interop and memory (v0.5), JSON, TCP, the event loop, the HTTP server and the process
+manager (v0.6), and packages (v0.7).
+
+**Done when:**
+- `cstar --version` prints `cstar 0.7.0`; CHANGELOG.md has its `[0.7.0]` section; SPEC and the docs describe
+  0.7.0 as released (historical feature tags such as `(0.2.1)` stay).
+- v0.4, v0.5 and v0.6 are closed in MILESTONES.md.
+- The tag `v0.7.0` is on GitHub, CI's `release` job published the GitHub Release from the files it tested
+  (unsigned), and the published files download, match `SHA256SUMS` and install.
+
+| Phase | Name | Plans | Status | Completed |
+|-------|------|-------|--------|-----------|
+| 24 | Release readiness | TBD | Not started | - |
+| 25 | Publish 0.7.0 | TBD | Not started | - |
+
+**Constraints** (your choices, 2026-12-29):
+- No 0.4.0 release: the `v0.4.0` tag (`96bd795`) stays as history and is never moved or deleted.
+- Unsigned: SmartScreen warns until SignPath Foundation is set up.
+- Pushing, tagging and publishing only with your approval; `main` only fast-forwards.
+- Not in this milestone: a package installed from a public server over https, the README.md/INSTALL.md rewrite
+  around `cstar new`, the real VS Code check on Windows, the winget submission.
 
 ## Next Milestone
 
-v0.8 Tensors & Auto-GPU is next in the order. Run /paul:discuss-milestone or /paul:milestone to define it.
+v0.8 Tensors & Auto-GPU (phases 26–30) follows the release.
 
 ### Previous milestone: v0.6
 
@@ -205,6 +228,27 @@ cleanly and have winget manifests, CI can sign and publishes releases from the f
 committed and tagged; it is published when you push the branches, `main` and the tag. Open: the first CI run of
 10-01–10-05, SignPath, the VS Code check on Windows.
 
+### Phase 24: Release readiness
+
+**Focus:** Everything a release commit needs before it is tagged:
+- version 0.7.0 (`kVersion`; the Makefile and package names follow), CHANGELOG.md's *Unreleased* becomes
+  `[0.7.0]`;
+- a version sweep: current-version statements and status notes in SPEC, the docs, INSTALL.md's file names and
+  the winget manifests in the repo move to 0.7.0; historical feature tags stay;
+- v0.4, v0.5 and v0.6 closed in the records (MILESTONES.md entries, archives);
+- every gate green locally and in CI on the release candidate.
+
+**Research:** Unlikely
+**Plans:** TBD (defined during /paul:plan)
+
+### Phase 25: Publish 0.7.0
+
+**Focus:** The release itself: the gated release commit, `main` fast-forwarded to it, the annotated tag `v0.7.0`
+(equal to `make print-version`) pushed with your approval, CI's `release` job publishing the GitHub Release from
+the tested files (unsigned), and a check that the published files download, match `SHA256SUMS` and install.
+**Research:** Unlikely
+**Plans:** TBD (defined during /paul:plan)
+
 ## Completed Milestones
 
 <details>
@@ -279,15 +323,15 @@ Archive: [milestones/v0.7.0-ROADMAP.md](milestones/v0.7.0-ROADMAP.md)
 ### v0.8 Tensors & Auto-GPU
 
 **Goal:** Tensor math that automatically uses any available GPU, falling back to the CPU.
-**Prerequisite:** v0.7 complete
+**Prerequisite:** v0.7 complete and released (Release 0.7.0)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 24 | `tensor` type on the CPU, built on the existing SIMD vectors | Unlikely |
-| 25 | GPU backend choice: ggml vs vendor libraries vs our own | Likely |
-| 26 | Device detection and auto-pickup (CUDA, ROCm, DirectML, Vulkan, CPU), loaded at runtime | Likely |
-| 27 | Auto-offload of loops the compiler proves safe (exact-results rule) | Likely |
-| 28 | Running pre-trained models (ONNX Runtime) | Likely |
+| 26 | `tensor` type on the CPU, built on the existing SIMD vectors | Unlikely |
+| 27 | GPU backend choice: ggml vs vendor libraries vs our own | Likely |
+| 28 | Device detection and auto-pickup (CUDA, ROCm, DirectML, Vulkan, CPU), loaded at runtime | Likely |
+| 29 | Auto-offload of loops the compiler proves safe (exact-results rule) | Likely |
+| 30 | Running pre-trained models (ONNX Runtime) | Likely |
 
 ### v0.9 AI Training
 
@@ -296,10 +340,10 @@ Archive: [milestones/v0.7.0-ROADMAP.md](milestones/v0.7.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 29 | Autograd | Likely |
-| 30 | Layers, loss functions, optimisers | Unlikely |
-| 31 | Data loading, batching, model save/load, ONNX export | Likely |
-| 32 | Training benchmarks vs PyTorch | Unlikely |
+| 31 | Autograd | Likely |
+| 32 | Layers, loss functions, optimisers | Unlikely |
+| 33 | Data loading, batching, model save/load, ONNX export | Likely |
+| 34 | Training benchmarks vs PyTorch | Unlikely |
 
 ### v0.10 User-defined Rules
 
@@ -308,10 +352,10 @@ Archive: [milestones/v0.7.0-ROADMAP.md](milestones/v0.7.0-ROADMAP.md)
 
 | Phase | Focus | Research |
 |-------|-------|----------|
-| 33 | Operator overloading (`__add__`, `__eq__`, …) | Unlikely |
-| 34 | Decorators | Unlikely |
-| 35 | Templates (compile-time substitution) | Likely |
-| 36 | Macros (code that runs at compile time) | Likely |
+| 35 | Operator overloading (`__add__`, `__eq__`, …) | Unlikely |
+| 36 | Decorators | Unlikely |
+| 37 | Templates (compile-time substitution) | Likely |
+| 38 | Macros (code that runs at compile time) | Likely |
 
 ## Backlog (unscheduled)
 
@@ -323,4 +367,4 @@ Archive: [milestones/v0.7.0-ROADMAP.md](milestones/v0.7.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-27 (v0.7 closed, Phase 23 deferred)*
+*Last updated: 2026-12-29 (Release 0.7.0 milestone created, phases 24–25; v0.8–v0.10 renumbered to 26–38)*

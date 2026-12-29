@@ -23,8 +23,8 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.4.0 (`cstar --version`; release commit 2c5a001, annotated tag `v0.4.0` local — published when you push the tag, CI then creates the GitHub Release). Last published release: 0.3.0, 2026-11-13 |
-| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 code-complete (Phases 15–19): JSON, TCP sockets, the event loop, the HTTP server API, speed work against Node.js and a process manager (Linux and Windows CI green). v0.7 closed 2026-12-27 with Phase 23 (hosted registry) deferred: packages work on Linux, from `cstar new` to publishing with git (Phases 20–22); on Windows the seven checks that use git failed in CI run 52086431425 through the harness, and the fix has not run there |
-| Last Updated | 2026-12-27 |
+| Status | Working compiler on Linux and Windows. Building v0.4, Phases 5–9 done: a native `cstar.exe`, a runtime byte-identical to Linux (HTTP via WinHTTP), its own bundled clang, preview packages (a Windows setup program and zip, a Linux `.deb` and `.tar.gz`, each tested by installing, running and uninstalling), sources saved by Windows tools, and `args()`/`env()` (verified on both OSes); CI tests every push on Linux and Windows and builds and install-tests the packages on clean systems. Phase 10 done: legacy names removed, the editor works on Windows, upgrades and winget manifests, a signing pipeline, and CI that publishes a tagged release from the tested packages. v0.4 is code-complete; publishing waits on your push. v0.5 code-complete (Phases 11–14): C functions (`cfunc`, `cinclude`), `extern` libraries and `ptr`, `buffer`, and other-process memory (`proc_open`) — all of SPEC §15 (Windows CI green). v0.6 code-complete (Phases 15–19): JSON, TCP sockets, the event loop, the HTTP server API, speed work against Node.js and a process manager (Linux and Windows CI green). v0.7 closed 2026-12-27 with Phase 23 (hosted registry) deferred: packages work on Linux, from `cstar new` to publishing with git (Phases 20–22); Windows CI green in every job 2026-12-29 (run 52460550490, after a Windows fix: `cstar install` left git running). Active: Release 0.7.0 (Phases 24–25, created 2026-12-29) publishes everything since 0.3.0 as cstar 0.7.0, unsigned; 0.4.0 is not published (the tag stays as history) |
+| Last Updated | 2026-12-29 |
 
 ## Requirements
 
@@ -89,9 +89,10 @@ and Linux, with servers, packages and low-level memory access built in.
 
 - [ ] **v0.6 Built-in Server & JSON** (phases 15–19, started 2026-12-20): Phase 15 done 2026-12-20 (JSON: `json_text`, `json_parse`); Phase 16 done 2026-12-21 (TCP sockets); Phase 17 done 2026-12-21 (event loop); Phase 18 done 2026-12-22 (HTTP server API, static files); Phase 19 done 2026-12-27 (speed vs Node.js, the process manager with start at boot). Code-complete, Linux and Windows green; the milestone close is next
 - [ ] Hosted registry, package signatures and `cstar publish` (Phase 23) — deferred 2026-12-27, unscheduled
-- [ ] v0.8 Tensors & Auto-GPU
-- [ ] v0.9 AI Training
-- [ ] v0.10 User-defined Rules
+- [ ] **Release 0.7.0** (phases 24–25, started 2026-12-29): release readiness (version 0.7.0, CHANGELOG, docs, a warning-free tag build), then publish from CI on the `v0.7.0` tag and check the published packages
+- [ ] v0.8 Tensors & Auto-GPU (phases 26–30)
+- [ ] v0.9 AI Training (phases 31–34)
+- [ ] v0.10 User-defined Rules (phases 35–38)
 
 ### Out of Scope
 
