@@ -1,4 +1,4 @@
-# cstar Language Specification (version 0.4.0)
+# cstar Language Specification (version 0.7.0)
 
 > **Where this fits.** This is the normative language specification. For a
 > gentle introduction start with the [language tour](docs/guide/language-tour.md);
@@ -9,14 +9,17 @@
 > extension — they are stable; new material is appended, never renumbered.**
 
 **Normative status:** This document specifies the cstar language (called
-Pentest before v0.3; the legacy Pentest names were removed in 0.4.0) as of
-version `0.4.0` (`cstar --version` prints
-`cstar 0.4.0`): Milestone 2 Stages 2A + 2B + 2C, the `0.2.1`
+Pentest before v0.3; the legacy Pentest names were removed in 0.7.0) as of
+version `0.7.0` (`cstar --version` prints
+`cstar 0.7.0`): Milestone 2 Stages 2A + 2B + 2C, the `0.2.1`
 performance push and cross-scope variable access; new in `0.3.0`, the
 Stage 2D modules/imports work (§14), the network and SIMD vector builtins
 (§5.11.8, §5.11.9) and the v0.3 surface-syntax overhaul (`()` calls, `in`
 membership/binding, `name():`/`name(params):` declarations, `main:`); and,
-new in `0.4.0`, the native Windows toolchain (§10). It is derived from
+new in `0.7.0`, the native Windows toolchain (§10), program arguments and the
+environment (§5.11.10), JSON, TCP sockets, the event loop and the HTTP server
+(§5.11.11–§5.11.14), background programs (§10.1), native interop (§15) and
+packages (§16). It is derived from
 [docs/contracts/m2c-semantics.md](docs/contracts/m2c-semantics.md) (the Stage 2C contract),
 [docs/contracts/m2b-semantics.md](docs/contracts/m2b-semantics.md) (the Stage 2B contract),
 [docs/contracts/m2a-semantics.md](docs/contracts/m2a-semantics.md) (the Stage 2A contract),
@@ -45,11 +48,12 @@ normative. Tests match on these substrings; do not reword them.
 
 ## 1. Status and scope
 
-Milestone 2 Stages 2A, 2B and 2C, the `0.2.1` drop, and the Stage 2D
-modules/imports work released in `0.3.0` deliver a small, natively compiled
+Milestone 2 Stages 2A, 2B and 2C, the `0.2.1` drop, the Stage 2D
+modules/imports work released in `0.3.0`, and the Windows, server, interop and
+package work released in `0.7.0` deliver a small, natively compiled
 language:
 
-- programs in `.cst` source, compiled to native Linux x86_64 executables — single-file or split
+- programs in `.cst` source, compiled to native Linux x86_64 and Windows x64 executables — single-file or split
   across modules with `import`/`from`
   (§14);
 - dynamically typed values — `int`, `float`, `bool`, `text`, `bytes`,
@@ -82,16 +86,19 @@ language:
   the compile-time-rejected `eval`/`exec`/`compile` (§5.11.3–§5.11.6),
   and `args`/`env` for the program's arguments and environment (§5.11.10);
 - JSON: `json_text` writes and `json_parse` reads JSON text, with Python's
-  `json` output and errors (0.6, §5.11.11);
+  `json` output and errors (0.7.0, §5.11.11);
 - TCP: `tcp_connect` and `tcp_listen` open TCP connections and listening
-  sockets, IPv4 and IPv6, with blocking calls and optional timeouts (0.6,
+  sockets, IPv4 and IPv6, with blocking calls and optional timeouts (0.7.0,
   §5.11.12);
 - an event loop: callbacks on sockets and listeners, timers (`after`,
   `every`) and `run_loop`/`stop_loop` serve many connections at once on one
-  thread (0.6, §5.11.13);
+  thread (0.7.0, §5.11.13);
 - an HTTP server: `http_app()` with routes, path parameters and handlers
   that return text, bytes, JSON or a status, over HTTP/1.1 with keep-alive
-  (0.6, §5.11.14);
+  (0.7.0, §5.11.14);
+- native interop: functions with C bodies (`cfunc`, `cinclude`), `extern`
+  declarations that call shared libraries, the `ptr` and `buffer` types and
+  the memory of other processes (`proc_open`) (0.7.0, §15);
 - cross-scope variable access — `variable.global <name>`,
   `variable.parent <name>` and `variable.<function> <name>` read and
   write bindings in other scopes (§4.1, §8);
@@ -103,8 +110,10 @@ language:
   runtime errors are throwable exceptions with a defined class (§6.10, §9),
   and the uncaught output keeps the exact M1 byte format;
 - a CLI `cstar` (called `pentest` before v0.3; that alias was removed in
-  0.4.0) with `run`, `build`, `check`, `--help`, `--version` (the
-  subcommands and exit codes are those of M1, §9.4, §10).
+  0.7.0) with `run`, `build`, `check`, `--help`, `--version` (the
+  subcommands and exit codes are those of M1, §9.4, §10), programs kept
+  running in the background (`start` … `logs`, 0.7.0, §10.1) and packages
+  (`cstar.toml`, `cstar.lock`, `install`, `add`, `new`, 0.7.0, §16).
 
 **Deliberately excluded (for now)** (reserved for later Milestone 2 stages;
 see §13):
@@ -117,7 +126,7 @@ see §13):
   (§5.12; 2C scope);
 - **static typing** — no type annotations, no type syntax at all, no
   inference; values are tagged at runtime and reassignment may change type;
-- **non-Linux platforms** — Linux x86_64 only;
+- **other platforms** — Linux x86_64 and Windows x64 only (§10);
 - also absent: multiline string literals, string repetition, floor division
   (`//` is a comment, §3.4), the Python builtins `bytearray`, `complex`
   and `frozenset` (deferred, §13), and dynamic code execution
@@ -126,7 +135,7 @@ see §13):
 ## 2. Source files and executables
 
 - Source files use the extension **`.cst`** (e.g. `scanner.cst`). The legacy
-  extensions **`.pen`** and **`.pent`** were removed in 0.4.0: a source path
+  extensions **`.pen`** and **`.pent`** were removed in 0.7.0: a source path
   or module ending in them is no longer accepted (§10, §14.2). `.pentest` is
   never a source extension.
 - Compiled native executables have **no extension** on Linux: `cstar build`
@@ -141,7 +150,7 @@ see §13):
 ### 3.1 Encoding and identifiers
 
 - Source is **UTF-8**.
-- **Byte-order marks** (v0.4). This rule covers every source file: the entry file, imported modules (§14), and
+- **Byte-order marks** (0.7.0). This rule covers every source file: the entry file, imported modules (§14), and
   `check`.
   - One UTF-8 byte-order mark (`EF BB BF`) at the very start of a file is ignored. Line and column numbers count
     from the character after it, and a file holding only the mark is an empty program.
@@ -241,14 +250,14 @@ forms():
   `undefined variable '<name>'`. `set`, `collect` and `range` (and every
   Python-parity name) are ordinary identifiers syntactically — not
   keywords — but share this reserved-name treatment (§8).
-- **Shadowable builtin names** (0.4.0): `args` and `env` (§5.11.10) are
+- **Shadowable builtin names** (0.7.0): `args` and `env` (§5.11.10) are
   builtins but **not reserved**. They bring the count of builtins to
-  **eighty**; `buffer`, `buffer_from` (0.5, §15.5) and `proc_open` (0.5, §15.6)
+  **eighty**; `buffer`, `buffer_from` (0.7.0, §15.5) and `proc_open` (0.7.0, §15.6)
   are shadowable the same way and bring it to **eighty-three**; `json_parse`
-  and `json_text` (0.6, §5.11.11) are shadowable too and bring it to
-  **eighty-five**; `tcp_connect` and `tcp_listen` (0.6, §5.11.12) bring it to
-  **eighty-seven**; `after`, `every`, `run_loop` and `stop_loop` (0.6,
-  §5.11.13) bring it to **ninety-one**; `http_app` (0.6, §5.11.14) brings it
+  and `json_text` (0.7.0, §5.11.11) are shadowable too and bring it to
+  **eighty-five**; `tcp_connect` and `tcp_listen` (0.7.0, §5.11.12) bring it to
+  **eighty-seven**; `after`, `every`, `run_loop` and `stop_loop` (0.7.0,
+  §5.11.13) bring it to **ninety-one**; `http_app` (0.7.0, §5.11.14) brings it
   to **ninety-two**. `args` is the conventional name of a `*args` parameter, so
   reserving it would break ordinary programs. Any user binding of the name
   that is visible at a call wins over the builtin: a parameter (including
@@ -259,11 +268,10 @@ forms():
   a bare read with no binding is `undefined variable '<name>'` (builtins
   are call-target-only, §5.11.1). Assigning to, declaring or naming a
   parameter `args` or `env` is never an error.
-- **Native interop words** (0.5, §15): `cinclude`, `cfunc` and `extern`
+- **Native interop words** (0.7.0, §15): `cinclude`, `cfunc` and `extern`
   are **not keywords**. They are recognised only in the declaration shapes of
-  §4.5, which are syntax errors before 0.5. The builtins `buffer`,
+  §4.5, which are syntax errors before 0.7.0. The builtins `buffer`,
   `buffer_from` and `proc_open` are shadowable like `args` and `env`.
-  Neither group exists in `0.4.0`.
 
 ### 3.6 Literals
 
@@ -608,9 +616,9 @@ leaf needs at least `L - 1` elements (`L` = leaf count, reported as
 `'<t>' object is not iterable`. Leaf targets follow the normal scoping
 rules of §8.
 
-### 4.5 Native interop declarations (0.5, §15)
+### 4.5 Native interop declarations (0.7.0, §15)
 
-> Added for `0.5` (§15); not implemented in `0.4.0`. These are three more top-level alternatives
+> Added in `0.7.0` (§15). These are three more top-level alternatives
 > of `program` (`program := { … | cinclude_decl | cfunc_decl | extern_decl }`). No rule in §4.1
 > changes.
 
@@ -631,7 +639,7 @@ in one shape, at the start of a top-level line:
 - `cfunc IDENT (`;
 - `extern STRING`.
 
-All three shapes are syntax errors before 0.5, so no existing program changes meaning. Inside a
+All three shapes are syntax errors before 0.7.0, so no existing program changes meaning. Inside a
 function or `main:` the same shapes are the errors of §15.8.
 
 ## 5. Values and operators
@@ -643,7 +651,7 @@ signed), `float` (IEEE-754 double), `bool`, `text`, `bytes`, `range`
 (§6.9), the Stage 2B heap types `list`, `map`, `set`, `tuple`,
 `function` (§5.8, §8), the Stage 2C heap types `class`, `instance`
 and `method` (§5.12), the vector types `fvec` and `ivec` (§5.11.9), and
-`ptr`, an address that native code returned (§15.2, 0.5).
+`ptr`, an address that native code returned (§15.2, 0.7.0).
 Reassignment always works and may change the tag of a variable.
 
 **Approved 2B change:** the type that Stage 2A called `string` is displayed
@@ -959,18 +967,18 @@ present); a non-`text` argument where `text` is required →
 
 #### 5.11.1 Scope, call-only rule and arity checks
 
-There are **eighty-seven** builtins (§3.5): the fifteen original
+There are **ninety-two** builtins (§3.5): the fifteen original
 builtins (§5.11.2), forty-three Python-parity builtins (§5.11.3), nine
 always-failing stubs (§5.11.6), the compile-time-rejected
 `eval`/`exec`/`compile` trio (§5.11.6), three network builtins (§5.11.8),
 five vector builtins (§5.11.9), the two shadowable builtins `args` and
 `env` (§5.11.10), the two shadowable buffer builtins `buffer` and
-`buffer_from` (0.5, §15.5), the shadowable `proc_open` (0.5, §15.6) and
-the two shadowable JSON builtins `json_parse` and `json_text` (0.6,
+`buffer_from` (0.7.0, §15.5), the shadowable `proc_open` (0.7.0, §15.6) and
+the two shadowable JSON builtins `json_parse` and `json_text` (0.7.0,
 §5.11.11), the two shadowable TCP builtins `tcp_connect` and
-`tcp_listen` (0.6, §5.11.12) and the four shadowable event-loop builtins
-`after`, `every`, `run_loop` and `stop_loop` (0.6, §5.11.13) and the
-shadowable `http_app` (0.6, §5.11.14). Seventy-eight
+`tcp_listen` (0.7.0, §5.11.12) and the four shadowable event-loop builtins
+`after`, `every`, `run_loop` and `stop_loop` (0.7.0, §5.11.13) and the
+shadowable `http_app` (0.7.0, §5.11.14). Seventy-eight
 of them are reserved names; `args`, `env`, `buffer`, `buffer_from`,
 `proc_open`, `json_parse`, `json_text`, `tcp_connect`, `tcp_listen`,
 `after`, `every`, `run_loop`, `stop_loop` and `http_app` give way
@@ -1039,7 +1047,7 @@ defaulted there, exactly like Python's `None`-sentinel conventions.
   only observability of the collector; programs never depend on its value.
 - `input()` → `text` or `None` (0.2.1): reads one line from standard
   input up to and including the trailing newline, which is stripped. The
-  line ending is `\n` or `\r\n` on every OS (v0.4): both are stripped, so a
+  line ending is `\n` or `\r\n` on every OS (0.7.0): both are stripped, so a
   Windows console line and a CRLF file read the same as on Linux; a `\r`
   anywhere else in the line is kept as data (§5.11.5 item 17). With
   an argument, the prompt is printed first with display (`str()`)
@@ -1245,7 +1253,7 @@ documented cases below.
     (`=` aligns text right). Malformed specs raise `ValueError` with
     shorter messages (`Invalid format specifier`, or `Unknown format code`
     for a stray character).
-17. **`input()` reads a line the same way on every OS** (v0.4). It strips a
+17. **`input()` reads a line the same way on every OS** (0.7.0). It strips a
     `\n` or a `\r\n` line ending everywhere. Python strips `\r\n` only on
     Windows: on Linux its `input()` returns `"line\r"` for a CRLF line, and
     on Windows it also ends a line at a lone `\r`. In cstar a `\r` that is
@@ -1469,7 +1477,7 @@ True False
 fvec length mismatch
 ```
 
-#### 5.11.10 Program arguments and environment: `args`, `env` (0.4.0)
+#### 5.11.10 Program arguments and environment: `args`, `env` (0.7.0)
 
 Two builtins read what the program was started with. They behave the same
 on Linux and Windows (§10). Like the network builtins (§5.11.8) they are
@@ -1505,7 +1513,7 @@ by a call where no such binding is visible.
 `'args' expects 0 argument(s), got <n>`,
 `'env' expects 1 to 2 argument(s), got <n>`.
 
-#### 5.11.11 JSON: `json_parse`, `json_text` (0.6.0)
+#### 5.11.11 JSON: `json_parse`, `json_text` (0.7.0)
 
 Two builtins convert between cstar values and JSON text (RFC 8259). Their
 output and their error texts are those of Python 3's `json.dumps` and
@@ -1629,7 +1637,7 @@ Not supported (no named arguments exist): Python's `sort_keys`,
 `'json_text' expects 1 to 2 argument(s), got <n>`,
 `'json_parse' expects 1 argument(s), got <n>`.
 
-#### 5.11.12 TCP sockets: `tcp_connect`, `tcp_listen` (0.6.0)
+#### 5.11.12 TCP sockets: `tcp_connect`, `tcp_listen` (0.7.0)
 
 Two builtins open TCP connections; the values they return carry the
 methods that move bytes:
@@ -1760,7 +1768,7 @@ event loop's (§5.11.13). There are no options, no UDP and no TLS.
 `'tcp_connect' expects 2 to 3 argument(s), got <n>`,
 `'tcp_listen' expects 2 to 3 argument(s), got <n>`.
 
-#### 5.11.13 Event loop: `after`, `every`, `run_loop`, `stop_loop` (0.6.0)
+#### 5.11.13 Event loop: `after`, `every`, `run_loop`, `stop_loop` (0.7.0)
 
 One thread can serve many connections at once: the program sets
 **callbacks** on listeners and sockets (§5.11.12) and **timers**, then calls
@@ -1923,7 +1931,7 @@ or file watching.
 got <n>`, `'run_loop' expects 0 argument(s), got <n>`,
 `'stop_loop' expects 0 argument(s), got <n>`.
 
-#### 5.11.14 HTTP server: `http_app` (0.6.0)
+#### 5.11.14 HTTP server: `http_app` (0.7.0)
 
 `http_app()` makes an **app**: an HTTP/1.1 server whose routes call your
 functions. It runs on the event loop (§5.11.13), so one program serves many
@@ -3131,7 +3139,7 @@ Unchanged from M1:
 
 **The `cstar` command.** It was called `pentest` before v0.3. The
 `pentest` alias, the `.pen`/`.pent` extensions and `$PENTEST_PATH` were
-kept until v0.4 and removed in 0.4.0.
+kept until v0.4 and removed in 0.7.0.
 
 ```text
 cstar <file.cst> [args...]              # = run
@@ -3143,7 +3151,7 @@ cstar install                           # download the packages of cstar.toml, �
 cstar add <git-url> [<version>]         # add or update a package, §16.10
 cstar new [--package <name>] <folder>   # make a program or a package, §16.11
 cstar --help | -h
-cstar --version | -v                    # prints: cstar 0.4.0
+cstar --version | -v                    # prints: cstar 0.7.0
 ```
 
 - `cstar <file.cst>` with no subcommand is shorthand for `run`. Bare `cstar`
@@ -3199,7 +3207,7 @@ cstar --version | -v                    # prints: cstar 0.4.0
   (keyed by runtime content, compile flags and current CPU fingerprint), then
   links it; this preserves the observable behaviour while making the first
   compile fast. If `clang` is missing → clear error, exit 1.
-- **Which `clang`** (v0.4): when `toolchain/bin/clang` exists next to the
+- **Which `clang`** (0.7.0): when `toolchain/bin/clang` exists next to the
   folder of the running `cstar` executable — the SDK layout,
   `<sdk>/bin/cstar[.exe]` with `<sdk>/toolchain/bin/clang[.exe]` — that bundled
   compiler is used, and `PATH` is not consulted. Otherwise `clang` is looked
@@ -3213,8 +3221,8 @@ cstar --version | -v                    # prints: cstar 0.4.0
   the program reads them with `args()` (§5.11.10), which leaves out
   `argv[0]`. A program made by `build` gets the arguments it is started
   with in the same way.
-- Linux x86_64 and Windows x64 (Windows since `0.4.0`).
-- **On Windows** (`cstar.exe`; since `0.4.0` — everything above applies;
+- Linux x86_64 and Windows x64 (Windows since `0.7.0`).
+- **On Windows** (`cstar.exe`; since `0.7.0` — everything above applies;
   the Windows SDK bundles its compiler — llvm-mingw's clang, trimmed to
   x86-64 C — in `toolchain\`, so `run` and `build` need nothing on `PATH`; a
   `cstar.exe` outside the SDK layout needs an llvm-mingw `clang` on `PATH`):
@@ -3274,7 +3282,7 @@ cstar --version | -v                    # prints: cstar 0.4.0
 
 ### 10.1 Background programs
 
-*(since v0.6)* `cstar` can keep a program running without a terminal,
+*(since 0.7.0)* `cstar` can keep a program running without a terminal,
 start it again after a crash and collect its output. Such a program is an
 **app** and has a name.
 
@@ -3606,7 +3614,7 @@ cannot change results, and how it is validated. In brief:
   and code generation, so their bodies cost nothing at compile time or
   run time (§14.4).
 
-## 12. Known limitations (as of `0.4.0`)
+## 12. Known limitations (as of `0.7.0`)
 
 - **The collector is non-moving, mark & sweep, with no finalizers or weak
   references.** Reclamation timing is observable only through `collect()`
@@ -3620,14 +3628,14 @@ cannot change results, and how it is validated. In brief:
   guaranteed catch; a controlled runtime failure is acceptable (§7.1).
 - **Mutating a collection during its own iteration is undefined** (no
   error is guaranteed, §5.8).
-- **Linux x86_64 and Windows x64 only** (Windows since `0.4.0`,
+- **Linux x86_64 and Windows x64 only** (Windows since `0.7.0`,
   §10). No other host/target is supported or tested.
-- **No native interop yet.** There are no C functions, no calls into shared
-  libraries and no raw memory access in `0.4.0`. They are specified in §15
-  and arrive in `0.5`.
-- **File I/O and HTTP only.** File I/O exists only through `open()` and
-  the file methods (§5.11.3); network I/O is limited to the HTTP client
-  builtins (§5.11.8); the program's arguments and environment are
+- **Native interop has limits.** It is what §15 specifies; §15.9 lists what
+  it leaves out.
+- **I/O through builtins only.** File I/O exists only through `open()` and
+  the file methods (§5.11.3); network I/O only through the HTTP client
+  builtins (§5.11.8), TCP sockets and the event loop (§5.11.12, §5.11.13)
+  and the HTTP server (§5.11.14); the program's arguments and environment are
   read-only (`args()`, `env()`, §5.11.10), and `print` is the only output
   outside files. Programs may span multiple
   files (§14, since `0.3.0`), but the compiled result is still one
@@ -3677,7 +3685,7 @@ Still open beyond those stages:
 - **Types:** a static typing layer with inference — docs/history/design.md §10 Q1 is
   still open beyond the dynamic decision.
 - **Standard library modules** from docs/history/design.md §8 (raw TCP
-  ships as builtins in 0.6, §5.11.12): `net`, `web`, `bytes`,
+  ships as builtins in 0.7.0, §5.11.12): `net`, `web`, `bytes`,
   `parallel`, `proc`, `parse`, plus file/command-line/environment utilities.
 - **Multiline strings** (`'''`, or triple quotes dual-purposed) if the
   comment-only rule proves limiting.
@@ -3685,10 +3693,8 @@ Still open beyond those stages:
   real buffer type first), `complex` (no operator surface for it yet)
   and `frozenset` (needs immutable-set semantics distinct from `set`).
   Everything else in the Python builtin list ships since `0.2.1` (§5.11).
-- **Native interop (`0.5`):** C functions, typed `extern` declarations for
-  shared libraries, the `buffer` type and other-process memory, specified in
-  §15.
-- **Portability** beyond Linux x86_64.
+- **Native interop beyond §15:** what §15.9 leaves out.
+- **Portability** beyond Linux x86_64 and Windows x64.
 
 ---
 
@@ -3733,7 +3739,7 @@ roots in order, taking the first existing candidate:
 3. each entry of **`$CSTAR_PATH`** (empty entries are skipped), separated
    by `:` — by `;` on Windows (§10).
 
-When the project has a `cstar.toml` (v0.7), its folder and its packages are
+When the project has a `cstar.toml` (0.7.0), its folder and its packages are
 searched between 2 and 3, and files of a package have a search order of their
 own (§16.4).
 
@@ -3745,7 +3751,7 @@ At each root it tries, in order:
 ```
 
 The legacy `$PENTEST_PATH` root and the `.pen`/`.pent`/`__init__.pen(t)`
-candidates were removed in 0.4.0: such a module is not found.
+candidates were removed in 0.7.0: such a module is not found.
 
 Paths are canonicalised with `realpath`; a module reached through different
 spellings is a single module. Nothing is read at run time: resolution and
@@ -3850,7 +3856,7 @@ cannot run:
 | Trigger | Message (prefix `error: `, with location) |
 |---|---|
 | no candidate file | `cannot find module '<spec>'` |
-| a mistake in `cstar.toml` or in a package (v0.7) | §16.3 |
+| a mistake in `cstar.toml` or in a package (0.7.0) | §16.3 |
 | cycle | `circular import: '<spec>' is already being loaded` / `circular import involving module '<spec>'` |
 | unreadable module file | `cannot read module '<spec>' (<path>): <strerror>` |
 | `from`-importing a private name | `cannot import private name '_x' from module 'm'` |
@@ -3893,18 +3899,13 @@ time, so it is part of the key too.
 
 ---
 
-## 15. Native interop (v0.5)
+## 15. Native interop (0.7.0)
 
-> **Status:** specified for `0.5`; **not implemented in `0.4.0`**. Until it is, every form in this
-> section is rejected exactly as it is today: the new declarations are syntax errors, and the new
-> builtins are undefined names. The section was appended after §14, so existing section numbers
-> are unchanged. The design and its evidence are in
-> [docs/design/interop-notes.md](docs/design/interop-notes.md); prototypes of each mechanism are
-> in `tests/spikes/interop/`.
->
-> **Implementation status (0.5 development).** The whole section is implemented on Linux and
-> Windows: C functions and `cinclude` (§15.3), `extern` declarations (§15.4), the `ptr` type and
-> `buffer` (§15.5), and process memory (§15.6).
+> **Status:** implemented in `0.7.0`, on Linux and Windows: C functions and `cinclude` (§15.3),
+> `extern` declarations (§15.4), the `ptr` type and `buffer` (§15.5), and process memory (§15.6).
+> The section was appended after §14, so existing section numbers are unchanged. The design and its
+> evidence are in [docs/design/interop-notes.md](docs/design/interop-notes.md); prototypes of each
+> mechanism are in `tests/spikes/interop/`.
 
 Native interop lets a cstar program do four things:
 - **C functions** (§15.3): run C code written in a function body, with typed parameters;
@@ -3973,7 +3974,7 @@ A parameter or result of a C function or extern declaration has one of these typ
     an address at or above 2⁶³, such as `(void*)-1`, reads as a negative `int` (`-1`) and
     displays as `<ptr 0xffffffffffffffff>`;
   - `==`, `!=` and `is` compare addresses; a `ptr` is hashable and always truthy;
-  - there is no arithmetic and no way to make a `ptr` from an `int` in 0.5 (§15.9);
+  - there is no arithmetic and no way to make a `ptr` from an `int` in 0.7.0 (§15.9);
   - a `ptr` never keeps anything alive (§15.7).
 
 ### 15.3 C functions (normative)
@@ -4027,7 +4028,7 @@ print(greet("cstar"))              # hello, cstar
   from every module are emitted once each, before any C body, in first-seen order. `<stdint.h>`,
   `<stddef.h>`, `<stdbool.h>` and `<string.h>` are always included.
 - **What a body may call:** the C library, the math library and the OS API the program already
-  links against (`kernel32` on Windows). There is no `-l` option in 0.5: to call another library,
+  links against (`kernel32` on Windows). There is no `-l` option in 0.7.0: to call another library,
   use `extern` (§15.4).
 - **Errors in C.** clang compiles the body with `#line` markers, so its diagnostics name the `.cst`
   file and line. A C error fails `run`/`build` with exit code 1. Warnings in a C body are shown and
@@ -4205,7 +4206,7 @@ p.close()
 - **The value.** A `process` displays as `<process <pid>>`, also once closed (like a `file`), and
   its repr is the same. `==` and `is` compare identity; a process is not hashable (`unhashable
   type: 'process'`) and is always truthy. Its attributes are `pid` and `closed`.
-- **Finding addresses** (memory maps, symbols, scanning) is not part of 0.5.
+- **Finding addresses** (memory maps, symbols, scanning) is not part of 0.7.0.
 
 ### 15.7 Garbage-collector rules for native code (normative)
 
@@ -4276,7 +4277,7 @@ The full reasoning is in [docs/internals/runtime.md](docs/internals/runtime.md#n
 Buffer index errors follow the `bytes` rules (§5.9) with the type name `buffer`: `buffer index out
 of range`, `buffer indices must be integers, not <t>`.
 
-### 15.9 Not in 0.5
+### 15.9 Not in 0.7.0
 
 - **Callbacks from C into cstar**, including passing a cstar function as a C function pointer.
   Rule 1 of §15.7 depends on this.
@@ -4290,15 +4291,12 @@ of range`, `buffer indices must be integers, not <t>`.
 
 ---
 
-## 16. Packages (v0.7)
+## 16. Packages (0.7.0)
 
-> **Status:** specified for `0.7`; **not implemented in `0.4.0`**. The section was appended after
-> §15, so existing section numbers are unchanged.
->
-> **Implementation status (0.7 development).** The whole section is implemented: `cstar.toml` and
-> packages in local folders (§16.2 to §16.4), versions, `cstar.lock` and installed packages (§16.5 to
-> §16.7), `cstar install` (§16.9), `cstar add` (§16.10) and `cstar new` (§16.11). The Windows version
-> has been built but not yet run.
+> **Status:** implemented in `0.7.0`, on Linux and Windows: `cstar.toml` and packages in local
+> folders (§16.2 to §16.4), versions, `cstar.lock` and installed packages (§16.5 to §16.7),
+> `cstar install` (§16.9), `cstar add` (§16.10) and `cstar new` (§16.11); §16.8 lists what is not
+> part of it. The section was appended after §15, so existing section numbers are unchanged.
 
 A **package** is a folder of `.cst` files with a file `cstar.toml` that gives it a name and a version.
 A **project** is the folder of the program being compiled, when it has a `cstar.toml` too. A project
@@ -4561,7 +4559,7 @@ that is the only error reported, even if the change has also broken an import:
 - **`git`** (on `PATH`) does the downloading, with the user's own configuration and keys. URLs are passed after
   `--`, and only the protocols of §16.2 are allowed.
 
-### 16.8 Not in 0.7
+### 16.8 Not in 0.7.0
 
 - **A registry** and signatures of packages.
 - **Renamed, optional or development-only dependencies**, workspaces, and version ranges other than §16.5.

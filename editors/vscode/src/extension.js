@@ -186,7 +186,7 @@ const VARQUAL_QUALIFIER_DOCS = {
 // ---------------------------------------------------------------------------
 
 const NATIVE_DOCS = {
-  'cfunc': '`cfunc NAME(param: ctype, …) -> ctype:` (0.5) — a **C function**: typed ' +
+  'cfunc': '`cfunc NAME(param: ctype, …) -> ctype:` (0.7.0) — a **C function**: typed ' +
     'parameters and a body written in C, at the top level. The body is every ' +
     'following line that is blank or indented deeper than the `cfunc` line; ' +
     'it is compiled by clang as it is (cstar comments and strings do not apply). ' +
@@ -205,13 +205,13 @@ const NATIVE_DOCS = {
     '    return sqrt(a * a + b * b);\n\nprint(hyp(3, 4))   # 5.0\n```\n\n' +
     'C errors and warnings are reported at the `.cst` line; unbalanced `{` `}` in ' +
     'the body is a cstar compile error. SPEC §15.3.',
-  'cinclude': '`cinclude "<header>"` (0.5) — `#include <header>` for the program\'s C ' +
+  'cinclude': '`cinclude "<header>"` (0.7.0) — `#include <header>` for the program\'s C ' +
     'function bodies, at the top level. Each header is included once, before any ' +
     'C body; `<stdint.h>`, `<stddef.h>`, `<stdbool.h>` and `<string.h>` always are. ' +
     'A local header, `cinclude "file.h"`, is found relative to the `.cst` file that ' +
     'names it; its contents, and the local headers it includes, are part of the ' +
     'run-cache key. SPEC §15.3.',
-  'extern': '`extern "lib", …:` (0.5) — **functions in a shared library**, at the top ' +
+  'extern': '`extern "lib", …:` (0.7.0) — **functions in a shared library**, at the top ' +
     'level. Each indented line declares one: `NAME(param: ctype, …) -> ctype as ALIAS` ' +
     '(`-> ctype` and `as ALIAS` optional). The cstar name is the alias, else `NAME`; ' +
     'the C symbol is `NAME`. The C types are those of `cfunc`, but `bytes` and `buffer` ' +
@@ -302,59 +302,59 @@ const BUILTIN_DOCS = {
   },
   'args': {
     sig: 'args()',
-    doc: '`args()` (0.4.0) — a new **list** of **text**: the arguments given after the program (`cstar run scan.cst 10.0.0.1 80` and the built `./scan 10.0.0.1 80` both give `["10.0.0.1", "80"]`). The program name is not included; option-like (`-x`, `--help`) and empty arguments pass through as they are; no arguments → `[]`. On Windows the arguments are read from the wide command line as UTF-8. **Shadowable, not reserved**: a parameter, variable, function or import named `args` (e.g. `*args`) wins; only a call with no such binding is the builtin (SPEC §3.5, §5.11.10).',
+    doc: '`args()` (0.7.0) — a new **list** of **text**: the arguments given after the program (`cstar run scan.cst 10.0.0.1 80` and the built `./scan 10.0.0.1 80` both give `["10.0.0.1", "80"]`). The program name is not included; option-like (`-x`, `--help`) and empty arguments pass through as they are; no arguments → `[]`. On Windows the arguments are read from the wide command line as UTF-8. **Shadowable, not reserved**: a parameter, variable, function or import named `args` (e.g. `*args`) wins; only a call with no such binding is the builtin (SPEC §3.5, §5.11.10).',
   },
   'env': {
     sig: 'env(${1:name})',
-    doc: '`env(name)` / `env(name, default)` (0.4.0) — the environment variable `name` as **text**, or `default` (`None` when omitted) if it is not set; a variable set to the empty text returns `""`. An empty name or one containing `=` returns the default. Read-only. Non-text name → `TypeError: env() expects text name, got <t>`. Names are case-insensitive on Windows (`env("path")` finds `PATH`). **Shadowable, not reserved**: a binding named `env` wins; only a call with no such binding is the builtin (SPEC §3.5, §5.11.10).',
+    doc: '`env(name)` / `env(name, default)` (0.7.0) — the environment variable `name` as **text**, or `default` (`None` when omitted) if it is not set; a variable set to the empty text returns `""`. An empty name or one containing `=` returns the default. Read-only. Non-text name → `TypeError: env() expects text name, got <t>`. Names are case-insensitive on Windows (`env("path")` finds `PATH`). **Shadowable, not reserved**: a binding named `env` wins; only a call with no such binding is the builtin (SPEC §3.5, §5.11.10).',
   },
   'buffer': {
     sig: 'buffer(${1:n})',
-    doc: '`buffer(n)` (0.5) — a new **buffer** of `n` zero bytes: fixed-length, mutable raw memory for C and binary formats. `len(b)`, `b[i]` (an `int` 0–255), `b[i] = v`, `b[i:j]` (a new `bytes`), `bytes(b)`, `for v in b`, `x in b`; methods `read`/`write`, `read_T`/`write_T` for `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64` (little-endian; `_be` for big-endian), and `ptr()`. The storage never moves; a `ptr` from `b.ptr()` does not keep it alive. Negative `n` → `ValueError: buffer() size must not be negative, got <n>`. Passed to a `cfunc`/`extern` `buffer` parameter without a copy. **Shadowable, not reserved**: a binding named `buffer` wins (SPEC §3.5, §15.5).',
+    doc: '`buffer(n)` (0.7.0) — a new **buffer** of `n` zero bytes: fixed-length, mutable raw memory for C and binary formats. `len(b)`, `b[i]` (an `int` 0–255), `b[i] = v`, `b[i:j]` (a new `bytes`), `bytes(b)`, `for v in b`, `x in b`; methods `read`/`write`, `read_T`/`write_T` for `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64` (little-endian; `_be` for big-endian), and `ptr()`. The storage never moves; a `ptr` from `b.ptr()` does not keep it alive. Negative `n` → `ValueError: buffer() size must not be negative, got <n>`. Passed to a `cfunc`/`extern` `buffer` parameter without a copy. **Shadowable, not reserved**: a binding named `buffer` wins (SPEC §3.5, §15.5).',
   },
   'buffer_from': {
     sig: 'buffer_from(${1:data})',
-    doc: '`buffer_from(x)` (0.5) — a new **buffer** holding a copy of `x`, a `bytes` or another buffer; anything else → `TypeError: buffer_from() argument must be bytes or buffer, got <t>`. **Shadowable, not reserved** (SPEC §3.5, §15.5).',
+    doc: '`buffer_from(x)` (0.7.0) — a new **buffer** holding a copy of `x`, a `bytes` or another buffer; anything else → `TypeError: buffer_from() argument must be bytes or buffer, got <t>`. **Shadowable, not reserved** (SPEC §3.5, §15.5).',
   },
   'proc_open': {
     sig: 'proc_open(${1:pid})',
-    doc: '`proc_open(pid)` (0.5) — open **another process\'s memory** (or this program\'s own): a `process` with `read(address, n)` → `bytes`, `write(address, data)` (a `bytes` or buffer), `close()`, `pid` and `closed`. Every read or write is all-or-nothing. The OS decides who may open whom (Linux: the ptrace access check, Yama\'s `ptrace_scope`; Windows: `OpenProcess`). Errors: `OSError: no process with id <pid>`, `permission denied for process <pid>`, `cannot read <n> bytes at 0x<addr> in process <pid>`, `<method>() on a closed process`. **Shadowable, not reserved** (SPEC §3.5, §15.6).',
+    doc: '`proc_open(pid)` (0.7.0) — open **another process\'s memory** (or this program\'s own): a `process` with `read(address, n)` → `bytes`, `write(address, data)` (a `bytes` or buffer), `close()`, `pid` and `closed`. Every read or write is all-or-nothing. The OS decides who may open whom (Linux: the ptrace access check, Yama\'s `ptrace_scope`; Windows: `OpenProcess`). Errors: `OSError: no process with id <pid>`, `permission denied for process <pid>`, `cannot read <n> bytes at 0x<addr> in process <pid>`, `<method>() on a closed process`. **Shadowable, not reserved** (SPEC §3.5, §15.6).',
   },
   'json_text': {
     sig: 'json_text(${1:value})',
-    doc: '`json_text(value[, indent])` (0.6) — **JSON text** for `None`, bools, `int`, `float`, `text`, `list`, `tuple` (an array) and `map` (an object, insertion order), byte for byte as Python\'s `json.dumps`: `", "` and `": "` on one line; with `indent` (spaces as an `int`, or a `text` per level) one item per line. Non-ASCII is escaped (`\\u00e9`); floats as Python\'s repr; `nan`/`inf` → `NaN`/`Infinity`. Map keys may be text, int, float, bool or None (written as strings). Errors: `TypeError: Object of type <t> is not JSON serializable`, `keys must be str, int, float, bool or None, not <t>`, `json_text() indent must be int, text or None, not <t>`; `ValueError: Circular reference detected`, `JSON nesting is deeper than 10000 levels`. No named arguments: `json_text(v, 2)`. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
+    doc: '`json_text(value[, indent])` (0.7.0) — **JSON text** for `None`, bools, `int`, `float`, `text`, `list`, `tuple` (an array) and `map` (an object, insertion order), byte for byte as Python\'s `json.dumps`: `", "` and `": "` on one line; with `indent` (spaces as an `int`, or a `text` per level) one item per line. Non-ASCII is escaped (`\\u00e9`); floats as Python\'s repr; `nan`/`inf` → `NaN`/`Infinity`. Map keys may be text, int, float, bool or None (written as strings). Errors: `TypeError: Object of type <t> is not JSON serializable`, `keys must be str, int, float, bool or None, not <t>`, `json_text() indent must be int, text or None, not <t>`; `ValueError: Circular reference detected`, `JSON nesting is deeper than 10000 levels`. No named arguments: `json_text(v, 2)`. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
   },
   'json_parse': {
     sig: 'json_parse(${1:source})',
-    doc: '`json_parse(source)` (0.6) — reads **JSON** from a `text` or UTF-8 `bytes` value, as Python\'s `json.loads`: an object → a new `map` (document order; a repeated key keeps its first position and the last value), an array → a `list`, a string → `text`, a number without fraction or exponent → `int`, any other → `float`, `true`/`false`/`null` → `True`/`False`/`None`; `NaN`/`Infinity` accepted. Bad input raises `ValueError` with Python\'s message and position, e.g. `Expecting \',\' delimiter: line 3 column 7 (char 25)`; also `integer out of range: <digits>` (64-bit ints), `invalid UTF-8 in JSON input at byte <n>`, `JSON nesting is deeper than 10000 levels`; `TypeError: json_parse() expects text or bytes, got <t>`. A lone `\\uD800` escape becomes U+FFFD. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
+    doc: '`json_parse(source)` (0.7.0) — reads **JSON** from a `text` or UTF-8 `bytes` value, as Python\'s `json.loads`: an object → a new `map` (document order; a repeated key keeps its first position and the last value), an array → a `list`, a string → `text`, a number without fraction or exponent → `int`, any other → `float`, `true`/`false`/`null` → `True`/`False`/`None`; `NaN`/`Infinity` accepted. Bad input raises `ValueError` with Python\'s message and position, e.g. `Expecting \',\' delimiter: line 3 column 7 (char 25)`; also `integer out of range: <digits>` (64-bit ints), `invalid UTF-8 in JSON input at byte <n>`, `JSON nesting is deeper than 10000 levels`; `TypeError: json_parse() expects text or bytes, got <t>`. A lone `\\uD800` escape becomes U+FFFD. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.11).',
   },
   'tcp_connect': {
     sig: 'tcp_connect(${1:host}, ${2:port})',
-    doc: '`tcp_connect(host, port[, timeout])` (0.6) — open a **TCP connection**: a `socket` with `send(data)` (text as UTF-8, `bytes` or buffer; sends everything), `recv(n)` (1 to `n` bytes, `b""` when the other side has closed), `shutdown()`, `set_timeout(t)`, `close()`, and `closed`, `timeout`, `local_host`, `local_port`, `peer_host`, `peer_port`. `host` is a name or an IPv4/IPv6 address (every address it resolves to is tried in turn); `port` 1..65535; `timeout` in seconds (`None` = wait forever) bounds the connect and then every call. Calls block. Errors are `OSError` with the same text on every OS: `cannot resolve host \'<h>\'`, `cannot connect to 127.0.0.1:9: connection refused`, `recv() timed out`, `send() failed: connection reset by peer`, `<method>() on a closed socket`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.12).',
+    doc: '`tcp_connect(host, port[, timeout])` (0.7.0) — open a **TCP connection**: a `socket` with `send(data)` (text as UTF-8, `bytes` or buffer; sends everything), `recv(n)` (1 to `n` bytes, `b""` when the other side has closed), `shutdown()`, `set_timeout(t)`, `close()`, and `closed`, `timeout`, `local_host`, `local_port`, `peer_host`, `peer_port`. `host` is a name or an IPv4/IPv6 address (every address it resolves to is tried in turn); `port` 1..65535; `timeout` in seconds (`None` = wait forever) bounds the connect and then every call. Calls block. Errors are `OSError` with the same text on every OS: `cannot resolve host \'<h>\'`, `cannot connect to 127.0.0.1:9: connection refused`, `recv() timed out`, `send() failed: connection reset by peer`, `<method>() on a closed socket`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.12).',
   },
   'tcp_listen': {
     sig: 'tcp_listen(${1:host}, ${2:port})',
-    doc: '`tcp_listen(host, port[, backlog])` (0.6) — a **listening TCP socket**: a `listener` with `accept()` → a `socket` for the next connection, `set_timeout(t)` (bounds `accept`), `close()`, and `closed`, `timeout`, `host`, `port`. `host` `""` = every IPv4 address, `"::"` every IPv6 address (IPv6 only); port `0` lets the OS pick a free port, read back from `l.port`; `backlog` (default 128) is the queue of connections not yet accepted. Errors are `OSError`: `cannot listen on 127.0.0.1:8080: address already in use`, `accept() timed out`, `<method>() on a closed listener`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.12).',
+    doc: '`tcp_listen(host, port[, backlog])` (0.7.0) — a **listening TCP socket**: a `listener` with `accept()` → a `socket` for the next connection, `set_timeout(t)` (bounds `accept`), `close()`, and `closed`, `timeout`, `host`, `port`. `host` `""` = every IPv4 address, `"::"` every IPv6 address (IPv6 only); port `0` lets the OS pick a free port, read back from `l.port`; `backlog` (default 128) is the queue of connections not yet accepted. Errors are `OSError`: `cannot listen on 127.0.0.1:8080: address already in use`, `accept() timed out`, `<method>() on a closed listener`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.12).',
   },
   'after': {
     sig: 'after(${1:seconds}, ${2:fn})',
-    doc: '`after(seconds, fn)` (0.6) — **event loop**: call `fn()` once, `seconds` from now (int or float ≥ 0; `0` = at the next turn of `run_loop()`). Returns a `timer` with `cancel()`, `active`, `seconds`. Timers run in due order, ties in creation order; one made during a turn runs in a later turn. Errors: `TypeError: after() argument \'fn\' must be callable, got <t>`, `ValueError: after() seconds must not be negative, got <v>`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+    doc: '`after(seconds, fn)` (0.7.0) — **event loop**: call `fn()` once, `seconds` from now (int or float ≥ 0; `0` = at the next turn of `run_loop()`). Returns a `timer` with `cancel()`, `active`, `seconds`. Timers run in due order, ties in creation order; one made during a turn runs in a later turn. Errors: `TypeError: after() argument \'fn\' must be callable, got <t>`, `ValueError: after() seconds must not be negative, got <v>`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
   },
   'every': {
     sig: 'every(${1:seconds}, ${2:fn})',
-    doc: '`every(seconds, fn)` (0.6) — **event loop**: call `fn()` every `seconds` (> 0) until `t.cancel()`; calls missed while the program was busy are skipped, not caught up. Returns a `timer` (`cancel()`, `active`, `seconds`). `ValueError: every() seconds must be a positive number, got <v>`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+    doc: '`every(seconds, fn)` (0.7.0) — **event loop**: call `fn()` every `seconds` (> 0) until `t.cancel()`; calls missed while the program was busy are skipped, not caught up. Returns a `timer` (`cancel()`, `active`, `seconds`). `ValueError: every() seconds must be a positive number, got <v>`. No named arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
   },
   'run_loop': {
     sig: 'run_loop()',
-    doc: '`run_loop()` (0.6) — run the **event loop**: wait for sockets (`on_data`, `on_accept`, queued `write`) and timers (`after`, `every`) and call their callbacks, until nothing is watched and no timer is active, or until `stop_loop()`. Returns None. An exception a callback does not catch leaves `run_loop()`; everything stays watched, so it can be called again. Linux uses epoll, Windows WSAPoll. `RuntimeError: run_loop() is already running` from inside a callback. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+    doc: '`run_loop()` (0.7.0) — run the **event loop**: wait for sockets (`on_data`, `on_accept`, queued `write`) and timers (`after`, `every`) and call their callbacks, until nothing is watched and no timer is active, or until `stop_loop()`. Returns None. An exception a callback does not catch leaves `run_loop()`; everything stays watched, so it can be called again. Linux uses epoll, Windows WSAPoll. `RuntimeError: run_loop() is already running` from inside a callback. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
   },
   'stop_loop': {
     sig: 'stop_loop()',
-    doc: '`stop_loop()` (0.6) — make `run_loop()` return after the current callback; what is watched stays watched for the next `run_loop()`. Does nothing outside the loop. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
+    doc: '`stop_loop()` (0.7.0) — make `run_loop()` return after the current callback; what is watched stays watched for the next `run_loop()`. Does nothing outside the loop. **Shadowable, not reserved** (SPEC §3.5, §5.11.13).',
   },
   'http_app': {
     sig: 'http_app()',
-    doc: '`http_app()` (0.6) — an **HTTP/1.1 server** on the event loop. `app.route(method, pattern, fn)` adds a route (`/users/<id>`, `/files/<path:rest>`; first match wins); `app.static(prefix, folder)` serves a folder\'s files; `app.listen(host, port)` starts it (as `tcp_listen`); `run_loop()` serves; `app.close()` stops. The handler gets a `request` (`method`, `path`, `params`, `query`, `headers`, `body`, `text()`, `json()`) and returns text (HTML), bytes, a map or list (JSON), None (204), or `(body, status[, headers])`. Unknown path → 404, wrong method → 405, a handler error → 500 (printed on stderr; the server keeps running). Keep-alive, pipelining, automatic HEAD. No arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.14).',
+    doc: '`http_app()` (0.7.0) — an **HTTP/1.1 server** on the event loop. `app.route(method, pattern, fn)` adds a route (`/users/<id>`, `/files/<path:rest>`; first match wins); `app.static(prefix, folder)` serves a folder\'s files; `app.listen(host, port)` starts it (as `tcp_listen`); `run_loop()` serves; `app.close()` stops. The handler gets a `request` (`method`, `path`, `params`, `query`, `headers`, `body`, `text()`, `json()`) and returns text (HTML), bytes, a map or list (JSON), None (204), or `(body, status[, headers])`. Unknown path → 404, wrong method → 405, a handler error → 500 (printed on stderr; the server keeps running). Keep-alive, pipelining, automatic HEAD. No arguments. **Shadowable, not reserved** (SPEC §3.5, §5.11.14).',
   },
   'url_encode': {
     sig: 'url_encode(${1:text})',

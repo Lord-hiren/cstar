@@ -52,7 +52,7 @@ Which signer is used:
   project is set up): nothing is signed. A test signature would show up in
   Windows as untrusted, so the release is published unsigned. The job notice
   says so, and the install test checks that the files are unsigned
-  (`-ExpectSigner unsigned`). cstar 0.4.0 is released this way; once the
+  (`-ExpectSigner unsigned`). cstar 0.7.0 is released this way; once the
   secret exists, the next tag is signed with no code change.
 - **Without the secret, on a branch** (forks, pull requests, and this
   repository until the project is set up): `tools/dist/windows/sign-test.sh`
@@ -123,5 +123,5 @@ terms, forms and screens can change: check each step against
    Valid signature.
 
 Until then, branch builds are signed with the test certificate only and
-releases are not signed at all (cstar 0.4.0). Windows trusts neither:
+releases are not signed at all (cstar 0.7.0). Windows trusts neither:
 SmartScreen warns before the setup runs.

@@ -2,7 +2,7 @@
 
 cstar is a Python-like language for security tooling that compiles to native
 Linux and Windows executables (through C). This is the map of everything
-written about it. Current version: **0.4.0** (`cstar --version`).
+written about it. Current version: **0.7.0** (`cstar --version`).
 
 ## Start here
 
@@ -44,7 +44,7 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [cli.md](guide/cli.md) | commands, exit codes, the run cache, the compile pipeline, environment |
 | [processes.md](guide/processes.md) | `start`, `stop`, `restart`, `delete`, `enable`, `disable`, `list`, `logs`: programs that keep running, crash restarts, start with the computer, logs, limits |
 | [builtins.md](guide/builtins.md) | all ninety-two builtins, the method tables, files, stubs, deviations from Python |
-| [native-interop.md](guide/native-interop.md) | C functions (`cfunc`, `cinclude`) with typed parameters — in development for 0.5 |
+| [native-interop.md](guide/native-interop.md) | C functions (`cfunc`, `cinclude`) with typed parameters, `extern` libraries, `ptr`, `buffer` and other processes' memory |
 | [sqli.md](guide/sqli.md) | worked SQL-injection walkthroughs (UNION-based GET, raw-POST templating) against a local lab on 127.0.0.1 |
 
 ### Reference (`reference/`) and the specification
@@ -54,8 +54,8 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 | [`../SPEC.md`](../SPEC.md) | the normative language specification (sections cited from code — numbering is stable) |
 | [spec-map.md](reference/spec-map.md) | the SPEC by question, a section index, and document precedence |
 | [SPEC §14](../SPEC.md#14-modules-and-imports-stage-2d) | normative: `import`/`from`, module resolution, selective loading |
-| [SPEC §15](../SPEC.md#15-native-interop-v05) | normative, specified for 0.5 (not in 0.4.0): C functions, `extern` libraries, `buffer`, other-process memory |
-| [SPEC §16](../SPEC.md#16-packages-v07) | normative, specified for 0.7 (not in 0.4.0): `cstar.toml`, `cstar.lock`, imports from packages, `cstar install`, `cstar add`, `cstar new` |
+| [SPEC §15](../SPEC.md#15-native-interop-070) | normative, since 0.7.0: C functions, `extern` libraries, `buffer`, other-process memory |
+| [SPEC §16](../SPEC.md#16-packages-070) | normative, since 0.7.0: `cstar.toml`, `cstar.lock`, imports from packages, `cstar install`, `cstar add`, `cstar new` |
 | [cross-scope-access.md](reference/cross-scope-access.md) | normative: `variable.global` / `.parent` / `.<fn>` |
 | [known-issues.md](reference/known-issues.md) | reproduced bugs and spec deviations, with workarounds |
 
@@ -71,13 +71,13 @@ written about it. Current version: **0.4.0** (`cstar --version`).
 |---|---|
 | [architecture.md](internals/architecture.md) | pipeline, source map, AST, the five semantic phases, design decisions |
 | [code-generation.md](internals/code-generation.md) | a real annotated `gen.c`, naming conventions, how each construct lowers, how to inspect output |
-| [runtime.md](internals/runtime.md) | value model, heap objects, the call ABI, the garbage collector, native code and the GC (0.5 design), exceptions, builtins |
+| [runtime.md](internals/runtime.md) | value model, heap objects, the call ABI, the garbage collector, native code and the GC, exceptions, builtins |
 
 ### Design (`design/`)
 
 | Page | Contents |
 |---|---|
-| [interop-notes.md](design/interop-notes.md) | the native-interop design for 0.5: decisions, rejected options, prototype results, open questions |
+| [interop-notes.md](design/interop-notes.md) | the native-interop design (made for the v0.5 milestone, shipped in 0.7.0): decisions, rejected options, prototype results, open questions |
 
 ### Performance (`performance/`)
 

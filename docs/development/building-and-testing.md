@@ -35,7 +35,7 @@ shows up in `git status`.
 
 ## Building cstar.exe for Windows
 
-A native Windows driver is in progress (v0.4). It is cross-built from Linux or
+The native Windows driver (since 0.7.0) is cross-built from Linux or
 WSL with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw); nothing is
 installed on Windows itself.
 
@@ -609,8 +609,8 @@ checker are described in the [documentation guide](documentation-guide.md).
 
    <!-- no-run -->
    ```bash
-   git tag -a v0.4.0 -m "cstar 0.4.0"
-   git push origin v0.4.0
+   git tag -a v0.7.0 -m "cstar 0.7.0"
+   git push origin v0.7.0
    ```
 
 4. CI builds and tests the packages again from the tag. The `release` job then

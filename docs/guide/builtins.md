@@ -28,8 +28,10 @@ there too); the method tables are SPEC §5.10.
    (`builtin 'print' does not take named arguments`), and neither do the
    network, vector, event-loop, `args`, `env`, `buffer` and `buffer_from` builtins. The Python-parity ones use
    their documented slot names (`round(number=2.5, ndigits=0)`).
-5. **`args`, `env`, `buffer` and `buffer_from` are shadowable** (0.4.0 and
-   0.5, SPEC §3.5). They are the only builtins whose names you may use
+5. **Fourteen builtins are shadowable** (0.7.0, SPEC §3.5): `args`, `env`, `buffer`, `buffer_from`, `proc_open`, `json_parse`,
+   `json_text`, `tcp_connect`, `tcp_listen`, `after`, `every`, `run_loop`,
+   `stop_loop` and `http_app` are shadowable.
+   They are the only builtins whose names you may use
    yourself: a parameter (`*args`), variable, function or import with one of
    these names simply wins in its scope, and only a call with no such binding
    reaches the builtin.
@@ -57,8 +59,8 @@ there too); the method tables are SPEC §5.10.
 | `http_get(url[, headers])` | HTTP GET `url`; returns `STATUS\nBODY` — the status code (`0` + curl error text when the connection itself fails), a newline, the raw body |
 | `http_post(url, body[, headers])` | POST `body` (`None` = empty body) to `url`; returns `STATUS\nBODY` like `http_get` |
 | `url_encode(text)` | percent-encoding for query strings / form bodies: `A-Za-z0-9-_.~` stay literal, every other byte → `%XX` (uppercase hex) |
-| `args()` | a new `list` of the program's arguments as `text`, without the program name: `cstar run scan.cst host 80` → `["host", "80"]`, the same for a built `./scan host 80` (0.4.0) |
-| `env(name[, default])` | the environment variable as `text`, or `default` (`None` when omitted) if it is not set; a variable set to `""` returns `""`; read-only (0.4.0) |
+| `args()` | a new `list` of the program's arguments as `text`, without the program name: `cstar run scan.cst host 80` → `["host", "80"]`, the same for a built `./scan host 80` (0.7.0) |
+| `env(name[, default])` | the environment variable as `text`, or `default` (`None` when omitted) if it is not set; a variable set to `""` returns `""`; read-only (0.7.0) |
 
 The network builtins are libcurl-backed and share one persistent keep-alive
 handle per process (HTTP/3 preferred, HTTP/2 fallback via ALPN, TCP fast
@@ -71,7 +73,7 @@ against a local lab on `http://127.0.0.1:8080`, and
 [modules](modules.md#a-library-module-built-on-http) for a library module
 built on `http_post`.
 
-### Program arguments and environment: `args`, `env` (0.4.0)
+### Program arguments and environment: `args`, `env` (0.7.0)
 
 `args()` returns the arguments that follow the program on the command line —
 after the source file for `cstar run`, after the executable for a built
@@ -98,7 +100,7 @@ builtin (SPEC §3.5). On Windows the arguments and values are read as UTF-8
 whatever the console code page, and variable names are case-insensitive
 (`env("path")` finds `PATH`).
 
-### Raw memory: `buffer`, `buffer_from` (0.5)
+### Raw memory: `buffer`, `buffer_from` (0.7.0)
 
 `buffer(n)` makes `n` zero bytes of fixed-length, mutable memory, and
 `buffer_from(x)` copies a `bytes` or another buffer into a new one. A buffer
@@ -127,7 +129,7 @@ parameter of type `buffer` is not copied: C writes it in place. The
 [native interop guide](native-interop.md#buffers) has the details, and SPEC
 §15.5 the full rules.
 
-### Other processes: `proc_open` (0.5)
+### Other processes: `proc_open` (0.7.0)
 
 `proc_open(pid)` opens the memory of another process, or of the program
 itself, and returns a `process`: `p.read(address, n)` returns a new `bytes`,
@@ -139,7 +141,7 @@ a process may be opened is the OS's decision; the refusals are
 [native interop guide](native-interop.md#other-processes) has an example and
 the differences between Linux and Windows, and SPEC §15.6 the full rules.
 
-### JSON: `json_text`, `json_parse` (0.6)
+### JSON: `json_text`, `json_parse` (0.7.0)
 
 `json_text(value[, indent])` turns `None`, bools, numbers, text, lists, tuples
 and maps into JSON text, byte for byte as Python's `json.dumps` writes it.
@@ -219,7 +221,7 @@ Things to know about `json_parse`:
 
 The full rules, including every error text, are in SPEC §5.11.11.
 
-### TCP: `tcp_connect`, `tcp_listen` (0.6)
+### TCP: `tcp_connect`, `tcp_listen` (0.7.0)
 
 `tcp_connect(host, port[, timeout])` opens a TCP connection and returns a
 `socket`; `tcp_listen(host, port[, backlog])` returns a `listener` whose
@@ -288,7 +290,7 @@ Things to know:
 
 The full rules are in SPEC §5.11.12.
 
-### Event loop: `after`, `every`, `run_loop`, `stop_loop` (0.6)
+### Event loop: `after`, `every`, `run_loop`, `stop_loop` (0.7.0)
 
 The event loop serves many sockets from one program without blocking, the way
 Node.js does: you give sockets, listeners and timers callbacks, then
@@ -367,7 +369,7 @@ Things to know:
 
 The full rules are in SPEC §5.11.13.
 
-### HTTP server: `http_app` (0.6)
+### HTTP server: `http_app` (0.7.0)
 
 `http_app()` makes an HTTP/1.1 server on the event loop, in the spirit of
 Flask: you add routes that call your functions, and what a function returns

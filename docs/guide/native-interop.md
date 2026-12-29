@@ -1,12 +1,12 @@
 # Native interop: C functions and extern libraries
 
-> **Status: in development for 0.5.** This page describes what works on the
-> development branch today, on Linux and Windows: C functions (`cfunc`),
+> **Status: since 0.7.0.** This page describes what works on Linux and
+> Windows: C functions (`cfunc`),
 > raising from C with `cstar_raise`, `cinclude` for system and local headers,
 > `extern` blocks that call functions in shared libraries, `ptr` values,
 > `buffer` memory and reading and writing another process's memory. That is
 > all of SPEC §15. The normative rules are in
-> [SPEC §15](../../SPEC.md#15-native-interop-v05).
+> [SPEC §15](../../SPEC.md#15-native-interop-070).
 
 A C function is a function whose body is written in C. You give each parameter
 a C type, and cstar checks and converts the arguments at every call, runs your
@@ -466,7 +466,7 @@ b"AAAAAA" 1922924640
 
 `proc_open(pid)` opens the memory of another process, or of the program
 itself, for reading and writing. Addresses are plain `int`s: a debugger, a
-symbol table or the other program tells you where to look (cstar 0.5 has no
+symbol table or the other program tells you where to look (cstar 0.7.0 has no
 memory maps or scanning).
 
 <!-- no-run -->

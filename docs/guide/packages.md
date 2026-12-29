@@ -4,7 +4,7 @@ A **package** is a folder of `.cst` files with a name and a version. Your
 program names the packages it uses in a file `cstar.toml` and imports them by
 name, wherever their folders are.
 
-> **Status.** Packages are new in 0.7, which is still in development.
+> **Status.** Packages are new in 0.7.0.
 
 ## Make a package and use it
 

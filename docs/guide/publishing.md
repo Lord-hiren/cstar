@@ -5,7 +5,7 @@ others can reach, and a tag such as `v0.1.0` marks the version. There is no
 registry to sign up for. This page uses GitHub; any other git server works the
 same way.
 
-> **Status.** Packages are new in 0.7, which is still in development.
+> **Status.** Packages are new in 0.7.0.
 
 ## Make the package
 

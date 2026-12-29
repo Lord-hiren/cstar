@@ -133,6 +133,6 @@ echo "snippets, autocomplete, hover docs, live diagnostics (cstar check) and a"
 echo "Run button."
 if [[ -n "$ON_WINDOWS" ]]; then
     echo
-    echo "On Windows, diagnostics and Run need the cstar CLI, which is Linux-only until"
-    echo "v0.4: VS Code warns once that it cannot find it, and everything else works."
+    echo "On Windows, diagnostics and Run need the cstar CLI (INSTALL.md): until it is"
+    echo "installed, VS Code warns once that it cannot find it, and everything else works."
 fi

@@ -15,7 +15,7 @@ cstar new --package <name> [<folder>]   # make a package
 cstar install                          # download the packages of cstar.toml
 cstar add <git-url> | <name> [<version> | <commit>]   # add or update a package
 cstar --help | -h
-cstar --version | -v                    # prints: cstar 0.4.0
+cstar --version | -v                    # prints: cstar 0.7.0
 ```
 
 The normative statement of this contract is SPEC §10; this page adds the
@@ -231,7 +231,7 @@ Windows, `LOCALAPPDATA`, `TMP`/`TEMP` and `USERPROFILE` replace `HOME` and
 
 ## On Windows
 
-`cstar.exe` runs natively on Windows since `0.4.0`: install it with
+`cstar.exe` runs natively on Windows since `0.7.0`: install it with
 the setup program or the zip ([INSTALL.md](../../INSTALL.md)),
 or [build it](../development/building-and-testing.md#building-cstarexe-for-windows).
 Every command works as on Linux, and every test program gives the same output.

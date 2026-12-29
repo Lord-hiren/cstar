@@ -2,7 +2,7 @@
 
 Every feature of the language on one page: how to declare variables, declare
 and call functions, use collections, classes, exceptions, imports, and every
-builtin. It covers version `0.4.0`, imports, HTTP builtins and SIMD
+builtin. It covers version `0.7.0`, imports, HTTP builtins and SIMD
 vectors included.
 
 > **Name.** The language was called Pentest before v0.3. The command is `cstar`
@@ -846,14 +846,14 @@ the builtin is used only where no such name exists. Argument counts are checked 
 `fvec`, `ivec`, `fvec_fill`, `ivec_fill`, `dot`, described in
 [section 18](#18-simd-vectors).
 
-### Raw memory (2, since 0.5)
+### Raw memory (2, since 0.7.0)
 
 `buffer(n)` (`n` zero bytes) and `buffer_from(x)` (a copy of a `bytes` or
 buffer): fixed-length mutable memory with typed `read_T`/`write_T` methods,
 passed to C without a copy. Shadowable, like `args` and `env`. See the
-[builtins guide](builtins.md#raw-memory-buffer-buffer_from-05).
+[builtins guide](builtins.md#raw-memory-buffer-buffer_from-070).
 
-### Other processes (1, since 0.5)
+### Other processes (1, since 0.7.0)
 
 `proc_open(pid)` opens another process's memory (or the program's own):
 `p.read(address, n)` → `bytes`, `p.write(address, data)`, `p.close()`, `p.pid`,
@@ -861,7 +861,7 @@ passed to C without a copy. Shadowable, like `args` and `env`. See the
 whom. Shadowable. See the
 [native interop guide](native-interop.md#other-processes).
 
-### JSON (2, since 0.6)
+### JSON (2, since 0.7.0)
 
 `json_text(value[, indent])` writes `None`, bools, numbers, text, lists, tuples
 and maps as JSON text, exactly as Python's `json.dumps` does
@@ -869,27 +869,27 @@ and maps as JSON text, exactly as Python's `json.dumps` does
 spaces). `json_parse(source)` reads JSON text or UTF-8 bytes back into maps,
 lists, text, ints, floats, bools and `None`, as Python's `json.loads` does, with
 its error messages and positions. Both shadowable. See the
-[builtins guide](builtins.md#json-json_text-json_parse-06).
+[builtins guide](builtins.md#json-json_text-json_parse-070).
 
-### TCP (2, since 0.6)
+### TCP (2, since 0.7.0)
 
 `tcp_connect(host, port[, timeout])` returns a `socket` (`send`, `recv`,
 `shutdown`, `set_timeout`, `close`); `tcp_listen(host, port[, backlog])` returns
 a `listener` whose `accept()` gives a socket per incoming connection (port `0`
 picks a free one, read back from `l.port`). IPv4 and IPv6, host names
 resolved, blocking calls with optional timeouts, every failure an `OSError`.
-Both shadowable. See the [builtins guide](builtins.md#tcp-tcp_connect-tcp_listen-06).
+Both shadowable. See the [builtins guide](builtins.md#tcp-tcp_connect-tcp_listen-070).
 
-### Event loop (4, since 0.6)
+### Event loop (4, since 0.7.0)
 
 `after(seconds, fn)` and `every(seconds, fn)` return a `timer` (`cancel()`,
 `active`, `seconds`); `run_loop()` calls the callbacks until nothing is left to
 wait for, and `stop_loop()` ends it early. Listeners get `on_accept(fn)`;
 sockets get `on_data(fn)`, `on_error(fn)`, `write(data)` (never waits),
 `end()` and `pending`. All four shadowable. See the
-[builtins guide](builtins.md#event-loop-after-every-run_loop-stop_loop-06).
+[builtins guide](builtins.md#event-loop-after-every-run_loop-stop_loop-070).
 
-### HTTP server (1, since 0.6)
+### HTTP server (1, since 0.7.0)
 
 `app = http_app()`; `app.route("GET", "/users/<id>", fn)` (also
 `<path:rest>`); `app.static("/assets", "public")` serves a folder (index.html,
@@ -898,7 +898,7 @@ sockets get `on_data(fn)`, `on_error(fn)`, `write(data)` (never waits),
 `text()`, `json()`, and returns text (HTML), bytes, a map or list (JSON),
 `None` (204) or `(body, status[, headers])`. 404, 405, HEAD, keep-alive and
 500 on a handler error are automatic. Shadowable. See the
-[builtins guide](builtins.md#http-server-http_app-06).
+[builtins guide](builtins.md#http-server-http_app-070).
 
 ### Python-style builtins (43)
 
@@ -1018,8 +1018,8 @@ so don't write programs that depend on *when* collection happens.
   processes (`args()` and `env()` read the program's arguments and
   environment).
 * **Platforms:** Linux x86_64 and Windows x64 only.
-* **Native interop (0.5, in development):** C functions, `extern` libraries,
-  `ptr`, `buffer` and other-process memory all work on the development branch
+* **Native interop (since 0.7.0):** C functions, `extern` libraries,
+  `ptr`, `buffer` and other-process memory work
   (see [Native interop](native-interop.md)); callbacks into cstar, C structs,
   variadic C functions and finding addresses in another process do not.
 

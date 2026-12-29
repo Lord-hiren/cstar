@@ -1,6 +1,6 @@
 # Native-interop prototypes (plan 11-01)
 
-These C programs are the evidence behind [SPEC §15](../../../SPEC.md#15-native-interop-v05). Each is
+These C programs are the evidence behind [SPEC §15](../../../SPEC.md#15-native-interop-070). Each is
 written by hand in the shape the code generator will emit for one mechanism: `cs_value` arguments
 are converted to C values, the C code or a typed function pointer is called, and the result is
 converted back. Each prototype links against the real runtime (`build/cstar_rt.o`). They are **not

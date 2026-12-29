@@ -8,28 +8,31 @@ blocks, functions, collections, classes, exceptions, a `main:` block); the
 executable, so your tools run fast and ship as a single file with no
 interpreter to install.
 
-**Version `0.4.0`** · Linux x86_64 and Windows x64 · toolchain in
+**Version `0.7.0`** · Linux x86_64 and Windows x64 · toolchain in
 C++17, runtime in C11 · one third-party library on Linux (libcurl, for the HTTP
 builtins; Windows uses its own WinHTTP).
 
 > **Status.** The language core is complete: control flow, collections,
 > text/bytes, functions and closures, classes, exceptions, garbage collection,
 > cross-scope variable access and 92 builtins (43 Python-parity), including `args()` and `env()` for the
-> program's arguments and environment. In development for 0.6: `json_text()` and `json_parse()`, JSON
-> written and read exactly as Python's `json.dumps` and `json.loads` do, TCP sockets
+> program's arguments and environment, `json_text()` and `json_parse()` (JSON
+> written and read exactly as Python's `json.dumps` and `json.loads` do), TCP sockets
 > (`tcp_connect()`, `tcp_listen()`), an event loop (`run_loop()`, `after()`, `every()`)
 > and an HTTP server on it (`http_app()`).
-> **New in `0.4.0`:** native Windows support with its own C compiler,
+> **New in `0.7.0`:** native Windows support with its own C compiler,
 > and ready-made packages: a Windows setup program and zip (winget id
 > `cstar.cstar`), a Linux `.deb` and `.tar.gz` ([INSTALL.md](INSTALL.md));
-> `args()` and `env()`; source files saved by Windows tools (UTF-8 with a BOM)
-> are accepted.
+> native interop: C functions, calls into C libraries and raw memory
+> ([guide](docs/guide/native-interop.md)); JSON, TCP sockets, an event loop and an
+> HTTP server; background programs with `cstar start` ([guide](docs/guide/processes.md));
+> packages with `cstar.toml`, `cstar install`, `cstar add` and `cstar new`
+> ([guide](docs/guide/packages.md)); `args()` and `env()`; source files saved by
+> Windows tools (UTF-8 with a BOM) are accepted.
 > **New in `0.3.0`:** the cstar name (`cstar`, `.cst`), multi-file programs —
 > `import`/`from` with selective loading ([guide](docs/guide/modules.md), SPEC
 > §14) — the HTTP client and SIMD vector builtins, and the `()` call-syntax
-> overhaul. Not yet: generators, inheritance, a standard library (networking
-> is limited to the HTTP client builtins) and targets other than Linux x86_64
-> and Windows x64. No known
+> overhaul. Not yet: generators, inheritance, a standard library and targets
+> other than Linux x86_64 and Windows x64. No known
 > issue is open — see [known issues](docs/reference/known-issues.md) for the
 > record.
 
@@ -212,9 +215,9 @@ Everything is indexed in **[docs/README.md](docs/README.md)**. The essentials:
 | `cstar <file>` / `cstar run <file> [args…]` | compile (content-hash cached) and execute |
 | `cstar build <file> [-o out]` | emit a native executable (default `./<basename>`: the source name without its extension, in the current directory) |
 | `cstar check <file>` | parse + semantic analysis only, including every imported declaration (strict); silent on success |
-| `cstar --help`, `--version` | usage; prints `cstar 0.4.0` |
+| `cstar --help`, `--version` | usage; prints `cstar 0.7.0` |
 
-Source files end in `.cst` (the old `.pen`/`.pent` were removed in 0.4: rename them). Exit codes: `0` success, `1` compile/runtime
+Source files end in `.cst` (the old `.pen`/`.pent` were removed in 0.7.0: rename them). Exit codes: `0` success, `1` compile/runtime
 error, `2` usage error. Full reference: [CLI](docs/guide/cli.md).
 
 ## Repository layout
@@ -251,10 +254,9 @@ Details, and what isn't signed: [code signing](docs/development/code-signing.md)
 
 ## Roadmap
 
-Next is **v0.4, a cross-platform SDK**: install once on Windows or Linux and run
-programs with no separate compiler. After that: native interop (inline C, FFI,
-direct memory access), a built-in HTTP server with JSON, a package manager,
-tensors with automatic GPU pickup and AI training, and user-defined rules.
+0.7.0 brought the cross-platform SDK, native interop, the built-in HTTP server
+with JSON and the package manager. Next are tensors with automatic GPU pickup
+(v0.8), AI training (v0.9) and user-defined rules (v0.10).
 Language work from the specification (§13) continues alongside: generators
 (the rest of Stage 2D), static typing and a standard library (`net`, `web`,
 `proc`, `parse`, …). See [history](docs/history/README.md).

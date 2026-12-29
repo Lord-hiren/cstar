@@ -1,6 +1,6 @@
 # Native interop: design notes (v0.5)
 
-> **Status:** design record for [SPEC §15](../../SPEC.md#15-native-interop-v05), written in plan
+> **Status:** design record for [SPEC §15](../../SPEC.md#15-native-interop-070), written in plan
 > 11-01 (December 2026). This page is informative; SPEC §15 is the normative text. The design
 > was settled after prototypes of each mechanism ran.
 

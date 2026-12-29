@@ -241,8 +241,8 @@ Type names in messages: `int`, `float`, `bool`, `string`, `None`, `unset`.
 > `pentest` command, `.pen`/`.pent` sources, `.pentest` build output and the
 > `~/.cache/pentest/` cache. Since v0.3 the command is `cstar`, sources are
 > `.cst`, `build` writes `./<base>`, and the cache is `$XDG_CACHE_HOME/cstar/`;
-> **SPEC §10 is normative for the CLI**; the legacy names kept working until
-> v0.4 and were removed in 0.4.0. The rules below are kept as the M1 record.
+> **SPEC §10 is normative for the CLI**; the legacy names kept working through
+> 0.3.0 and were removed in 0.7.0. The rules below are kept as the M1 record.
 
 ```
 pentest <file.pen> [args...]        # = run

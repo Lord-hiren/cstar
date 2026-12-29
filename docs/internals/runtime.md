@@ -259,9 +259,8 @@ collection; the trade is that one extra iteration of garbage stays pinned.
 
 ## Native code and the GC
 
-> **Status:** SPEC §15.7, for 0.5. The C-function path (`cfunc`, Phase 12), `extern` with `ptr`
-> (Phase 13, Linux and Windows), `buffer` (14-01) and `process` (14-02) are implemented on the
-> development branch. The
+> **Status:** SPEC §15.7, since 0.7.0. The C-function path (`cfunc`, Phase 12), `extern` with `ptr`
+> (Phase 13, Linux and Windows), `buffer` (14-01) and `process` (14-02) are implemented. The
 > prototypes in `tests/spikes/interop/` check each rule against the collector.
 
 The interop design rests on three properties the collector already has:
@@ -271,7 +270,7 @@ The interop design rests on three properties the collector already has:
 - **Liveness is exact at a safe point.** Every live value is in a registered slot, the root
   vector or the protect stack.
 
-Native code adds no safe point. That is the reason for the 0.5 rule "C cannot call back into cstar"
+Native code adds no safe point. That is the reason for the rule "C cannot call back into cstar"
 (SPEC §15.9): a callback would put a safe point inside a C frame, while C holds pointers in C
 locals that the collector cannot see.
 
