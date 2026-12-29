@@ -9,6 +9,51 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-29
+
+The first release since 0.3.0. It includes everything in
+[0.4.0](#040--2026-12-19) and [0.4.0-preview.1](#040-preview1--2026-11-26)
+below (neither was published), plus the changes in this section. Highlights
+since 0.3.0:
+
+- **Windows x64, natively:** `cstar.exe` with its own bundled C compiler
+  (llvm-mingw's clang), a per-user setup program (no administrator rights;
+  adds cstar to PATH and removes it again cleanly) and a portable zip.
+  Programs behave byte for byte as on Linux; HTTP uses WinHTTP, so nothing
+  extra is installed.
+- **Linux packages:** a `.deb` for Ubuntu 22.04+ and Debian 12+, and a
+  `.tar.gz` with an install script for any x86-64 Linux with glibc 2.34+.
+- **Installing and upgrading:** [INSTALL.md](INSTALL.md); upgrades over an
+  older version are tested on both systems; winget manifests (`cstar.cstar`).
+- **Language:** `args()` and `env()`; UTF-8 sources with a byte-order mark
+  are accepted, and UTF-16/UTF-32 sources get a clear error.
+- **Native interop (SPEC §15):** `cfunc` functions with C bodies, `extern`
+  blocks that call shared libraries, the `ptr` and `buffer` types, and
+  reading and writing other processes' memory with `proc_open`.
+- **Servers (SPEC §5.11.11–§5.11.14):** JSON written and read as Python's
+  `json` module does, TCP sockets, an event loop with callbacks in the style
+  of Node.js, and an HTTP server with routes and static files (`http_app`).
+- **Faster:** programs that make many small values, objects, method calls
+  and arithmetic on objects; the HTTP server answers 1.44–1.98× as many
+  requests as Node.js's `http` module
+  ([measurements](docs/performance/vs-node.md)).
+- **Background programs (SPEC §10.1):** `cstar start`, `stop`, `restart`,
+  `list` and `logs` keep programs running without a terminal and start them
+  again after a crash; `cstar enable` starts them with the computer.
+- **Packages (SPEC §16):** `cstar.toml` and `cstar.lock`, `cstar install` and
+  `cstar add` from git, `cstar new` for programs and packages, and
+  [publishing a package](docs/guide/publishing.md) with git tags.
+- **Errors in imported files** name that file, with its own line.
+- **Editor:** the VS Code extension finds the installed cstar by itself on
+  Windows, and its ▶ Run button works in PowerShell, Command Prompt and Git
+  Bash.
+- **Removed:** the legacy Pentest names (`pentest`, `.pen`/`.pent`,
+  `$PENTEST_PATH`, the editor's `pentest.*` settings).
+- **Built and tested by CI:** every push runs the suite on Linux and Windows
+  and install-tests the packages on clean systems; a release tag publishes
+  exactly those files. The Windows files are not signed yet (SmartScreen
+  warns; [INSTALL.md](INSTALL.md) says what to do).
+
 ### Added
 
 - **JSON** (SPEC §5.11.11): `json_text(value[, indent])` turns `None`, bools,
@@ -59,7 +104,7 @@ the Unreleased section use the names of their time. For the narrative see
   `stop`, `restart`, `delete`, `list` and `logs [-n <lines>] [-f]` do the
   rest. `restart` compiles first, so a version that does not compile never
   replaces a running one. Each app has its own supervising process and a log
-  that is rotated at 10 MiB. The Windows version has been built but not yet run
+  that is rotated at 10 MiB, on Linux and Windows
   ([guide](docs/guide/processes.md)).
 - **Apps that start with the computer** (SPEC §10.1): `cstar enable <name>` makes
   an app start whenever the computer does, `cstar disable <name>` ends that, and
@@ -183,7 +228,8 @@ the Unreleased section use the names of their time. For the narrative see
 ## [0.4.0] — 2026-12-19
 
 cstar runs natively on Windows as well as Linux, and installs from ready-made
-packages. This is the first published 0.4 release: it includes everything in
+packages. 0.4.0 was tagged (`v0.4.0`) but never published; it ships, with
+everything after it, in 0.7.0 (above). It includes everything in
 [0.4.0-preview.1](#040-preview1--2026-11-26) below (never published on its
 own), plus the changes in this section. Highlights since 0.3.0:
 
