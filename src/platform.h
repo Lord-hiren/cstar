@@ -125,7 +125,8 @@ CommandResult run_command(const std::vector<std::string>& argv);
 // Like run_command, but stdout goes to `out`, stdin comes from the file `input`
 // ("" = this process's own, so the command can ask the user), and stderr is
 // dropped with `quiet`. A command that writes more than `limit` bytes is ended;
-// `out` is then longer than `limit`.
+// `out` is then longer than `limit`. Windows: the command runs in a job of its
+// own, so ending it ends every process it started, and none outlives the call.
 CommandResult capture_command(const std::vector<std::string>& argv,
                               const std::string& input, bool quiet,
                               std::size_t limit, std::string& out);

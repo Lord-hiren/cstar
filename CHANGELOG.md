@@ -127,6 +127,14 @@ the Unreleased section use the names of their time. For the narrative see
 
 ### Fixed
 
+- **`cstar install` on Windows leaves no git running.** When git printed more
+  than cstar reads (the file list of a package far over the size limit),
+  cstar ended only Git's `cmd\git.exe`, the git found on a usual PATH, which
+  starts the real git and waits for it. That one kept running for hours after
+  `package '<name>' is too large`, using a processor core and holding the
+  console's output open, so a script waiting for `cstar install` waited with
+  it. Each git command now runs in a job of its own, and everything it
+  started ends with it.
 - **Several `cstar run` commands at the same moment** on a program that is not in
   the run cache yet all run it. On Linux one of them could stop with
   `error: cannot execute '….bin': Text file busy` (known issue 15).

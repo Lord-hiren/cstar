@@ -920,6 +920,25 @@ CommandResult capture_command(const std::vector<std::string>& args,
                                  : open_file(widen_path(input), GENERIC_READ);
   std_handles[2] =
       quiet ? open_file(L"NUL", GENERIC_WRITE) : inherit(STD_ERROR_HANDLE);
+  // The command runs in a job of its own, so that ending it ends everything
+  // it started. Git's cmd\git.exe, the git on a user's PATH, only starts
+  // mingw64\bin\git.exe and waits for it; ending cmd\git.exe alone left that
+  // one running, and Windows has no SIGPIPE to stop a writer whose reader
+  // is gone (a package of 10^12 files kept it listing for hours, holding
+  // this process's stderr). The job's only handle is this function's, so
+  // nothing the command started outlives it. Without a job (Windows refused
+  // one), only the command itself is ended, as before.
+  HANDLE job = CreateJobObjectW(nullptr, nullptr);
+  if (job != nullptr) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+    std::memset(&limits, 0, sizeof limits);
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                                 &limits, sizeof limits)) {
+      CloseHandle(job);
+      job = nullptr;
+    }
+  }
   BOOL ok = (input.empty() || std_handles[0] != nullptr) &&
             CreatePipe(&read_end, &std_handles[1], &sa, 0);
   PROCESS_INFORMATION pi;
@@ -935,13 +954,19 @@ CommandResult capture_command(const std::vector<std::string>& args,
     si.hStdError = std_handles[2];
     std::fflush(nullptr);
     std::wstring cmd = command_line(args);
-    ok = CreateProcessW(widen(app).c_str(), &cmd[0], nullptr, nullptr, TRUE, 0,
-                        nullptr, nullptr, &si, &pi);
+    // Suspended until it is in the job, so that all it starts is in it too.
+    ok = CreateProcessW(widen(app).c_str(), &cmd[0], nullptr, nullptr, TRUE,
+                        CREATE_SUSPENDED, nullptr, nullptr, &si, &pi);
   }
   if (!ok) r.err = errno_from_win32(GetLastError());
   for (HANDLE h : std_handles)
     if (h != nullptr) CloseHandle(h);
   if (ok) {
+    if (job != nullptr && !AssignProcessToJobObject(job, pi.hProcess)) {
+      CloseHandle(job);
+      job = nullptr;
+    }
+    ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     std::vector<char> buf(1 << 16);
     DWORD n = 0;
@@ -950,7 +975,8 @@ CommandResult capture_command(const std::vector<std::string>& args,
            n > 0) {
       out.append(buf.data(), n);
       if (out.size() > limit) {
-        TerminateProcess(pi.hProcess, 1);
+        if (job != nullptr) TerminateJobObject(job, 1);
+        else TerminateProcess(pi.hProcess, 1);
         break;
       }
     }
@@ -962,6 +988,7 @@ CommandResult capture_command(const std::vector<std::string>& args,
     r.exited = true;
     r.code = static_cast<int>(code);
   }
+  if (job != nullptr) CloseHandle(job);
   if (read_end != nullptr) CloseHandle(read_end);
   return r;
 }

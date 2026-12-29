@@ -561,13 +561,19 @@ mkdir "$w/pkg"
 # shellcheck disable=SC2086
 /usr/bin/timeout -k 10 300 bash tests/pkg/run.sh "$w/pkg" $pkg_checks \
   >"$w/pkg.txt" 2>&1 </dev/null
+pkg_rc=$?
 for c in $pkg_checks; do
   if [ -f "$w/pkg/$c.skip" ]; then
     e2e_skipped "$c" "$(cat "$w/pkg/$c.skip")"
     continue
   fi
   d="$(cat "$w/pkg/$c.detail" 2>/dev/null || {
-    echo "  no result:"
+    # 124: timeout ended tests/pkg/run.sh; 137: it had to kill it.
+    if [ "$pkg_rc" -eq 124 ] || [ "$pkg_rc" -eq 137 ]; then
+      echo "  no result: the package checks were ended after 300 s, and this one had not finished"
+    else
+      echo "  no result:"
+    fi
     tail -n 5 "$w/pkg.txt" | cut -c1-300 | sed 's/^/    /'
   })"
   e2e "$c" "${d:+$d$'\n'}"
