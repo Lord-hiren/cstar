@@ -17,11 +17,13 @@ phases = 2
 [phase]
 number = 24
 name = "Release readiness"
-status = "not_started"
+status = "planning"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "24-01"
+plan_path = "phases/24-release-readiness/24-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 53
 total_phases = 42
 phases_completed = 22
-last_activity = "2026-12-29T06:20:22Z"
+last_activity = "2026-12-29T06:37:24Z"

@@ -51,7 +51,7 @@ manager (v0.6), and packages (v0.7).
 
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
-| 24 | Release readiness | TBD | Not started | - |
+| 24 | Release readiness | 0/2 | Planning | - |
 | 25 | Publish 0.7.0 | TBD | Not started | - |
 
 **Constraints** (your choices, 2026-12-29):
@@ -239,7 +239,10 @@ committed and tagged; it is published when you push the branches, `main` and the
 - every gate green locally and in CI on the release candidate.
 
 **Research:** Unlikely
-**Plans:** TBD (defined during /paul:plan)
+**Plans:**
+- [ ] 24-01: cstar 0.7.0 — the version, the `[0.7.0]` CHANGELOG section, a version sweep (never-published
+  labels become 0.7.0, your choice 2026-12-29), every local gate and the 0.7.0 packages — planned 2026-12-29
+- [ ] 24-02: v0.4, v0.5 and v0.6 closed in the records; the branch pushed with your approval and CI green on it
 
 ### Phase 25: Publish 0.7.0
 
