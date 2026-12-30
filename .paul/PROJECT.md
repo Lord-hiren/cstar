@@ -23,7 +23,7 @@ and Linux, with servers, packages and low-level memory access built in.
 |-----------|-------|
 | Type | Application (programming language + toolchain) |
 | Version | 0.7.0 (`cstar --version`; in the tree on phase-24-release-readiness since 24-01, not yet tagged — Phase 25 tags `v0.7.0` and CI's release job publishes it). 0.4.0 was tagged (`v0.4.0`, `96bd795`) and never published; the tag stays as history. Last published release: 0.3.0, 2026-11-13 |
-| Status | Working compiler and SDK on Linux and Windows. Milestones v0.4 (cross-platform SDK and installers), v0.5 (native interop, all of SPEC §15), v0.6 (JSON, TCP, the event loop, the HTTP server, speed against Node.js, the process manager) and v0.7 (packages; Phase 23, the hosted registry, deferred) are complete and closed; CI green in every job on Linux and Windows (run 52460550490, 2026-12-29). Active: Release 0.7.0 (Phases 24–25) publishes all of it as cstar 0.7.0, unsigned |
+| Status | Working compiler and SDK on Linux and Windows. Milestones v0.4 (cross-platform SDK and installers), v0.5 (native interop, all of SPEC §15), v0.6 (JSON, TCP, the event loop, the HTTP server, speed against Node.js, the process manager) and v0.7 (packages; Phase 23, the hosted registry, deferred) are complete and closed; CI green in every job on Linux and Windows (run 52460550490, 2026-12-29). Active: Release 0.7.0 (Phases 24–25) publishes all of it as cstar 0.7.0, unsigned; Phase 24 done 2026-12-30, the release candidate `24667bf` green in every CI job (run 52678906223) |
 | Last Updated | 2026-12-30 |
 
 ## Requirements
@@ -78,6 +78,7 @@ and Linux, with servers, packages and low-level memory access built in.
 - [x] An uncaught error in an imported file or package names that file by its full path, with its own line, at no cost while a program runs (SPEC §9.3; known issue 13) — Phase 22 (Linux; Windows green in CI run 52460550490)
 - [x] Release pipeline: a `v*` tag makes CI rebuild, test and publish the GitHub Release from the same files; INSTALL.md; cstar 0.4.0 committed and tagged — Phase 10 (0.4.0 never published; the pipeline publishes 0.7.0 in Phase 25)
 - [x] Installable preview packages (`make dist`, version `0.4.0-preview.1`): a per-user Windows setup program (no admin, adds cstar to PATH without disturbing it, clean uninstall) and zip; a Linux `.deb` (Ubuntu 22.04+ / Debian 12+, pulls clang and libcurl) and `.tar.gz` with `install.sh`; the Linux driver needs only glibc 2.34 — Phase 7
+- [x] Release readiness for cstar 0.7.0: `cstar --version` prints `cstar 0.7.0`; CHANGELOG `[0.7.0]`; SPEC and the docs describe 0.7.0 (never-published labels became 0.7.0); v0.4, v0.5 and v0.6 closed in the records; the candidate `24667bf` green in every CI job (run 52678906223), the portable driver and the `.deb`'s glibc 2.34 check included; a harness check that failed on Intel Xeon 6 runners fixed — Phase 24
 - [x] **Milestone v0.4 Cross-platform SDK** — closed 2026-12-30 (6 phases, 15 plans; code-complete 2026-12-15; 0.4.0 tagged, never published; ships in 0.7.0; see `.paul/MILESTONES.md`)
 - [x] **Milestone v0.5 Native Interop** — closed 2026-12-30 (4 phases, 7 plans; code-complete 2026-12-19; ships in 0.7.0)
 - [x] **Milestone v0.6 Built-in Server & JSON** — closed 2026-12-30 (5 phases, 14 plans; code-complete 2026-12-27; ships in 0.7.0)
@@ -85,7 +86,7 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ### Active (In Progress)
 
-- [ ] **Release 0.7.0** (phases 24–25, started 2026-12-29): release readiness (version 0.7.0, CHANGELOG, docs, a warning-free tag build; 24-01 done 2026-12-29), then publish from CI on the `v0.7.0` tag and check the published packages
+- [ ] **Release 0.7.0** (phases 24–25, started 2026-12-29): Phase 24 done 2026-12-30 (release readiness; the candidate `24667bf` green in CI); Phase 25 next: re-date the CHANGELOG, fast-forward `main`, the `v0.7.0` tag (with your approval), CI's release job publishes, then check the published packages
 
 ### Planned (Next)
 
@@ -187,6 +188,8 @@ and Linux, with servers, packages and low-level memory access built in.
 | Publishing a package is git only: one tag for each version, tried with a `file://` URL before the push, and a pushed tag never moves; no `cstar publish` before there is a registry | The trial finds the same mistakes; what such a command does depends on the registry | 2026-12-27 | Active (Phase 22) |
 | One number stands for file and line: the lines of all source files are counted in one row, and the runtime finds the file only when it prints an error; an imported file is named by its full path (your choice) | No change to any runtime call and no cost while a program runs; the same path as in compile errors | 2026-12-27 | Active (Phase 22) |
 | A guide with commands is run as a test (`console` blocks in check_docs.py, a local repository in place of GitHub) | A wrong line in a publishing guide costs every user of a package | 2026-12-27 | Active (Phase 22) |
+| One release, cstar 0.7.0, for everything since 0.3.0; never-published labels (0.4.0, 0.5, 0.6, v0.7) became 0.7.0; the `v0.4.0` tag stays as history | Users see one first release with each feature; no tag is ever moved | 2026-12-29 | Active (Phase 24) |
+| A harness check that runs clang itself uses the driver's flags (kClangFlags), and the checks of generated C also run as on an AVX10 CPU | A warning about the host CPU is not a warning about the generated C; CI runners differ in CPU | 2026-12-30 | Active (Phase 24) |
 
 ## Success Metrics
 
@@ -219,4 +222,4 @@ and Linux, with servers, packages and low-level memory access built in.
 
 ---
 *PROJECT.md — Updated when requirements or context change*
-*Last updated: 2026-12-30 after closing v0.4, v0.5 and v0.6 (24-02)*
+*Last updated: 2026-12-30 after Phase 24 (release readiness)*

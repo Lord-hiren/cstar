@@ -36,7 +36,7 @@ unlocks the next:
 
 **Release 0.7.0** (0.7.0)
 Status: 🚧 In Progress (created 2026-12-29)
-Phases: 0 of 2 complete
+Phases: 1 of 2 complete
 
 **Goal:** Ship everything built since 0.3.0 as one tested, published release, cstar 0.7.0: the Windows SDK and
 installers (v0.4), C interop and memory (v0.5), JSON, TCP, the event loop, the HTTP server and the process
@@ -51,7 +51,7 @@ manager (v0.6), and packages (v0.7).
 
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
-| 24 | Release readiness | 1/2 | In progress | - |
+| 24 | Release readiness | 2/2 | ✅ Complete | 2026-12-30 |
 | 25 | Publish 0.7.0 | TBD | Not started | - |
 
 **Constraints** (your choices, 2026-12-29):
@@ -82,8 +82,13 @@ v0.8 Tensors & Auto-GPU (phases 26–30) follows the release.
 - [x] 24-01: cstar 0.7.0 — the version, the `[0.7.0]` CHANGELOG section, a version sweep (never-published
   labels become 0.7.0, your choice 2026-12-29), every local gate and the 0.7.0 packages — 2026-12-29
   (d8e59d1, 6c40bd5; make test 587/0, smoke 1786/0, docs 455/72/36, make windows sdk dist 0 warnings)
-- [ ] 24-02 (planned 2026-12-30): v0.4, v0.5 and v0.6 closed in the records; the branch pushed with your approval
-  and CI green on it
+- [x] 24-02: v0.4, v0.5 and v0.6 closed in the records; the branch pushed with your approval and CI green on it
+  — 2026-12-30 (20ea397 records; 24667bf fixes generated_c_warnings on Intel Xeon 6 runners; CI run 52678906223
+  on 24667bf: 8/8 green)
+
+**Result:** ✅ Complete 2026-12-30. cstar 0.7.0 is in the tree, v0.4–v0.6 are closed, and the release candidate
+`24667bf` is on GitHub, green in every CI job: the portable Linux driver, the `.deb`'s glibc 2.34 check, the
+Windows suite and the install tests on clean systems.
 
 ### Phase 25: Publish 0.7.0
 
@@ -218,4 +223,4 @@ Archive: [milestones/v0.7.0-ROADMAP.md](milestones/v0.7.0-ROADMAP.md)
 
 ---
 *Roadmap created: 2026-11-04*
-*Last updated: 2026-12-30 (v0.4, v0.5 and v0.6 closed and archived, 24-02)*
+*Last updated: 2026-12-30 (Phase 24 complete; v0.4, v0.5 and v0.6 closed and archived)*
