@@ -588,10 +588,22 @@ fi
 
 # Extra check: clang -Wall says nothing about the generated C (known issue 12),
 # for number variables that are set and never read, globals and locals, int and
-# float, assigned on every path or not, and for larger programs.
+# float, assigned on every path or not, and for larger programs. The compile
+# uses the driver's own -Wno- flags (src/main.cpp kClangFlags, SPEC §10), so
+# a warning about the host CPU is not taken for one about the generated C: on
+# Intel Xeon 6 runners clang 18's AVX10 warning once failed this check. Where
+# this clang can print that warning, each file is also checked as on such a
+# CPU (-mavx512f -mavx10.1-256, as in clang_avx10_quiet).
 n=$((n + 1))
 detail=""
 mkdir -p "$work/gw"
+gw_flags=(-std=gnu11 -Wall -march=native -Wno-unknown-warning-option
+  -Wno-invalid-feature-combination -fsyntax-only -Iruntime)
+gw_modes=(plain)
+if "$real_clang" -march=native -mavx512f -mavx10.1-256 -x c -fsyntax-only /dev/null 2>&1 |
+  grep -q 'invalid feature combination'; then
+  gw_modes+=(avx10)
+fi
 cat >"$work/gw/slots.cst" <<'EOF'
 n = 0
 x = 0.5
@@ -619,8 +631,12 @@ for gw in "$work/gw/slots.cst" tests/cases/fn_generated_names.cst tests/cases/gc
   rm -f "$work/gw/gen.c"
   TB_GENC="$work/gw/gen.c" PATH="$work/tb/shim:$PATH" "$cstar" build "$gw" -o "$work/gw/prog" \
     >"$work/gw/log" 2>&1
-  gw_said="$("$real_clang" -std=gnu11 -Wall -march=native -fsyntax-only -Iruntime "$work/gw/gen.c" 2>&1)" &&
-    [ -z "$gw_said" ] || detail+="  $gw: $(printf '%s\n' "$gw_said" | head -n 4)"$'\n'
+  for gw_mode in "${gw_modes[@]}"; do
+    gw_cpu=()
+    [ "$gw_mode" = avx10 ] && gw_cpu=(-mavx512f -mavx10.1-256)
+    gw_said="$("$real_clang" "${gw_flags[@]}" "${gw_cpu[@]}" "$work/gw/gen.c" 2>&1)" &&
+      [ -z "$gw_said" ] || detail+="  $gw ($gw_mode): $(printf '%s\n' "$gw_said" | head -n 4)"$'\n'
+  done
 done
 if [ -n "$detail" ]; then
   report_fail "$n" "generated_c_warnings" "$detail"
