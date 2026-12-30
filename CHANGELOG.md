@@ -9,7 +9,7 @@ the Unreleased section use the names of their time. For the narrative see
 
 ## [Unreleased]
 
-## [0.7.0] — 2026-12-29
+## [0.7.0] — 2026-12-30
 
 The first release since 0.3.0. It includes everything in
 [0.4.0](#040--2026-12-19) and [0.4.0-preview.1](#040-preview1--2026-11-26)
