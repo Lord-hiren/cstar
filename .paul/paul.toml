@@ -17,11 +17,13 @@ phases = 2
 [phase]
 number = 25
 name = "Publish 0.7.0"
-status = "not_started"
+status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "25-01"
+plan_path = "phases/25-publish-0-7-0/25-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -30,4 +32,4 @@ groom = true
 total_plans = 55
 total_phases = 42
 phases_completed = 23
-last_activity = "2026-12-30T04:44:25Z"
+last_activity = "2026-12-30T05:34:04Z"

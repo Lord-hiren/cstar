@@ -52,7 +52,7 @@ manager (v0.6), and packages (v0.7).
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
 | 24 | Release readiness | 2/2 | ✅ Complete | 2026-12-30 |
-| 25 | Publish 0.7.0 | TBD | Not started | - |
+| 25 | Publish 0.7.0 | 0/2 | Planning | - |
 
 **Constraints** (your choices, 2026-12-29):
 - No 0.4.0 release: the `v0.4.0` tag (`96bd795`) stays as history and is never moved or deleted.
@@ -96,7 +96,10 @@ Windows suite and the install tests on clean systems.
 (equal to `make print-version`) pushed with your approval, CI's `release` job publishing the GitHub Release from
 the tested files (unsigned), and a check that the published files download, match `SHA256SUMS` and install.
 **Research:** Unlikely
-**Plans:** TBD (defined during /paul:plan)
+**Plans:**
+- [ ] 25-01 (planned 2026-12-30): the dated release commit, gated here and in a fresh clone; `main`
+  fast-forwarded and green; the annotated tag `v0.7.0` pushed with your approval; CI's release job publishes
+- [ ] 25-02: the published files downloaded, checked against `SHA256SUMS`, installed and run on Linux and Windows
 
 ## Completed Milestones
 
