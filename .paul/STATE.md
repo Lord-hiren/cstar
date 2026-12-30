@@ -25,9 +25,9 @@ Progress:
 - Release 0.7.0: [░░░░░░░░░░] 0% (0 of 2 phases)
 - Phase 24: [█████░░░░░] 50% (Release readiness; 24-01 ✓ cstar 0.7.0 in the tree; 24-02 next)
 - v0.3 cstar Foundation: [██████████] 100% ✓ (released as 0.3.0)
-- v0.4 Cross-platform SDK: [██████████] 100% (publish pending; tag v0.4.0 CI run 50581168193 failed only in linux Build on a compiler warning; the same commit 96bd795 was green on main run 50580043793 13 min earlier; probable cause: clang 18's AVX10 feature warning on a newer runner CPU, fixed on phase-16-tcp-sockets in d6508d4 — the tag's commit still has it; log not yet seen)
-- v0.5 Native Interop: [██████████] 100% (Windows CI of 11–14 green on main run 50580043793)
-- v0.6 Built-in Server & JSON: [██████████] 100% (5 of 5 phases; milestone close pending)
+- v0.4 Cross-platform SDK: [██████████] 100% ✓ (closed 2026-12-30; ships in 0.7.0. 0.4.0 never published: the tag v0.4.0's CI run 50581168193 failed only in linux Build on a compiler warning, so its release job never ran; the tag stays as history)
+- v0.5 Native Interop: [██████████] 100% ✓ (closed 2026-12-30; ships in 0.7.0; Windows CI of 11–14 green on main run 50580043793)
+- v0.6 Built-in Server & JSON: [██████████] 100% ✓ (closed 2026-12-30; ships in 0.7.0; Windows green in run 52063039468)
 - v0.7 Package Manager: [██████████] 100% ✓ (Phase 23 deferred; Windows CI green 2026-12-29, run 52460550490)
 - Phase 22: [██████████] 100% ✓ (22-01 cstar new, publishing guide; 22-02 errors name the imported file; Windows not run)
 - Phase 21: [██████████] 100% ✓ (21-01 cstar install, 21-02 cstar add; Windows not run)
@@ -180,7 +180,7 @@ Full decision log: PROJECT.md → Key Decisions.
 | 10-04 checkpoint: SignPath Foundation application + project (`exes`, `setup` configs; test/release policies) + secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID/SIGNPATH_PROJECT_SLUG (steps: docs/development/code-signing.md) — answered "later"; 0.4.0 ships unsigned | 10-04 | S (you) | Before the first signed release (0.4.x/0.5) |
 | Signing uninstall.exe (NSIS `!uninstfinalize`, a third round) | 10-04 | S | After v0.4.0 |
 | (Superseded 2026-12-29: no 0.4.0 release; everything ships as 0.7.0 — milestone Release 0.7.0.) Publish v0.4.0: `git push origin phase-9-windows-ci phase-10-v04-release`, fast-forward + push `main`, green CI, then `git push origin v0.4.0`; verify assets vs SHA256SUMS; optional winget-pkgs PR | 10-05 | S (you) | Superseded |
-| CI for 10-01 … 10-05 (all jobs; also the signing rounds, the `signatures` check, the tag check and the release job; never run yet: the Run command in pwsh/powershell/cmd/Git Bash, `extension_finds_cli`, the four Windows upgrade checks, `winget validate` on windows-2025, which may need winget installed) and `make windows`: need the branch pushed | 10-01–10-03 | S | When GitHub credentials are on this machine |
+| (Done 2026-12-29 in run 52460550490 on dc70ffa, except the tag check and the release job, which Phase 25 runs.) CI for 10-01 … 10-05 (all jobs; also the signing rounds, the `signatures` check, the tag check and the release job; never run yet: the Run command in pwsh/powershell/cmd/Git Bash, `extension_finds_cli`, the four Windows upgrade checks, `winget validate` on windows-2025, which may need winget installed) and `make windows`: need the branch pushed | 10-01–10-03 | S | Phase 25 (tag check, release job) |
 | 10-02 checkpoint: ▶ Run (PowerShell terminal) and squiggles in real VS Code on Windows with no settings — answered "later" | 10-02 | S | Next session on the Windows PC |
 | v0.4 open choices (`cstar.exe` built with llvm-mingw — 05-02; HTTP = WinHTTP — 06-02; bundled compiler = trimmed llvm-mingw, 74 MB zipped — 07-01; setup = NSIS, also for winget — 07-02/10-03): an embedded precompiled Windows runtime object (first run 1.6 s today); code signing | v0.4 create | M | Phase 10 |
 
